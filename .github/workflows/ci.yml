@@ -21,6 +21,9 @@
         "with":
           "persist-credentials": false
       -
+        "uses": "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d" # v10.4.0
+        "id": "setup_0"
+      -
         "name": "project_test_ubuntu-latest_22: Set up Node 22"
         "uses": "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1" # v7.1.0
         "with":
@@ -28,34 +31,34 @@
           "cache": "npm"
           "cache-dependency-path": "package-lock.json"
         "id": "task_0_0"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}"
       -
         "run": "npm ci"
         "shell": "bash"
         "working-directory": "."
         "id": "task_0_1"
         "name": "project_test_ubuntu-latest_22: step 2"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}"
       -
         "run": "npm run test"
         "shell": "bash"
         "working-directory": "."
         "id": "task_0_2"
         "name": "project_test_ubuntu-latest_22: step 3"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}"
       -
         "run": "npm run check"
         "shell": "bash"
         "working-directory": "."
         "id": "task_0_3"
         "name": "project_test_ubuntu-latest_22: step 4"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}"
       -
         "name": "Report project_test_ubuntu-latest_22"
         "if": "!cancelled()"
         "shell": "bash"
         "env":
-          "TASK_RESULT": "${{ steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}"
+          "TASK_RESULT": "${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}"
         "run": |2-
           printf '%s | %s\n' 'project_test_ubuntu-latest_22' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
           [ "$TASK_RESULT" = success ] || exit 1
@@ -67,34 +70,34 @@
           "cache": "npm"
           "cache-dependency-path": "package-lock.json"
         "id": "task_1_0"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}"
       -
         "run": "npm ci"
         "shell": "bash"
         "working-directory": "."
         "id": "task_1_1"
         "name": "project_test_ubuntu-latest_24: step 2"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_1_0.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}"
       -
         "run": "npm run test"
         "shell": "bash"
         "working-directory": "."
         "id": "task_1_2"
         "name": "project_test_ubuntu-latest_24: step 3"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}"
       -
         "run": "npm run check"
         "shell": "bash"
         "working-directory": "."
         "id": "task_1_3"
         "name": "project_test_ubuntu-latest_24: step 4"
-        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}"
+        "if": "${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}"
       -
         "name": "Report project_test_ubuntu-latest_24"
         "if": "!cancelled()"
         "shell": "bash"
         "env":
-          "TASK_RESULT": "${{ steps.checkout.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}"
+          "TASK_RESULT": "${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}"
         "run": |2-
           printf '%s | %s\n' 'project_test_ubuntu-latest_24' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
           [ "$TASK_RESULT" = success ] || exit 1
