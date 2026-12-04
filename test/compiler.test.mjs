@@ -49,3 +49,9 @@ test('LaTeX build supports variants, and custom profiles can add logical tasks',
 test('rejects invalid config and unsupported options instead of silently ignoring them',()=>{
  for(const bad of [{schemaVersion:2,profile:'python-uv'},{...base,profile:'unknown'},{...base,profile:'python-uv',options:{typo:true}},{...base,components:{'bad id':{profile:'python-uv'}}},{...base,components:{app:{profile:'python-uv',path:'../other'}}},{...base,profile:'python-uv',options:{versions:[]}}]) assert.throws(()=>compile(bad));
 });
+test('npm profile accepts shared setup steps before installing dependencies',()=>{
+ const r=compile({...base,profile:'typescript-npm',options:{os:['ubuntu-latest'],versions:['22','24'],setup:[{uses:'astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d'}]}});
+ const steps=stepsFor(r,'node');assert.equal(jobsFor(r,'node').length,1);
+ assert.equal(steps.filter(s=>s.uses?.startsWith('astral-sh/setup-uv@')).length,1);
+ assert.ok(steps.findIndex(s=>s.uses?.startsWith('astral-sh/setup-uv@'))<steps.findIndex(s=>s.run==='npm ci'));
+});
