@@ -18,6 +18,7 @@ const repo = (t, files) => {
 test('Python versions follow requires-python bounds', t => {
   const at = spec => inspectRepository(repo(t, { 'pyproject.toml': `[project]\nname = "x"\nrequires-python = "${spec}"\n`, 'uv.lock': '' })).options['python-uv'];
   assert.deepEqual(at('>=3.12').versions, ['3.12', '3.13', '3.14', '3.15']);
+  assert.deepEqual(at('>=3.9').versions, ['3.11', '3.12', '3.13', '3.14', '3.15'], 'end-of-life releases are not suggested');
   assert.deepEqual(at('>=3.11,<3.14').versions, ['3.11', '3.12', '3.13']);
   assert.deepEqual(at('~=3.13').versions, ['3.13', '3.14', '3.15']);
   assert.deepEqual(at('~=3.13.1').versions, ['3.13']);

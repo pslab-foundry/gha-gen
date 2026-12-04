@@ -173,3 +173,10 @@ test('grouped Gradle suites run through the backend action and report each outco
   assert.equal(job.result, 'failure');
   assert.equal(run.jobs['ci-gate'].result, 'failure');
 });
+
+test('tag pushes do not re-run validation; branch pushes and pull requests do', () => {
+  const config = python({ release: { provider: 'semantic-release' } });
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/tags/v1.2.3' }).triggered, false);
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature/a' }).triggered, true);
+  assert.equal(simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/7/merge' }).triggered, true);
+});

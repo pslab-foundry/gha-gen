@@ -55,3 +55,7 @@ test('npm profile accepts shared setup steps before installing dependencies',()=
  assert.equal(steps.filter(s=>s.uses?.startsWith('astral-sh/setup-uv@')).length,1);
  assert.ok(steps.findIndex(s=>s.uses?.startsWith('astral-sh/setup-uv@'))<steps.findIndex(s=>s.run==='npm ci'));
 });
+test('Python defaults cover the supported CPython releases 3.11 to 3.14',()=>{
+ const r=compile({...base,profile:'python-uv',options:{os:['ubuntu-latest'],coverage:false}});
+ assert.deepEqual(r.tasks.filter(t=>t.id.includes('_test_')).map(t=>t.id.split('_').slice(-2).join('.')),['3.11','3.12','3.13','3.14']);
+});

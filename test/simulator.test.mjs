@@ -122,3 +122,16 @@ test('artifacts uploaded by one job can be downloaded by a dependent job', () =>
   assert.equal(r.jobs.build.steps.find(s => s.id === 'missing').outcome, 'failure');
   assert.equal(r.jobs.publish.result, 'success');
 });
+
+test('runs only for events and refs selected by the workflow triggers', () => {
+  const text = `name: t\non:\n  push: {branches: ['**']}\n  pull_request: {}\njobs:\n  j: {runs-on: u, steps: [{run: 'true'}]}\n`;
+  assert.equal(simulate(text, { event: 'push', ref: 'refs/heads/feature/x' }).triggered, true);
+  assert.equal(simulate(text, { event: 'push', ref: 'refs/tags/v1.0.0' }).triggered, false);
+  assert.deepEqual(simulate(text, { event: 'push', ref: 'refs/tags/v1.0.0' }).jobs, {});
+  assert.equal(simulate(text, { event: 'pull_request', ref: 'refs/pull/1/merge' }).triggered, true);
+  assert.equal(simulate(text, { event: 'schedule' }).triggered, false);
+  const tags = `name: t\non: {push: {tags: ['v*'], branches-ignore: ['wip/*']}}\njobs:\n  j: {runs-on: u, steps: [{run: 'true'}]}\n`;
+  assert.equal(simulate(tags, { event: 'push', ref: 'refs/tags/v2' }).triggered, true);
+  assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a' }).triggered, false);
+  assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a/b' }).triggered, true, '* does not cross /');
+});

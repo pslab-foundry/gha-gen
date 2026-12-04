@@ -13,7 +13,7 @@ test('skip only complete, nonempty lists of ignored paths; renamed sources must 
 });
 test('change-aware workflow always runs dispatcher and gate; skipped jobs count only under explicit policy',()=>{
  const {workflow:w}=compile({...config,release:{provider:'semantic-release'},documentation:{command:'make docs',path:'site',pages:true}});
- assert.deepEqual(w.on.push,{});assert.deepEqual(w.on.pull_request,{});
+ assert.deepEqual(w.on.push,{branches:['**']});assert.deepEqual(w.on.pull_request,{});
  assert.ok(w.jobs.dispatch.outputs.run.includes('steps.changes.outputs.run'));
  assert.ok(w.jobs.project_check.needs.includes('dispatch'));assert.match(w.jobs.project_check.if,/needs.dispatch.outputs.run == 'true'/);
  assert.ok(w.jobs['docs-build'].needs.includes('dispatch'));assert.ok(w.jobs['ci-gate'].needs.includes('dispatch'));
