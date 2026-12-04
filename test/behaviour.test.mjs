@@ -1,0 +1,175 @@
+// Behavioural tests: generated workflows executed by the local simulator against stubbed tools.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { spawnSync } from 'node:child_process';
+import { parse, stringify } from 'yaml';
+import { generateFiles } from '../dist/api/index.js';
+import { simulate } from './support/simulator.mjs';
+import { referenceConfigs } from './support/configs.mjs';
+
+const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
+const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
+
+/** Tools succeed by default and produce the files a real build would. */
+const defaultCommands = {
+  uv: 'exit 0', npm: 'exit 0', npx: 'exit 0', sudo: 'exit 0', make: 'mkdir -p build && echo pdf > build/main.pdf',
+  latexmk: 'for a in "$@"; do case "$a" in -outdir=*) mkdir -p "${a#-outdir=}" && echo pdf > "${a#-outdir=}/main.pdf";; esac; done',
+  gh: 'exit 0', python: 'exit 0', python3: 'exit 0', 'xvfb-run': 'while [[ "$1" == -* ]]; do shift; done; exec "$@"',
+};
+const latexAction = {
+  'DanySK/compile-latex-action': step => {
+    spawnSync('bash', ['-c', 'echo pdf > main.pdf'], { cwd: step.workspace });
+    step.setEnv('LATEX_SUCCESSES', 'main.tex');
+  },
+};
+function filesFor(config) {
+  const files = { 'gradlew': '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n', 'main.tex': '' };
+  for (const component of Object.values(config.components ?? {})) {
+    if (component.path) files[`${component.path}/gradlew`] = files.gradlew;
+  }
+  if (config.documentation) files[`${config.documentation.path}/index.html`] = 'site';
+  // Seed one file per declared artifact path, standing in for build outputs.
+  const sample = (base, p) => `${base}${p.replaceAll('**/', '').replaceAll('*', 'sample')}${p.endsWith('/') ? 'sample.txt' : ''}`;
+  const components = config.components ? Object.values(config.components) : [{ options: config.options }];
+  for (const c of components) for (const a of c.options?.artifacts ?? []) for (const p of a.paths) files[sample(c.path ? `${c.path}/` : '', p)] = 'output';
+  return files;
+}
+const simulateConfig = (config, options = {}) => simulate(workflowOf(config), {
+  files: filesFor(config), ...options,
+  commands: { ...defaultCommands, ...(options.commands ?? {}) },
+  actions: { ...latexAction, ...(options.actions ?? {}) },
+});
+const results = run => Object.fromEntries(Object.entries(run.jobs).map(([id, job]) => [id, job.result]));
+const failureLog = run => Object.entries(run.jobs).flatMap(([id, j]) => j.steps.filter(s => s.conclusion === 'failure').map(s => `${id} / ${s.name}:${s.log}`)).join('\n');
+
+test('every reference workflow succeeds on a stable-branch push when all tools succeed', () => {
+  for (const { name, config } of referenceConfigs()) {
+    const run = simulateConfig(config, {
+      event: 'push', ref: 'refs/heads/master',
+      commands: { gh: 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; esac', date: 'echo 2026.12.04-10-00-00' },
+    });
+    for (const [job, result] of Object.entries(results(run))) {
+      if (job === 'release' && config.release?.provider === 'timestamp' && bashMajor < 4) continue; // needs bash >= 4
+      assert.equal(result, 'success', `${name}: job ${job}\n${failureLog(run)}`);
+    }
+  }
+});
+
+test('on pull requests every validation job runs, while release and Pages deployment are skipped', () => {
+  for (const { name, config } of referenceConfigs()) {
+    const run = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
+    const r = results(run);
+    assert.equal(r['ci-gate'], 'success', `${name}\n${failureLog(run)}`);
+    for (const privileged of ['release', 'pages-deploy']) if (r[privileged]) assert.equal(r[privileged], 'skipped', `${name}: ${privileged}`);
+    for (const [job, result] of Object.entries(r)) if (!['release', 'pages-deploy'].includes(job)) assert.equal(result, 'success', `${name}: ${job}`);
+  }
+});
+
+const python = (extra = {}) => ({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.10', '3.11', '3.12'], coverage: false }, ...extra });
+const failOn310 = { uv: 'case "$*" in *"--python 3.10 poe test"*) exit 1;; esac' };
+
+test('a failing suite fails its grouped job and the gate, but independent suites still run and report', () => {
+  const run = simulateConfig(python({ release: { provider: 'semantic-release' } }), { commands: failOn310 });
+  const grouped = Object.values(run.jobs).find(j => j.summary.includes('test_ubuntu-latest_3_11'));
+  assert.equal(grouped.result, 'failure');
+  assert.match(grouped.summary, /project_test_ubuntu-latest_3_10 \| failed-or-skipped/);
+  assert.match(grouped.summary, /project_test_ubuntu-latest_3_11 \| success/);
+  assert.match(grouped.summary, /project_test_ubuntu-latest_3_12 \| success/);
+  assert.ok(run.calls.includes('uv run --locked --python 3.12 poe test'));
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs.release.result, 'skipped');
+});
+
+test('failFast stops the remaining suites of a job after the first failure', () => {
+  const run = simulateConfig(python({ execution: { failFast: true } }), { commands: failOn310 });
+  assert.ok(!run.calls.some(c => c.includes('--python 3.12 poe test')), run.calls.join('\n'));
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+});
+
+test('a failed shared setup step fails every suite of the job without running them', () => {
+  const run = simulateConfig(python(), { actions: { 'astral-sh/setup-uv': () => ({ outcome: 'failure' }) } });
+  assert.deepEqual(run.calls.filter(c => c.startsWith('uv ')), []);
+  for (const job of Object.values(run.jobs).filter(j => j.summary)) assert.doesNotMatch(job.summary, /\| success/);
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+});
+
+test('artifacts marked always are uploaded even after a failed suite', () => {
+  const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'], artifacts: [{ name: 'logs', paths: ['build/*.log'], always: true }] } };
+  const run = simulateConfig(config, { commands: { make: 'mkdir -p build && echo log > build/ci.log && exit 1' } });
+  assert.equal(run.jobs.project_check.result, 'failure');
+  assert.ok(run.artifacts.logs.includes('ci.log'), run.artifacts.logs);
+});
+
+const ignoring = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'] }, changes: { ignore: ['README.md', 'docs/**'] }, release: { provider: 'semantic-release' }, branches: { stable: ['master'] } };
+const compare = files => ({ gh: `echo '${JSON.stringify({ status: 'ahead', files: files.map(filename => ({ filename })) })}'` });
+
+test('ignored-only pushes skip validation and delivery but keep a green gate', () => {
+  const run = simulateConfig(ignoring, { event: 'push', commands: compare(['README.md', 'docs/a.md']) });
+  assert.equal(run.jobs.dispatch.outputs.run, 'false');
+  assert.deepEqual(results(run), { dispatch: 'success', project_check: 'skipped', 'ci-gate': 'success', release: 'skipped' });
+});
+
+test('relevant pushes, pull requests and unclassifiable comparisons run full validation', () => {
+  for (const [event, commands] of [['push', compare(['src/main.c'])], ['pull_request', {}], ['push', { gh: 'exit 1' }], ['push', { gh: 'echo not-json' }]]) {
+    const run = simulateConfig(ignoring, { event, ref: event === 'push' ? 'refs/heads/master' : 'refs/pull/1/merge', commands });
+    assert.equal(run.jobs.dispatch.outputs.run, 'true', `${event} ${JSON.stringify(commands)}`);
+    assert.equal(run.jobs.project_check.result, 'success');
+    assert.equal(run.jobs['ci-gate'].result, 'success');
+    assert.equal(run.jobs.release.result, event === 'push' ? 'success' : 'skipped');
+  }
+});
+
+test('a failed dispatcher job fails the gate instead of silently skipping validation', () => {
+  const workflow = parse(workflowOf(ignoring));
+  workflow.jobs.dispatch.steps[0].run = 'exit 1';
+  const run = simulate(stringify(workflow), { event: 'push', commands: defaultCommands });
+  assert.equal(run.jobs.dispatch.result, 'failure');
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+});
+
+test('semantic-release runs only for pushes to release branches or explicit manual dispatch', () => {
+  const config = { ...python(), release: { provider: 'semantic-release', manual: true, secrets: { PYPI_TOKEN: 'PYPI_TOKEN' } }, branches: { stable: ['main'] } };
+  const cases = [['push', 'refs/heads/main', 'success'], ['push', 'refs/heads/feature', 'skipped'], ['pull_request', 'refs/pull/1/merge', 'skipped'], ['workflow_dispatch', 'refs/heads/main', 'success'], ['workflow_dispatch', 'refs/heads/feature', 'skipped']];
+  for (const [event, ref, expected] of cases) {
+    const run = simulateConfig(config, { event, ref, secrets: { PYPI_TOKEN: 'token' } });
+    assert.equal(run.jobs.release.result, expected, `${event} ${ref}`);
+    if (expected === 'success') assert.ok(run.calls.includes('npx --no-install semantic-release'));
+  }
+});
+
+test('Pages artifacts are prepared and deployed only for stable pushes', () => {
+  const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['true'] }, documentation: { command: 'mkdir -p site && echo ok > site/index.html', path: 'site', pages: true }, branches: { stable: ['main'] } };
+  const pr = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
+  assert.equal(pr.jobs['docs-build'].steps.find(s => s.name === 'Upload Pages artifact').outcome, 'skipped');
+  assert.equal(pr.jobs['pages-deploy'].result, 'skipped');
+  const push = simulateConfig(config, { event: 'push', ref: 'refs/heads/main' });
+  assert.ok(push.artifacts['github-pages']);
+  assert.equal(push.jobs['pages-deploy'].result, 'success');
+});
+
+test('timestamp releases publish exactly the validated artifacts at the validated commit', t => {
+  if (bashMajor < 4) return t.skip('timestamp release script needs bash >= 4');
+  const config = { schemaVersion: 1, profile: 'latex-paper', options: { backend: 'danysk' }, release: { provider: 'timestamp', artifact: 'project_pdfs' }, branches: { stable: ['master'] } };
+  const gh = 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; "release create"*) exit 0;; *) exit 2;; esac';
+  const run = simulateConfig(config, { event: 'push', ref: 'refs/heads/master', commands: { gh, date: 'echo 2026.12.04-10-00-00' } });
+  assert.deepEqual(run.artifacts.project_pdfs, ['main.pdf']);
+  const create = run.calls.find(c => c.startsWith('gh release create'));
+  assert.match(create, /^gh release create 2026\.12\.04-10-00-00-1234 \S+\/main\.pdf --target a{40} /);
+});
+
+test('LaTeX discovery fails when the compiler reports no documents', () => {
+  const config = { schemaVersion: 1, profile: 'latex-paper', options: { backend: 'danysk' } };
+  const run = simulateConfig(config, { actions: { 'DanySK/compile-latex-action': () => undefined } });
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+});
+
+test('grouped Gradle suites run through the backend action and report each outcome', () => {
+  const config = { schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], retryAttempts: 1, java: { versions: ['17', '21'], strategy: 'toolchains', taskMap: { 'temurin:17': ['test17'], 'temurin:21': ['test21'] } }, tasks: { build: [], check: [], lint: [] } } };
+  const gradlew = '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n[[ "$*" != *test17* ]]\n';
+  const run = simulateConfig(config, { files: { gradlew } });
+  const job = Object.values(run.jobs).find(j => j.summary.includes('test'));
+  assert.match(job.summary, /jvm_ubuntu-latest_temurin_17 \| failure/);
+  assert.match(job.summary, /jvm_ubuntu-latest_temurin_21 \| success/);
+  assert.equal(job.result, 'failure');
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+});
