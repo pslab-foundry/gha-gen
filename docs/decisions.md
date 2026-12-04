@@ -14,5 +14,5 @@
 | Stable validation gate | Required checks continue to report with internal change detection. |
 | Read-only validation and isolated delivery | Keep privileged publication outside PR execution. |
 | YAML or JSON configuration and typed extension API | YAML for readable, commented configuration (strict 1.2 core schema via the `yaml` package); JSON for tooling; programmatic extension. |
-| Action catalog and overrides | Centralize references without hardcoding them into every module; explicit SHA pinning possible. |
+| Action catalog and overrides | Centralize references without hardcoding them into every module; SHA-pinned by default with release-tag comments. |
 | Runtime dependency minimization | Use Node standard library and existing CI actions; the only runtime dependency is the dependency-free `yaml` parser. |

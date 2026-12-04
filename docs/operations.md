@@ -4,7 +4,7 @@
 
 1. Install or link the generator, then run `gha-gen inspect` and `gha-gen init --profile PROFILE`.
 2. Compare the project build tasks, compatibility versions, release branches, secret names and site outputs with an example in `examples/`. Adjust the JSON configuration. Inspect `gha-gen plan` and `gha-gen render`.
-3. Run `gha-gen validate`. If installed, run `gha-gen validate --actionlint --zizmor` to apply external workflow checks. Review the referenced actions and pin verified SHAs if appropriate.
+3. Run `gha-gen validate`. If installed, run `gha-gen validate --actionlint --zizmor` to apply external workflow checks. Built-in actions are SHA-pinned; pin actions in your own `setup` steps likewise.
 4. Run `gha-gen diff`. A file at `.github/workflows/ci.yml` that was not generated is an ownership conflict. Back it up or rename it before `generate`; remove or disable superseded workflows only when the replacement has been tested. Existing other workflows are unmanaged and remain intact.
 5. Run `gha-gen generate`, then `gha-gen check`. Commit the configuration file, the generated workflow and `.github/gha-gen.lock.json` together.
 6. Push a test branch and exercise the generated workflow with release disabled. Inspect every compatibility suite, artifact and log. For a required check, select the stable **CI gate** job in the repository's ruleset after observing its actual check name. Enable release and Pages only after the validation pipeline succeeds.
