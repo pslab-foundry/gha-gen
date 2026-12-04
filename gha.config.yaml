@@ -1,0 +1,11 @@
+# yaml-language-server: $schema=./schemas/config.schema.json
+schemaVersion: 1
+name: CI/CD
+profile: typescript-npm
+branches:
+  stable: [master]
+mergeQueue: true
+options:
+  os: [ubuntu-latest]
+  versions: ['22', '24']
+  scripts: [test, check]

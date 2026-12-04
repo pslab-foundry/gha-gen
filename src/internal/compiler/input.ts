@@ -16,6 +16,8 @@ export function keys(v: Dict, allowed: readonly string[], where: string): void {
 export function string(v: unknown, where: string, fallback?: string): string {
     if (v === undefined && fallback !== undefined)
         return fallback;
+    if (typeof v === 'number' || typeof v === 'boolean')
+        throw new Error(`${where}: expected string, got ${typeof v} ${String(v)}; quote it in YAML (e.g. '3.10')`);
     if (typeof v !== 'string' || !v.trim() || v.includes('\0'))
         throw new Error(`${where}: expected nonempty string`);
     return v;
