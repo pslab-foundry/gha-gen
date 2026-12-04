@@ -1,11 +1,14 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readdirSync,readFileSync} from 'node:fs';
-import {compile,emitYaml,generateFiles} from '../dist/api/index.js';
+import {compile,emitYaml,generateFiles,parseConfiguration} from '../dist/api/index.js';
 const dir=new URL('../examples/',import.meta.url);
-const read=name=>JSON.parse(readFileSync(new URL(name+'.json',dir),'utf8'));
-for(const file of readdirSync(dir).filter(f=>f.endsWith('.json')).sort())test(`reference example ${file} compiles deterministically`,()=>{
- const cfg=read(file.slice(0,-5));const result=compile(cfg);
+const files=readdirSync(dir).filter(f=>/\.(json|ya?ml)$/.test(f)).sort();
+const load=file=>parseConfiguration(readFileSync(new URL(file,dir),'utf8'),file);
+const read=name=>load(files.find(f=>f.replace(/\.(json|ya?ml)$/,'')===name));
+test('examples include YAML configurations',()=>{assert.ok(files.some(f=>/\.ya?ml$/.test(f)));});
+for(const file of files)test(`reference example ${file} compiles deterministically`,()=>{
+ const cfg=load(file);const result=compile(cfg);
  assert.equal(emitYaml(result.workflow),emitYaml(compile(cfg).workflow));
  assert.ok(result.tasks.length);assert.equal(result.plan.jobs.flatMap(j=>j.tasks).length,result.tasks.length);
  assert.ok(result.workflow.jobs['ci-gate']);assert.ok(Object.values(result.workflow.jobs).every(j=>j.steps.length));

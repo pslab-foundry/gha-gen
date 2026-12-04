@@ -22,5 +22,5 @@ test('change-aware workflow always runs dispatcher and gate; skipped jobs count 
 });
 test('rename without old path falls back to full validation',()=>{
  assert.equal(selectValidation([{filename:'README.md',status:'renamed'}],['README.md']),true);
- assert.throws(()=>compile({...config,changes:{ignore:['gha.config.json']}}),/ignore/i);
+ for(const file of ['gha.config.json','gha.config.yaml','gha.config.yml'])assert.throws(()=>compile({...config,changes:{ignore:[file]}}),/ignore/i);
 });
