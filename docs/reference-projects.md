@@ -12,6 +12,7 @@ The JSON examples are illustrative configurations derived from inspected workflo
 | `latex-proposal.json` | [gciatto/template-horizon-ria-latex](https://github.com/gciatto/template-horizon-ria-latex) | Make-based build/check, PDF and logs, package artifacts |
 | `kotlin-toolchains.json` | [DanySK/multi-jvm-test-plugin](https://github.com/DanySK/multi-jvm-test-plugin) | Example explicit task mappings for grouped JVM suites |
 | `node.json` | npm project conventions | Node compatibility and release |
+| `acceptance.yaml` | Synthetic small repository | One component per ecosystem; used for acceptance runs on GitHub runners |
 | `mixed.json` | Synthetic heterogeneous repository | Independent components, Gradle, uv, npm, document variants |
 
 ## Source references
