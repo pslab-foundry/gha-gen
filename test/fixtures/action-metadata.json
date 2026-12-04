@@ -1,0 +1,318 @@
+{
+  "DanySK/build-check-deploy-gradle-action@4.0.52": {
+    "inputs": [
+      "build-command",
+      "check-command",
+      "clean-command",
+      "codecov-directory",
+      "codecov-token",
+      "custom-secret-0",
+      "custom-secret-1",
+      "custom-secret-2",
+      "custom-secret-3",
+      "custom-secret-4",
+      "deploy-command",
+      "enable-cache",
+      "github-token",
+      "gradle-publish-key",
+      "gradle-publish-secret",
+      "gradle-termination-command",
+      "java-distribution",
+      "java-version",
+      "maven-central-password",
+      "maven-central-repo",
+      "maven-central-username",
+      "npm-repo",
+      "npm-token",
+      "pre-build-command",
+      "retries-on-failure",
+      "should-deploy",
+      "should-run-codecov",
+      "should-validate-wrapper",
+      "signing-key",
+      "signing-password",
+      "wait-between-retries",
+      "working-directory"
+    ],
+    "required": [],
+    "outputs": []
+  },
+  "DanySK/compile-latex-action@1f9b8e056b9ae0999804816ecdd636990167aa0d": {
+    "inputs": [
+      "command",
+      "env-vars",
+      "success",
+      "verbose"
+    ],
+    "required": [],
+    "outputs": [
+      "compiled-files",
+      "successfully-compiled"
+    ]
+  },
+  "actions/checkout@v7.0.1": {
+    "inputs": [
+      "allow-unsafe-pr-checkout",
+      "clean",
+      "fetch-depth",
+      "fetch-tags",
+      "filter",
+      "github-server-url",
+      "lfs",
+      "path",
+      "persist-credentials",
+      "ref",
+      "repository",
+      "set-safe-directory",
+      "show-progress",
+      "sparse-checkout",
+      "sparse-checkout-cone-mode",
+      "ssh-key",
+      "ssh-known-hosts",
+      "ssh-strict",
+      "ssh-user",
+      "submodules",
+      "token"
+    ],
+    "required": [],
+    "outputs": [
+      "commit",
+      "ref"
+    ]
+  },
+  "actions/deploy-pages@v5": {
+    "inputs": [
+      "artifact_name",
+      "error_count",
+      "preview",
+      "reporting_interval",
+      "timeout",
+      "token"
+    ],
+    "required": [],
+    "outputs": [
+      "page_url"
+    ]
+  },
+  "actions/download-artifact@v8.0.2": {
+    "inputs": [
+      "artifact-ids",
+      "digest-mismatch",
+      "github-token",
+      "merge-multiple",
+      "name",
+      "path",
+      "pattern",
+      "repository",
+      "run-id",
+      "skip-decompress"
+    ],
+    "required": [],
+    "outputs": [
+      "download-path"
+    ]
+  },
+  "actions/setup-java@v6.3.0": {
+    "inputs": [
+      "architecture",
+      "cache",
+      "cache-dependency-path",
+      "cache-jdk",
+      "cache-path",
+      "cache-read-only",
+      "check-latest",
+      "distribution",
+      "force-download",
+      "gpg-passphrase",
+      "gpg-passphrase-env-var",
+      "gpg-private-key",
+      "java-package",
+      "java-version",
+      "java-version-file",
+      "jdk-file",
+      "jdkFile",
+      "job-status",
+      "mvn-mirrors",
+      "mvn-plugin-repositories",
+      "mvn-repositories",
+      "mvn-repositories-include-central",
+      "mvn-repositories-prioritize-central",
+      "mvn-server-credentials",
+      "mvn-server-repository-origins",
+      "mvn-toolchain-id",
+      "mvn-toolchain-vendor",
+      "overwrite-settings",
+      "problem-matcher",
+      "server-id",
+      "server-password",
+      "server-password-env-var",
+      "server-username",
+      "server-username-env-var",
+      "set-default",
+      "settings-path",
+      "show-download-progress",
+      "token",
+      "verify-signature",
+      "verify-signature-public-key"
+    ],
+    "required": [],
+    "outputs": [
+      "cache-hit",
+      "cache-primary-key",
+      "distribution",
+      "path",
+      "version"
+    ]
+  },
+  "actions/setup-node@v7.1.0": {
+    "inputs": [
+      "architecture",
+      "cache",
+      "cache-dependency-path",
+      "check-latest",
+      "mirror",
+      "mirror-token",
+      "node-version",
+      "node-version-file",
+      "package-manager-cache",
+      "registry-url",
+      "scope",
+      "token"
+    ],
+    "required": [],
+    "outputs": [
+      "cache-hit",
+      "cache-matched-key",
+      "cache-primary-key",
+      "node-version"
+    ]
+  },
+  "actions/upload-artifact@v7.0.2": {
+    "inputs": [
+      "archive",
+      "compression-level",
+      "if-no-files-found",
+      "include-hidden-files",
+      "name",
+      "overwrite",
+      "path",
+      "retention-days"
+    ],
+    "required": [
+      "path"
+    ],
+    "outputs": [
+      "artifact-digest",
+      "artifact-id",
+      "artifact-url"
+    ]
+  },
+  "actions/upload-pages-artifact@v5": {
+    "inputs": [
+      "include-hidden-files",
+      "name",
+      "path",
+      "retention-days"
+    ],
+    "required": [],
+    "outputs": [
+      "artifact_id"
+    ]
+  },
+  "astral-sh/setup-uv@v10.4.0": {
+    "inputs": [
+      "activate-environment",
+      "add-problem-matchers",
+      "cache-dependency-glob",
+      "cache-local-path",
+      "cache-python",
+      "cache-suffix",
+      "checksum",
+      "download-from-astral-mirror",
+      "enable-cache",
+      "github-token",
+      "ignore-empty-workdir",
+      "ignore-nothing-to-cache",
+      "manifest-file",
+      "no-project",
+      "prune-cache",
+      "python-arch",
+      "python-version",
+      "quiet",
+      "require-checksums",
+      "resolution-strategy",
+      "restore-cache",
+      "save-cache",
+      "tool-bin-dir",
+      "tool-dir",
+      "venv-path",
+      "version",
+      "version-file",
+      "working-directory"
+    ],
+    "required": [],
+    "outputs": [
+      "cache-hit",
+      "cache-key",
+      "python-cache-hit",
+      "python-runtime-id",
+      "python-version",
+      "uv-path",
+      "uv-version",
+      "uvx-path",
+      "venv"
+    ]
+  },
+  "gradle/actions/setup-gradle@v6.4.1": {
+    "inputs": [
+      "add-job-summary",
+      "add-job-summary-as-pr-comment",
+      "allow-snapshot-wrappers",
+      "arguments",
+      "artifact-retention-days",
+      "build-scan-publish",
+      "build-scan-terms-of-use-agree",
+      "build-scan-terms-of-use-url",
+      "cache-cleanup",
+      "cache-disabled",
+      "cache-encryption-key",
+      "cache-overwrite-existing",
+      "cache-provider",
+      "cache-read-only",
+      "cache-write-only",
+      "dependency-graph",
+      "dependency-graph-continue-on-failure",
+      "dependency-graph-exclude-configurations",
+      "dependency-graph-exclude-projects",
+      "dependency-graph-include-configurations",
+      "dependency-graph-include-projects",
+      "dependency-graph-report-dir",
+      "develocity-access-key",
+      "develocity-allow-untrusted-server",
+      "develocity-capture-file-fingerprints",
+      "develocity-ccud-plugin-version",
+      "develocity-enforce-url",
+      "develocity-injection-enabled",
+      "develocity-plugin-version",
+      "develocity-token-expiry",
+      "develocity-url",
+      "github-token",
+      "gradle-home-cache-cleanup",
+      "gradle-home-cache-excludes",
+      "gradle-home-cache-includes",
+      "gradle-home-cache-strict-match",
+      "gradle-plugin-repository-password",
+      "gradle-plugin-repository-url",
+      "gradle-plugin-repository-username",
+      "gradle-version",
+      "validate-wrappers",
+      "workflow-job-context"
+    ],
+    "required": [],
+    "outputs": [
+      "build-scan-url",
+      "dependency-graph-file",
+      "gradle-version"
+    ]
+  }
+}
