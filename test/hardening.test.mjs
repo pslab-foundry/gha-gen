@@ -30,3 +30,8 @@ test('LaTeX discovery stages compiled PDFs instead of uploading unrelated source
  const r=compile({schemaVersion:1,profile:'latex-paper',options:{backend:'danysk'}});
  const steps=Object.values(r.workflow.jobs).flatMap(j=>j.steps);assert.ok(steps.some(s=>s.run?.includes('LATEX_SUCCESSES')));assert.ok(steps.some(s=>s.with?.path==='build/gha-gen-pdfs/**/*.pdf'));
 });
+test('validation steps cannot explicitly request secrets or upload absolute paths',()=>{
+ const base={schemaVersion:1,profile:'generic',options:{commands:['true']}};
+ assert.throws(()=>compile({...base,options:{...base.options,setup:[{uses:'owner/action@v1',with:{token:'${{ secrets.PRIVATE }}'}}]}}),/secret/i);
+ assert.throws(()=>compile({...base,options:{...base.options,artifacts:[{name:'bad',paths:['C:\\Users\\secrets.txt']}]}}),/artifact path/i);
+});

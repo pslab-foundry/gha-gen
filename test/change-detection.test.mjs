@@ -20,3 +20,7 @@ test('change-aware workflow always runs dispatcher and gate; skipped jobs count 
  assert.match(w.jobs['ci-gate'].steps[0].run,/skipped/);assert.match(w.jobs.release.if,/needs.dispatch.outputs.run == 'true'/);assert.match(w.jobs['pages-deploy'].if,/needs.dispatch.outputs.run == 'true'/);
  assert.throws(()=>compile({...config,changes:{ignore:['**']}}),/ignore/i);
 });
+test('rename without old path falls back to full validation',()=>{
+ assert.equal(selectValidation([{filename:'README.md',status:'renamed'}],['README.md']),true);
+ assert.throws(()=>compile({...config,changes:{ignore:['gha.config.json']}}),/ignore/i);
+});
