@@ -45,7 +45,7 @@ const failureLog = run => Object.entries(run.jobs).flatMap(([id, j]) => j.steps.
 test('every reference workflow succeeds on a stable-branch push when all tools succeed', () => {
   for (const { name, config } of referenceConfigs()) {
     const run = simulateConfig(config, {
-      event: 'push', ref: 'refs/heads/master',
+      event: 'push', ref: `refs/heads/${config.branches?.stable?.[0] ?? 'master'}`,
       commands: { gh: 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; esac', date: 'echo 2026.12.04-10-00-00' },
     });
     for (const [job, result] of Object.entries(results(run))) {

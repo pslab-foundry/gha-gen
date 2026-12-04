@@ -1,0 +1,38 @@
+# Small multi-ecosystem repository, also used for acceptance runs on real GitHub runners.
+schemaVersion: 1
+name: Acceptance
+branches:
+  stable: [main]
+execution:
+  timeoutMinutes: 20
+changes:
+  ignore: [README.md]
+components:
+  jvm:
+    profile: kotlin-jvm
+    path: jvm
+    options:
+      os: [ubuntu-latest]
+      java: {versions: ['21']}
+  py:
+    profile: python-uv
+    path: py
+    options:
+      os: [ubuntu-latest, windows-latest]
+      versions: ['3.12', '3.13']
+  web:
+    profile: typescript-npm
+    path: web
+    options:
+      os: [ubuntu-latest, macos-latest]
+      versions: ['24']
+      scripts: [build, test]
+  paper:
+    profile: latex-paper
+    path: paper
+    options:
+      backend: latexmk
+      documents: [{id: main, root: main.tex}]
+release:
+  provider: timestamp
+  artifact: paper_main_pdfs
