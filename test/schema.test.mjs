@@ -1,0 +1,19 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import Ajv2020 from 'ajv/dist/2020.js';
+import { referenceConfigs } from './support/configs.mjs';
+
+const schema = JSON.parse(readFileSync(new URL('../schemas/config.schema.json', import.meta.url), 'utf8'));
+const validate = new Ajv2020({ allErrors: true, strict: false }).compile(schema);
+
+test('the configuration schema accepts every reference configuration', () => {
+  for (const { name, config } of referenceConfigs()) assert.ok(validate(config), `${name}: ${JSON.stringify(validate.errors)}`);
+});
+
+test('the configuration schema rejects unknown fields and invalid execution settings', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  for (const bad of [{ ...base, typo: true }, { ...base, execution: { strategy: 'fast' } }, { ...base, execution: { timeoutMinutes: 0 } }, { schemaVersion: 2, profile: 'generic' }])
+    assert.equal(validate(bad), false, JSON.stringify(bad));
+  assert.ok(validate({ ...base, execution: { strategy: 'compact', failFast: true, cancelSuperseded: false, timeoutMinutes: 30 } }), JSON.stringify(validate.errors));
+});
