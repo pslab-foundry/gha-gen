@@ -21,3 +21,9 @@ test('minimal generated workflow matches a reviewed golden file',()=>{
  const config={schemaVersion:1,profile:'generic',options:{commands:['echo hello']}};
  assert.equal(generateFiles(config)['.github/workflows/ci.yml'],readFileSync(new URL('golden/minimal.yml',import.meta.url),'utf8'));
 });
+test('catalog actions are pinned to full commit SHAs and annotated with their release tag',()=>{
+ const text=generateFiles({schemaVersion:1,profile:'python-uv',options:{os:['ubuntu-latest'],versions:['3.12']}})['.github/workflows/ci.yml'];
+ const uses=[...text.matchAll(/"uses": "([^"]+)"(.*)$/gm)];assert.ok(uses.length);
+ for(const [,ref,rest] of uses){assert.match(ref,/@[0-9a-f]{40}$/);assert.match(rest,/^ # v?\d+\.\d+\.\d+$/);}
+ assert.equal(parseConfiguration(text.split('\n').slice(1).join('\n'),'w.yaml').jobs.project_check.steps[0].uses.includes('#'),false);
+});
