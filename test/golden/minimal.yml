@@ -40,7 +40,10 @@ jobs:
     permissions: {}
     steps:
       - name: All required jobs succeeded
-        run: node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'
+        run: node -e 'const digest=jobs=>{const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); console.log(rows.join("\n")); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,["| Job | Result |","|---|---|",...rows].join("\n")+"\n");}; const jobs=JSON.parse(process.env.NEEDS); digest(jobs); const results=Object.values(jobs).map(j=>j.result); if (!results.length || results.some(r=>r!=="success")) process.exit(1)'
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}

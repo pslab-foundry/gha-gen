@@ -24,6 +24,8 @@ options:
 | `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact` |
 | `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure (does not cancel independent jobs) |
+| `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress pull request run when a newer commit is pushed to the same pull request; branch pushes always complete |
+| `execution.timeoutMinutes` | integer 1–360, unset | Time budget for every validation, documentation and change-detection job (GitHub's default is 360); delivery jobs are not bounded |
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
 | `mergeQueue` | boolean, `false` | Include `merge_group` trigger |
 | `scheduled` | cron string | Additional GitHub schedule trigger |
@@ -52,7 +54,7 @@ A component `path` is relative to the repository root (`.` by default). Componen
 - `by-runtime`: consolidate tasks with equal runner, runtime family, backend, setup, permissions and prerequisites. This is the default.
 - `compact`: relax the runtime-family constraint only. Other compatibility constraints still apply.
 
-A job contains independent suites with identical prerequisites. No mode promises a specific number of runners for every project. Grouping does not turn a single-version Gradle action into a multi-JVM test automatically. `failFast: false` continues independent suites after a failure, but a failed prerequisite suppresses the remainder of that suite. All selected tasks must succeed for the validation gate to pass.
+A job contains independent suites with identical prerequisites. No mode promises a specific number of runners for every project. Grouping does not turn a single-version Gradle action into a multi-JVM test automatically. `failFast: false` continues independent suites after a failure, but a failed prerequisite suppresses the remainder of that suite. All selected tasks must succeed for the validation gate to pass. The gate's job summary lists the result of every required job.
 
 ## Gradle profiles
 

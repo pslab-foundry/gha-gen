@@ -42,7 +42,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
     const execution = object(config.execution ?? {}, 'execution');
-    keys(execution, ['strategy', 'failFast'], 'execution');
+    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes'], 'execution');
+    const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
+    const timeout = execution.timeoutMinutes;
+    if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 360))
+        throw new Error('timeoutMinutes must be an integer in 1..360');
     const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact'] as const, 'by-runtime');
     const failFast = boolean(execution.failFast, 'failFast');
     const branches = object(config.branches ?? {}, 'branches');
@@ -92,6 +96,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
             jobs[key] = requireValidation(job);
         jobs.dispatch = dispatch;
     }
+    if (timeout !== undefined)
+        for (const [key, job] of Object.entries(jobs))
+            jobs[key] = { ...job, 'timeout-minutes': timeout };
     const needs = Object.keys(jobs);
     const gate: Job = { name: 'CI gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [{ name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)') }, run: gateCommand(Boolean(dispatch)) }] };
     jobs['ci-gate'] = gate;
@@ -104,7 +111,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.merge_group = {};
     if (config.scheduled !== undefined)
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs) };
+    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs), ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
     validateWorkflow(workflow);
     return { tasks, plan, workflow };
 }
