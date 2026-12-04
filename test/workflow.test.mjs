@@ -38,3 +38,20 @@ test('every generated reference workflow round-trips through YAML 1.1 and 1.2 pa
     for (const version of ['1.1', '1.2']) assert.deepEqual(parse(emitYaml(workflow), { version }), expected, `${name} as YAML ${version}`);
   }
 });
+test('generated jobs and steps use a conventional key order, descriptive names and no redundant defaults', () => {
+  const stepOrder = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
+  const jobOrder = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
+  const ordered = (keys, order) => keys.every((k, i) => i === 0 || order.indexOf(keys[i - 1]) < order.indexOf(k));
+  for (const { name, config } of referenceConfigs()) {
+    for (const [id, job] of Object.entries(compile(config).workflow.jobs)) {
+      assert.ok(ordered(Object.keys(job), jobOrder), `${name}/${id}: ${Object.keys(job)}`);
+      for (const step of job.steps) {
+        assert.ok(ordered(Object.keys(step), stepOrder), `${name}/${id}: ${Object.keys(step)}`);
+        assert.notEqual(step['working-directory'], '.', `${name}/${id}`);
+        assert.doesNotMatch(step.name ?? '', /: step \d+$/, `${name}/${id}: uninformative step name`);
+      }
+    }
+  }
+  const { workflow } = compile({ schemaVersion: 1, profile: 'generic', options: { commands: ['make ci', 'printf "%s\\n" one two\nsecond line'] } });
+  assert.deepEqual(workflow.jobs.project_check.steps.slice(1, 3).map(s => s.name), ['project_check: make ci', 'project_check: printf "%s\\n" one two …']);
+});
