@@ -135,3 +135,28 @@ test('runs only for events and refs selected by the workflow triggers', () => {
   assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a' }).triggered, false);
   assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a/b' }).triggered, true, '* does not cross /');
 });
+
+test('artifacts can be downloaded by pattern, merged or into per-artifact directories', () => {
+  const text = wf(`
+  a:
+    runs-on: u
+    steps:
+      - {run: 'mkdir r && echo 1 > r/a.json'}
+      - {uses: 'actions/upload-artifact@v7', with: {name: rep-a, path: r}}
+  b:
+    runs-on: u
+    steps:
+      - {run: 'mkdir r && echo 2 > r/b.json'}
+      - {uses: 'actions/upload-artifact@v7', with: {name: rep-b, path: r}}
+  gate:
+    runs-on: u
+    needs: [a, b]
+    steps:
+      - {uses: 'actions/download-artifact@v8', with: {pattern: 'rep-*', merge-multiple: true, path: merged}}
+      - {uses: 'actions/download-artifact@v8', with: {pattern: 'rep-*', path: split}}
+      - {uses: 'actions/download-artifact@v8', with: {pattern: 'none-*', path: none}}
+      - {run: 'test -f merged/a.json && test -f merged/b.json && test -f split/rep-a/a.json && test -f split/rep-b/b.json'}
+`);
+  const r = simulate(text, { event: 'push' });
+  assert.equal(r.jobs.gate.result, 'success', r.jobs.gate.steps.map(s => s.log).join('\n'));
+});

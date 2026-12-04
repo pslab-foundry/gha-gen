@@ -231,7 +231,8 @@ export const builtinActions = {
       if ((step.with['if-no-files-found'] ?? 'warn') === 'error') throw new Error(`No files found for artifact ${name}`);
       return;
     }
-    const root = patternRoot(patterns);
+    // A plain directory path uploads its contents; otherwise the least common ancestor of the patterns is the root.
+    const root = patternRoot(patterns.map(p => (!/[*?[{]/.test(p) && existsSync(join(step.workspace, p)) && statSync(join(step.workspace, p)).isDirectory() ? `${p.replace(/\/$/, '')}/*` : p)));
     const target = join(step.store, name);
     for (const file of [...files].sort()) {
       const rel = relative(root || '.', file);
@@ -241,11 +242,18 @@ export const builtinActions = {
     step.artifacts[name] = [...files].sort().map(f => relative(root || '.', f));
   },
   'actions/download-artifact': step => {
-    const name = step.with.name;
-    if (!name || !Object.hasOwn(step.artifacts, name)) throw new Error(`Artifact ${name} not found`);
     const dest = step.with.path ? (isAbsolute(step.with.path) ? step.with.path : join(step.workspace, step.with.path)) : step.workspace;
     mkdirSync(dest, { recursive: true });
-    cpSync(join(step.store, name), dest, { recursive: true });
+    const name = step.with.name;
+    if (name) {
+      if (!Object.hasOwn(step.artifacts, name)) throw new Error(`Artifact ${name} not found`);
+      cpSync(join(step.store, name), dest, { recursive: true });
+      return;
+    }
+    // By pattern (or all): merged into path, or one directory per artifact. No match downloads nothing.
+    const pattern = new RegExp(`^${String(step.with.pattern ?? '*').split('*').map(p => p.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+    for (const artifact of Object.keys(step.artifacts).filter(a => pattern.test(a)).sort())
+      cpSync(join(step.store, artifact), String(step.with['merge-multiple']) === 'true' ? dest : join(dest, artifact), { recursive: true });
   },
   'DanySK/build-check-deploy-gradle-action': step => {
     const cwd = join(step.workspace, step.with['working-directory'] ?? '.');
