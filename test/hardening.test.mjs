@@ -1,0 +1,24 @@
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {mkdtempSync,writeFileSync,readFileSync,rmSync,chmodSync} from 'node:fs';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
+import {spawnSync} from 'node:child_process';
+import {compile, builtinModules, emitYaml} from '../dist/api/index.js';
+test('qualified Gradle tasks are accepted, grouped execution continues on failure',t=>{
+ const config={schemaVersion:1,profile:'kotlin-jvm',options:{os:['ubuntu-latest'],retryAttempts:1,java:{versions:['17','21'],strategy:'toolchains',taskMap:{'temurin:17':[':core:fail'],'temurin:21':[':core:pass']}},tasks:{build:[],check:[],lint:[]}}};
+ const result=compile(config);const job=Object.values(result.workflow.jobs).find(j=>j.steps.some(s=>s.uses?.includes('build-check-deploy-gradle-action')));const script=job.steps.find(s=>s.uses?.includes('build-check-deploy-gradle-action')).with['check-command'];
+ const cwd=mkdtempSync(join(tmpdir(),'gha-gradle-'));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
+ writeFileSync(join(cwd,'gradlew'),'#!/usr/bin/env bash\necho "$1" >> calls\n[[ "$1" != ":core:fail" ]]\n');chmodSync(join(cwd,'gradlew'),0o755);
+ const summary=join(cwd,'summary');const ran=spawnSync('bash',['-e','-c',script],{cwd,env:{...process.env,GITHUB_STEP_SUMMARY:summary},encoding:'utf8'});
+ assert.equal(ran.status,1);assert.match(readFileSync(join(cwd,'calls'),'utf8'),/:core:fail\n:core:pass/);assert.match(readFileSync(summary,'utf8'),/failure[\s\S]*success/);
+});
+test('custom adapters can add graph tasks; required suite report fails if a step is skipped',()=>{
+ const ext={profiles:['custom'],contribute(c){return [{id:c.id+'_custom',name:'custom',runner:'ubuntu-latest',family:'custom',backend:'shell',setupKey:'custom',trust:'validation',permissions:{contents:'read'},needs:[],operations:[{kind:'steps',steps:[{run:'true',if:'false','continue-on-error':true}]}]}]}};
+ const r=compile({schemaVersion:1,profile:'custom'},[...builtinModules,ext]);
+ const report=r.workflow.jobs.project_custom.steps.find(s=>s.name==='Report project_custom');assert.match(report.run,/exit 1/);
+ assert.throws(()=>compile({schemaVersion:1,profile:'custom'},[{...ext,contribute(c){return ext.contribute(c).map(t=>({...t,permissions:{contents:'write'}}));}}]),/read-only/);
+});
+test('multiline commands use literal YAML blocks rather than escaped giant strings',()=>{
+ const yaml=emitYaml({run:'echo hi\n  echo there'});assert.match(yaml,/"run": \|2-\n  echo hi\n    echo there/);
+});

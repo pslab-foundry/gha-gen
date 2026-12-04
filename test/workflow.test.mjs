@@ -11,7 +11,7 @@ test('serializes YAML deterministically without coercing strings or expressions'
   assert.match(yaml,/"on":/);
   assert.match(yaml,/"VERSION": "3\.10"/);
   assert.match(yaml,/"FLAG": "true"/);
-  assert.match(yaml,/echo \\"hello\\"\\nexit 0/);
+  assert.match(yaml,/echo "hello"\n\s+exit 0/);
   assert.equal(expression('github.sha'), '${{ github.sha }}');
   assert.throws(()=>expression('foo }} bar'),/expression/);
 });
