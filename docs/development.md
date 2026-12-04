@@ -28,3 +28,5 @@ node dist/cli.js --config examples/kt-math.json explain
 ```
 
 The first command requires both executables on PATH. The prototype was locally built with Node 22.16.0 and TypeScript 5.8.3. Registry networking was unavailable in the build environment; exact-version development toolchains were supplied from locally installed packages. The lockfile pins registry package versions but does not contain fetched integrity metadata. A normal networked `npm ci` and the generated workflows still require verification. The local package can be packed and installed without runtime dependencies.
+
+The local verification completed with 40 passing tests. All nine example configurations and the self-host configuration passed an independent YAML round-trip and JSON Schema check; 191 generated Bash fragments passed `bash -n`. The packed npm package installed into an empty project offline and both its CLI and exported API were exercised successfully. actionlint and zizmor were not installed; no hosted CI or publishing operation was executed.
