@@ -1,0 +1,14 @@
+{
+  "name": "@repofabric/gha-gen",
+  "version": "0.1.0",
+  "description": "Composable GitHub Actions workflow compiler",
+  "type": "module",
+  "license": "Apache-2.0",
+  "repository": {"type":"git","url":"git+https://github.com/repofabric/gha-gen.git"},
+  "engines": {"node": ">=22"},
+  "bin": {"gha-gen":"dist/cli.js"},
+  "exports": {".":{"types":"./dist/api/index.d.ts","import":"./dist/api/index.js"}},
+  "files": ["dist", "schemas", "README.md", "LICENSE", "docs", "examples"],
+  "scripts": {"build":"tsc -p tsconfig.json","test":"npm run build && node --test test/*.test.mjs","prepack":"npm run build","generate":"node dist/cli.js generate","check":"node dist/cli.js check"},
+  "devDependencies": {"@types/node":"25.1.0","typescript":"5.8.3"}
+}
