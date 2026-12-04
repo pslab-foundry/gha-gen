@@ -1,10 +1,10 @@
 {
-  "name": "@repofabric/gha-gen",
+  "name": "@pslab-foundry/gha-gen",
   "version": "0.1.0",
   "description": "Composable GitHub Actions workflow compiler",
   "type": "module",
   "license": "Apache-2.0",
-  "repository": {"type":"git","url":"git+https://github.com/repofabric/gha-gen.git"},
+  "repository": {"type":"git","url":"git+https://github.com/pslab-foundry/gha-gen.git"},
   "engines": {"node": ">=22"},
   "bin": {"gha-gen":"dist/cli.js"},
   "exports": {".":{"types":"./dist/api/index.d.ts","import":"./dist/api/index.js"}},

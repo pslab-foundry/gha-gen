@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://github.com/repofabric/gha-gen/schemas/config.schema.json",
+  "$id": "https://github.com/pslab-foundry/gha-gen/schemas/config.schema.json",
   "title": "gha-gen configuration",
   "description": "Repository-level schema; ecosystem-specific option constraints are enforced by the compiler.",
   "type": "object",

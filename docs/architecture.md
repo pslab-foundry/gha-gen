@@ -25,10 +25,10 @@ The compiler is language-independent. An ecosystem adapter translates a project 
 
 ## Public API
 
-Import from `@repofabric/gha-gen`, not from internal file paths. The package exports ESM JavaScript and TypeScript declarations.
+Import from `@pslab-foundry/gha-gen`, not from internal file paths. The package exports ESM JavaScript and TypeScript declarations.
 
 ```typescript
-import { compile, defineConfig, emitYaml } from "@repofabric/gha-gen";
+import { compile, defineConfig, emitYaml } from "@pslab-foundry/gha-gen";
 
 const config = defineConfig({
     schemaVersion: 1,
@@ -57,8 +57,8 @@ The public workflow model intentionally covers the generated subset of GitHub Ac
 ### Custom ecosystem adapter
 
 ```typescript
-import type { EcosystemModule } from "@repofabric/gha-gen";
-import { builtinModules, compile } from "@repofabric/gha-gen";
+import type { EcosystemModule } from "@pslab-foundry/gha-gen";
+import { builtinModules, compile } from "@pslab-foundry/gha-gen";
 
 const cargo: EcosystemModule = {
     profiles: ["rust-cargo"],
@@ -102,7 +102,7 @@ The generic lowering layer uses explicit step outcome conditions so a failed sui
 ## Filesystem lifecycle
 
 ```typescript
-import { generateFiles, reconcile, applyChanges } from "@repofabric/gha-gen";
+import { generateFiles, reconcile, applyChanges } from "@pslab-foundry/gha-gen";
 const files = generateFiles({ schemaVersion: 1, profile: "python-uv" });
 const plan = reconcile("/path/to/repository", files);
 console.log(plan.changes.map(({ path, kind }) => ({ path, kind })));

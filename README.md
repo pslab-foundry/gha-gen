@@ -24,14 +24,14 @@ The compiler is written in strict TypeScript and has no runtime npm dependencies
 ### Run from source
 
 ```sh
-git clone https://github.com/repofabric/gha-gen.git
+git clone https://github.com/pslab-foundry/gha-gen.git
 cd gha-gen
 npm ci
 npm test
 npm link
 ```
 
-If you have the repository locally but it has not yet been pushed, start at `npm ci`. `npm link` makes the `gha-gen` command available locally. Once the package is published to npm, a consumer can instead use `npm install --save-dev @repofabric/gha-gen` and `npx gha-gen`.
+If you have the repository locally but it has not yet been pushed, start at `npm ci`. `npm link` makes the `gha-gen` command available locally. Once the package is published to npm, a consumer can instead use `npm install --save-dev @pslab-foundry/gha-gen` and `npx gha-gen`.
 
 ### Generate a workflow
 
