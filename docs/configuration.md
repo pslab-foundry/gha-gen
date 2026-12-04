@@ -236,7 +236,7 @@ With `uv`, the release job installs uv and syncs locked dependencies. With `grad
 {"provider": "timestamp", "artifact": "project_pdfs", "branches": ["master"]}
 ```
 
-Choose one artifact produced by a validation job. The isolated Ubuntu release job downloads it and creates a GitHub release tagged `YYYY.MM.DD-HH-MM-SS-RUN_ID`, using the run's UTC creation time. The tag targets the validated commit SHA. A rerun preserves an existing release only if its tag targets the same SHA; conflicting/orphan tags fail. Asset basenames must be unique. Release assets are not overwritten. The release job does not check out or execute project code.
+Choose an artifact produced by a validation job, or a list of them (`"artifact": ["project_paper_pdfs", "project_slides_pdfs"]`). The isolated Ubuntu release job downloads them and creates a GitHub release tagged `YYYY.MM.DD-HH-MM-SS-RUN_ID`, using the run's UTC creation time. The tag targets the validated commit SHA. A rerun preserves an existing release only if its tag targets the same SHA; conflicting/orphan tags fail. Asset basenames must be unique across all listed artifacts. Release assets are not overwritten. The release job does not check out or execute project code.
 
 ## Documentation and Pages
 

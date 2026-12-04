@@ -77,10 +77,13 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
         keys(r, ['provider', 'runner', 'branches', 'manual', 'artifact'], 'timestamp release');
         if (!runner.startsWith('ubuntu'))
             throw new Error('Timestamp release requires Ubuntu');
-        const name = string(r.artifact, 'release artifact');
-        if (!names.has(name))
-            throw new Error(`Unknown release artifact: ${name}`);
-        return { ...base, permissions: { contents: 'write', actions: 'read' }, steps: [{ name: 'Download validated release assets', uses: action('download'), with: { name, path: expression('runner.temp') + '/release-assets' } }, { name: 'Publish immutable timestamp release', shell: 'bash', env: { GH_TOKEN: expression('github.token'), GH_REPO: expression('github.repository') }, run: timestampScript }] };
+        const artifacts = typeof r.artifact === 'string' ? [r.artifact] : strings(r.artifact, 'release artifact');
+        for (const name of artifacts)
+            if (!names.has(name))
+                throw new Error(`Unknown release artifact: ${name}`);
+        // One directory per artifact: equal file names are reported as duplicates instead of overwriting each other.
+        const downloads: Step[] = artifacts.map(name => ({ name: artifacts.length > 1 ? `Download validated release assets (${name})` : 'Download validated release assets', uses: action('download'), with: { name, path: `${expression('runner.temp')}/release-assets${artifacts.length > 1 ? '/' + name : ''}` } }));
+        return { ...base, permissions: { contents: 'write', actions: 'read' }, steps: [...downloads, { name: 'Publish immutable timestamp release', shell: 'bash', env: { GH_TOKEN: expression('github.token'), GH_REPO: expression('github.repository') }, run: timestampScript }] };
     }
     if (r.artifact !== undefined)
         throw new Error('semantic-release uses external config to prepare its own assets');

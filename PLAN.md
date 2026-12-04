@@ -61,7 +61,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] External semantic-release integration, isolated privileges, explicit secrets and branch gating
 - [ ] Timestamp/Git revision release strategies, immutable document releases and artifact reuse
   - [x] UTC run-timestamp version plus run ID; exact validated SHA; immutable asset delivery
-  - [ ] Separate Git tag/SHA/document-version/custom versioning providers; multiple release artifacts
+  - [x] Multiple release artifacts with a cross-artifact file name check
+  - [ ] Separate Git tag/SHA/document-version/custom versioning providers
 - [ ] Managed semantic-release configurations, destination-specific retries/recovery, structured release outputs
 - [ ] Maven Central/GitHub, npm/GitHub, PyPI/TestPyPI, plugin portal and Docker publishing modules
 - [ ] OIDC and per-destination policies, exact released revision/version propagation
