@@ -1,6 +1,6 @@
 import type { Configuration, EcosystemModule, ModuleContext } from '../../api/configuration.js';
 import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
-import type { Job, Workflow, YamlValue } from '../../api/workflow.js';
+import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
@@ -26,9 +26,11 @@ function reorder<T extends object>(value: T, order: readonly string[]): T {
     const rank = (k: string) => (order.indexOf(k) + order.length + 1) % (order.length + 1);
     return Object.fromEntries(entries.sort(([a], [b]) => rank(a) - rank(b))) as T;
 }
-/** Conventional key order for review; drop working-directory '.' (the default). */
+const nonEmpty = <T extends object>(map: T | undefined): T | undefined => map && Object.keys(map).length ? map : undefined;
+/** Conventional key order for review; drop defaults that GitHub rejects or that add noise (empty env/with, working-directory '.'). */
 function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> {
-    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, steps: job.steps.map(s => reorder({ ...s, 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys)) }, jobKeys)]));
+    const step = (s: Step): Step => reorder({ ...s, env: nonEmpty(s.env), with: nonEmpty(s.with), 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys);
+    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, steps: job.steps.map(step) }, jobKeys)]));
 }
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
