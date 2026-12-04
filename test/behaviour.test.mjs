@@ -180,3 +180,15 @@ test('tag pushes do not re-run validation; branch pushes and pull requests do', 
   assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature/a' }).triggered, true);
   assert.equal(simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/7/merge' }).triggered, true);
 });
+
+test('branches.push limits push validation, so same-repository pull requests validate once', () => {
+  const config = python({ branches: { stable: ['main'], push: ['main', 'release/**'] }, release: { provider: 'semantic-release' } });
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature/a' }).triggered, false);
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/release/1.x' }).triggered, true);
+  const stable = simulateConfig(config, { event: 'push', ref: 'refs/heads/main' });
+  assert.equal(stable.jobs.release.result, 'success');
+  assert.equal(simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/7/merge' }).triggered, true);
+  assert.throws(() => workflowOf(python({ branches: { stable: ['main'], push: ['develop'] } })), /stable branch main.*branches\.push/);
+  assert.throws(() => workflowOf(python({ branches: { push: [] } })), /branches\.push/);
+  assert.throws(() => workflowOf(python({ release: { provider: 'semantic-release', branches: ['beta'] }, branches: { push: ['main', 'master'] } })), /release branch beta/);
+});
