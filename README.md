@@ -105,7 +105,7 @@ All commands accept `--root DIR` and `--config FILE`. Without `--config`, the CL
 
 ## Current limitations
 
-This version generates one workflow and does not manage existing release configuration files. It does not infer a full Gradle project model, provision Gradle test toolchains automatically, implement successful-test-result memoization, collect historical CI metrics or perform cost-based optimisation. It provides deterministic grouping heuristics and build-tool caching. It supports manually specified action pins; action catalog resolution and transitive pinning are not automatic. Generated workflows have not been executed against the reference projects on GitHub Actions. Review task names, runner labels, toolchain availability and release credentials before enabling delivery.
+This version generates one workflow and does not manage existing release configuration files. It does not infer a full Gradle project model, provision Gradle test toolchains automatically, implement successful-test-result memoization, collect historical CI metrics or perform cost-based optimisation. It provides deterministic grouping heuristics and build-tool caching. Built-in actions are pinned to verified commit SHAs; actions inside composite actions are not re-pinned. Generated workflows have not been executed against the reference projects on GitHub Actions. Review task names, runner labels, toolchain availability and release credentials before enabling delivery.
 
 ## License
 

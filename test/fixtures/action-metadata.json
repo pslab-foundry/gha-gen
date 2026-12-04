@@ -1,5 +1,5 @@
 {
-  "DanySK/build-check-deploy-gradle-action@4.0.52": {
+  "DanySK/build-check-deploy-gradle-action@51381e61be6d527c330f3c69913b5c6256fa15ee": {
     "inputs": [
       "build-command",
       "check-command",
@@ -37,7 +37,7 @@
     "required": [],
     "outputs": []
   },
-  "DanySK/compile-latex-action@1f9b8e056b9ae0999804816ecdd636990167aa0d": {
+  "DanySK/compile-latex-action@09ab82f71f4af8952159a9ca1fc08c87973e2611": {
     "inputs": [
       "command",
       "env-vars",
@@ -50,7 +50,7 @@
       "successfully-compiled"
     ]
   },
-  "actions/checkout@v7.0.1": {
+  "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1": {
     "inputs": [
       "allow-unsafe-pr-checkout",
       "clean",
@@ -80,7 +80,7 @@
       "ref"
     ]
   },
-  "actions/deploy-pages@v5": {
+  "actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346": {
     "inputs": [
       "artifact_name",
       "error_count",
@@ -94,7 +94,7 @@
       "page_url"
     ]
   },
-  "actions/download-artifact@v8.0.2": {
+  "actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333": {
     "inputs": [
       "artifact-ids",
       "digest-mismatch",
@@ -112,7 +112,7 @@
       "download-path"
     ]
   },
-  "actions/setup-java@v6.3.0": {
+  "actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880": {
     "inputs": [
       "architecture",
       "cache",
@@ -164,7 +164,7 @@
       "version"
     ]
   },
-  "actions/setup-node@v7.1.0": {
+  "actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1": {
     "inputs": [
       "architecture",
       "cache",
@@ -187,7 +187,7 @@
       "node-version"
     ]
   },
-  "actions/upload-artifact@v7.0.2": {
+  "actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9": {
     "inputs": [
       "archive",
       "compression-level",
@@ -207,7 +207,7 @@
       "artifact-url"
     ]
   },
-  "actions/upload-pages-artifact@v5": {
+  "actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9": {
     "inputs": [
       "include-hidden-files",
       "name",
@@ -219,7 +219,7 @@
       "artifact_id"
     ]
   },
-  "astral-sh/setup-uv@v10.4.0": {
+  "astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d": {
     "inputs": [
       "activate-environment",
       "add-problem-matchers",
@@ -263,7 +263,7 @@
       "venv"
     ]
   },
-  "gradle/actions/setup-gradle@v6.4.1": {
+  "gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c": {
     "inputs": [
       "add-job-summary",
       "add-job-summary-as-pr-comment",
