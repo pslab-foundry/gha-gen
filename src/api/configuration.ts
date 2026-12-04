@@ -4,6 +4,11 @@ export interface ArtifactConfig { readonly name: string; readonly paths: readonl
 export interface ComponentConfig { readonly profile: string; readonly path?: string; readonly options?: Readonly<Record<string, unknown>> }
 export interface ReleaseConfig {
     readonly provider: 'semantic-release' | 'timestamp';
+    readonly toolchain?: 'node' | 'uv' | 'gradle';
+    readonly nodeVersion?: string;
+    readonly javaVersion?: string;
+    readonly javaVendor?: string;
+    readonly gradleInputs?: Readonly<Record<string, string>>;
     readonly runner?: string;
     readonly branches?: readonly string[];
     readonly manual?: boolean;
