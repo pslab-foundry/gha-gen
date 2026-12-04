@@ -1,6 +1,6 @@
 # Development
 
-Node.js 22+ and npm are required. The compiler uses TypeScript 5.8, strict checking, ESM and Node's built-in test runner. The only runtime dependency is `yaml`, used to read YAML configuration.
+Node.js 22+ and npm are required. The compiler uses TypeScript 5.8, strict checking, ESM and Node's built-in test runner. The only runtime dependency is `yaml`, used to read YAML configuration and emit workflows.
 
 ```sh
 npm ci
@@ -18,15 +18,28 @@ Use conventional commits and test-driven development. Add test specifications in
 
 ## Verification
 
-The test suite covers model and graph validation, deterministic YAML, logical allocation, four ecosystem families, legacy JVM mappings, simulated Gradle failure handling, release and Pages permissions, change selection, filesystem conflict/ownership behaviour, CLI integration and example compilation. A reviewed golden workflow ensures output format stability.
+`npm test` runs four layers of checks:
 
-Optional external checks:
+- **Unit and integration tests** for the model, planner, compiler, ecosystems, delivery jobs, reconciliation and CLI, plus a reviewed golden workflow (`test/golden/`).
+- **Static workflow checks** (`test/workflow-lint.test.mjs`): every example and the self-hosted configuration is rendered and checked with actionlint (which runs shellcheck on `run:` scripts when shellcheck is installed) and zizmor. Each linter is taken from PATH or run at a pinned version through `uvx`; without either, the test is skipped locally and fails when `CI` is set. Steps using catalog actions are checked against a snapshot of each action's declared inputs (`test/fixtures/action-metadata.json`).
+- **Round trips**: generated YAML is parsed back with YAML 1.1 and 1.2 parsers and must equal the compiled model.
+- **Behavioural simulation** (`test/behaviour.test.mjs`): generated workflows run in a local GitHub Actions simulator (`test/support/simulator.mjs`). The simulator evaluates expressions and job/step conditions, schedules jobs by `needs`, runs `run:` steps with bash in scratch workspaces against stubbed tools on PATH, propagates outputs, environment files, summaries and artifacts, and emulates catalog actions. It runs jobs sequentially on the local machine and does not model matrices, services, containers, cancellation or concurrency; unsupported features and unknown actions fail. The timestamp-release script needs bash 4 or later, so that scenario is skipped on stock macOS bash.
+
+## Maintaining the action catalog
+
+Catalog actions are pinned to commit SHAs in `src/internal/compiler/catalog.ts`, each recorded with its release tag. After changing a pin:
+
+```sh
+npm run build
+GITHUB_TOKEN=$(gh auth token) node scripts/refresh-action-metadata.mjs
+npm test
+```
+
+The script fails if a recorded tag no longer resolves to its pinned SHA, and refreshes the input snapshot used by the contract test. Regenerate the self-hosted workflow with `npm run generate`.
+
+Optional external checks of the current configuration:
 
 ```sh
 node dist/cli.js validate --actionlint --zizmor
-node dist/cli.js --config examples/kt-math.json explain
+node dist/cli.js --config examples/kt-math.yaml explain
 ```
-
-The first command requires both executables on PATH. The prototype was locally built with Node 22.16.0 and TypeScript 5.8.3. Registry networking was unavailable in the build environment; exact-version development toolchains were supplied from locally installed packages. The lockfile pins registry package versions but does not contain fetched integrity metadata. A normal networked `npm ci` and the generated workflows still require verification. The local package can be packed and installed without runtime dependencies.
-
-The local verification completed with 40 passing tests. All nine example configurations and the self-host configuration passed an independent YAML round-trip and JSON Schema check; 191 generated Bash fragments passed `bash -n`. The packed npm package installed into an empty project offline and both its CLI and exported API were exercised successfully. actionlint and zizmor were not installed; no hosted CI or publishing operation was executed.
