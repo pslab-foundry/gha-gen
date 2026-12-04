@@ -153,7 +153,7 @@ The primary interpreter is the first configured version, on the first Ubuntu run
 
 ## Node (`typescript-npm`, `node-npm`)
 
-Requires `package.json` and `package-lock.json`. `os` defaults to Linux/Windows/macOS, `versions` to `["22","24"]`, `scripts` to `["test"]`. Each version uses setup-node, `npm ci` and the selected `npm run SCRIPT` commands. Grouped suites reinstall dependencies, reusing the npm download cache. `artifacts` attaches to the first OS/version suite only. This profile does not activate merely because another ecosystem uses Node for semantic-release.
+Requires `package.json` and `package-lock.json`. `os` defaults to Linux/Windows/macOS, `versions` to `["22","24"]`, `scripts` to `["test"]`. Each version uses setup-node, `npm ci` and the selected `npm run SCRIPT` commands. Grouped suites reinstall dependencies, reusing the npm download cache. `setup` adds steps shared by all suites of a job, before them (for example tools the tests need). `artifacts` attaches to the first OS/version suite only. This profile does not activate merely because another ecosystem uses Node for semantic-release.
 
 ## LaTeX (`latex-paper`, `latex-presentation`, `latex-proposal`)
 
