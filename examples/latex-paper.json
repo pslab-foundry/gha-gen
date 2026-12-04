@@ -1,0 +1,6 @@
+{
+  "schemaVersion": 1,
+  "profile": "latex-paper",
+  "options": {"backend": "danysk"},
+  "release": {"provider": "timestamp", "artifact": "project_pdfs"}
+}

@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "profile": "kotlin-jvm",
+  "options": {
+    "java": {"strategy": "toolchains", "runtime": "21", "versions": ["17", "21", "25"], "vendors": ["temurin"], "taskMap": {"temurin:17": ["testWithJvm17"], "temurin:21": ["testWithJvm21"], "temurin:25": ["testWithJvm25"]}}
+  }
+}

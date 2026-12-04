@@ -1,0 +1,7 @@
+{
+  "schemaVersion": 1,
+  "profile": "python-uv",
+  "options": {"versions": ["3.10", "3.11", "3.12", "3.13"]},
+  "execution": {"strategy": "by-runtime", "failFast": false},
+  "release": {"provider": "semantic-release", "toolchain": "uv", "nodeVersion": "24", "secrets": {"PYPI_TOKEN": "PYPI_TOKEN", "TEST_PYPI_TOKEN": "TEST_PYPI_TOKEN"}}
+}

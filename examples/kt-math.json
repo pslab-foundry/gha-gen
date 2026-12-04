@@ -1,0 +1,29 @@
+{
+  "schemaVersion": 1,
+  "profile": "kotlin-mpp-native",
+  "branches": {"stable": ["master"]},
+  "options": {
+    "runner": "macos-latest",
+    "java": {
+      "runtime": "21", "versions": ["17", "21", "25"], "vendors": ["temurin", "oracle"],
+      "extra": [{"version": "8", "vendor": "zulu", "runtime": "17", "tasks": ["jvmTest"], "properties": {"testJvmVersion": "8"}}]
+    },
+    "tasks": {"build": ["assemble"], "check": ["check", "koverXmlReport"], "lint": ["ktlintCheck", "detektAll"], "test": ["jvmTest"]},
+    "js": {"versions": ["latest-22", "latest-24"], "tasks": ["jsTest", "jsUsageTest"]},
+    "native": {
+      "ubuntu-latest": ["linuxX64Test", "nativeUsageTest"],
+      "windows-latest": ["mingwX64Test"],
+      "macos-latest": ["macosArm64Test", "nativeUsageTest", "iosSimulatorArm64Test", "watchosSimulatorArm64Test", "tvosSimulatorArm64Test"]
+    },
+    "artifacts": [{"name": "coverage", "paths": ["**/build/reports/kover/**/*.xml"], "always": true}]
+  },
+  "release": {
+    "provider": "semantic-release", "toolchain": "gradle", "runner": "macos-latest",
+    "permissions": {"packages": "write", "id-token": "write"},
+    "gradleInputs": {"maven-central-username": "MAVEN_USERNAME", "maven-central-password": "MAVEN_PASSWORD", "signing-key": "SIGNING_KEY", "signing-password": "SIGNING_PASSWORD", "npm-token": "NPM_TOKEN"}
+  },
+  "documentation": {
+    "command": "./gradlew :documentation:assembleSite", "path": "documentation/build/assembledSite", "pages": true,
+    "setup": [{"uses": "actions/setup-java@v6.3.0", "with": {"distribution": "temurin", "java-version": "21"}}, {"uses": "actions/setup-python@v7", "with": {"python-version": "3.x"}}, {"run": "python -m pip install mkdocs-material", "shell": "bash"}]
+  }
+}

@@ -1,0 +1,16 @@
+{
+  "schemaVersion": 1,
+  "profile": "latex-proposal",
+  "branches": {"stable": ["master"]},
+  "options": {
+    "runner": "ubuntu-24.04", "backend": "make",
+    "apt": ["texlive-latex-base", "texlive-latex-recommended", "texlive-latex-extra", "texlive-fonts-recommended", "latexmk", "poppler-utils", "make", "python3", "python3-openpyxl"],
+    "command": "make ci && python3 scripts/package.py --require-pdfs",
+    "artifacts": [
+      {"name": "proposal_pdfs", "paths": ["build/guidance/*.pdf", "build/submission/*.pdf"]},
+      {"name": "proposal_logs", "paths": ["build/ci/", "build/**/*.log", "build/*-checks.json"], "always": true},
+      {"name": "proposal_release", "paths": ["dist/*"]}
+    ]
+  },
+  "release": {"provider": "timestamp", "artifact": "proposal_release"}
+}
