@@ -38,7 +38,8 @@ export interface Workflow {
     readonly jobs: Readonly<Record<string, Job>>;
     readonly concurrency?: {
         readonly group: string;
-        readonly 'cancel-in-progress': boolean;
+        /** A boolean or a `${{ }}` expression. */
+        readonly 'cancel-in-progress': boolean | string;
     };
 }
 export function expression(source: string): string {
