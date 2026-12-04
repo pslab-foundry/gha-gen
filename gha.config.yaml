@@ -9,3 +9,6 @@ options:
   os: [ubuntu-latest]
   versions: ['22', '24']
   scripts: [test, check]
+  # uv provides pinned actionlint and zizmor for the workflow lint tests.
+  setup:
+    - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
