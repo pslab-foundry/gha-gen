@@ -1,0 +1,49 @@
+import type { Configuration, EcosystemModule, ModuleContext } from '../../api/configuration.js';
+import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
+import type { Job, Workflow, YamlValue } from '../../api/workflow.js';
+import { expression } from '../../api/workflow.js';
+import { planTasks } from '../model/planner.js';
+import { validateWorkflow } from '../model/validation.js';
+import { actionResolver } from './catalog.js';
+import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
+import { lowerPlan } from './lowering.js';
+import { pythonModule } from '../ecosystems/python.js';
+import { gradleModule } from '../ecosystems/gradle.js';
+import { nodeModule } from '../ecosystems/node.js';
+import { latexModule } from '../ecosystems/latex.js';
+import { genericModule } from '../ecosystems/generic.js';
+export interface Compilation { readonly tasks:readonly LogicalTask[];readonly plan:ExecutionPlan;readonly workflow:Workflow }
+export const builtinModules:readonly EcosystemModule[]=[gradleModule,pythonModule,nodeModule,latexModule,genericModule];
+export function compile(input:Configuration,modules:readonly EcosystemModule[]=builtinModules):Compilation{
+    const config=object(input,'configuration'); keys(config,['schemaVersion','name','profile','options','components','execution','branches','release','documentation','mergeQueue','scheduled','actions'],'configuration');
+    if(config.schemaVersion!==1)throw new Error('Unsupported schemaVersion; expected 1');
+    if(config.release!==undefined||config.documentation!==undefined)throw new Error('Release and documentation modules not yet configured');
+    const catalog=object(config.actions??{},'actions'); const overrides:Record<string,string>={};
+    for(const [key,value] of Object.entries(catalog))overrides[key]=string(value,'action');
+    const action=actionResolver(overrides);
+    const execution=object(config.execution??{},'execution');keys(execution,['strategy','failFast'],'execution');
+    const strategy=choice(execution.strategy,'strategy',['parallel','by-runtime','compact'] as const,'by-runtime');
+    const failFast=boolean(execution.failFast,'failFast');
+    const branches=object(config.branches??{},'branches');keys(branches,['stable'],'branches');strings(branches.stable,'stable branches',['master','main']);
+    const components:Record<string,unknown>=config.components!==undefined?object(config.components,'components'):{project:{profile:config.profile,options:config.options}};
+    if(config.components!==undefined&&(config.profile!==undefined||config.options!==undefined))throw new Error('Choose profile/options or components, not both');
+    if(!Object.keys(components).length)throw new Error('At least one component required');
+    const tasks:LogicalTask[]=[];
+    for(const [name,raw] of Object.entries(components).sort(([a],[b])=>a<b?-1:a>b?1:0)){
+        id(name,'component id');const c=object(raw,'component');keys(c,['profile','path','options'],'component');
+        const profile=string(c.profile,'profile');const mod=modules.filter(m=>m.profiles.includes(profile));if(mod.length!==1)throw new Error(`Unknown or ambiguous profile: ${profile}`);
+        const context:ModuleContext={id:name,path:path(c.path,'component path'),profile,options:object(c.options??{},'options'),action};
+        tasks.push(...mod[0]!.contribute(context));
+    }
+    if(!tasks.length)throw new Error('No validation tasks');
+    for(const t of tasks){if(t.trust!=='validation'||Object.values(t.permissions).includes('write')||t.condition)throw new Error(`Component task ${t.id} must be unconditional and read-only; use isolated deployment modules for privileged operations`);}
+    const plan=planTasks(tasks,strategy);const jobs=lowerPlan(plan,action,failFast);
+    const needs=Object.keys(jobs);if(needs.includes('ci-gate'))throw new Error('Reserved job id ci-gate');
+    const gate:Job={name:'CI gate','runs-on':'ubuntu-latest',needs,if:expression('always()'),permissions:{},steps:[{name:'All required jobs succeeded',shell:'bash',env:{NEEDS:expression('toJSON(needs)')},run:`node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'`}]};
+    jobs['ci-gate']=gate;
+    const triggers:Record<string,YamlValue>={push:{},pull_request:{},workflow_dispatch:{}};
+    if(boolean(config.mergeQueue,'mergeQueue'))triggers.merge_group={};
+    if(config.scheduled!==undefined)triggers.schedule=[{cron:string(config.scheduled,'scheduled cron')}];
+    const workflow:Workflow={name:string(config.name,'workflow name','CI/CD'),on:triggers,permissions:{contents:'read'},jobs};validateWorkflow(workflow);
+    return {tasks,plan,workflow};
+}

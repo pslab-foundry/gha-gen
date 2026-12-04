@@ -9,6 +9,7 @@ export interface LogicalTask {
     readonly runner: string;
     readonly family: string;
     readonly backend: string;
+    readonly backendOptions?: Readonly<Record<string, string | number | boolean>>;
     /** Equal keys promise that shared setup and execution state are compatible. */
     readonly setupKey: string;
     readonly trust: Trust;

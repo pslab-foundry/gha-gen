@@ -12,7 +12,7 @@ export function planTasks(tasks: readonly LogicalTask[], strategy: Strategy = 'b
         if (!task.operations.length) throw new Error(`Task ${task.id} has no operations`);
         const key = strategy === 'parallel' || task.isolated || task.trust !== 'validation' ? JSON.stringify(['single',task.id]) : JSON.stringify([
             'group', task.runner, strategy === 'by-runtime' ? task.family : '', task.backend, task.setupKey,
-            task.trust, Object.entries(task.permissions).sort(), [...new Set(task.needs)].sort(), task.condition ?? '', task.setup ?? [],
+            Object.entries(task.backendOptions ?? {}).sort(), task.trust, Object.entries(task.permissions).sort(), [...new Set(task.needs)].sort(), task.condition ?? '', task.setup ?? [],
         ]);
         const existing = groups.get(key);
         if (existing) existing.push(task); else groups.set(key,[task]);
