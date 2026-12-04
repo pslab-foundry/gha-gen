@@ -1,0 +1,32 @@
+import type { Permissions, Step } from './workflow.js';
+/** Commands are trusted repository configuration, never interpolated from event payloads. */
+export type Operation = { readonly kind: 'command'; readonly command: string; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string }
+    | { readonly kind: 'steps'; readonly steps: readonly Step[] };
+export type Trust = 'validation' | 'release';
+export interface LogicalTask {
+    readonly id: string;
+    readonly name: string;
+    readonly runner: string;
+    readonly family: string;
+    readonly backend: string;
+    /** Equal keys promise that shared setup and execution state are compatible. */
+    readonly setupKey: string;
+    readonly trust: Trust;
+    readonly permissions: Permissions;
+    readonly needs: readonly string[];
+    readonly operations: readonly Operation[];
+    readonly isolated?: boolean;
+    readonly origin?: string;
+    readonly setup?: readonly Step[];
+    readonly condition?: string;
+}
+export type Strategy = 'parallel' | 'by-runtime' | 'compact';
+export interface PlannedJob {
+    readonly id: string;
+    readonly tasks: readonly LogicalTask[];
+    readonly needs: readonly string[];
+}
+export interface ExecutionPlan {
+    readonly strategy: Strategy;
+    readonly jobs: readonly PlannedJob[];
+}
