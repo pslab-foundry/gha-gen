@@ -10,3 +10,4 @@ export * from './reconciliation.js';
 export { generateFiles } from '../internal/reconciliation/files.js';
 export { reconcile, applyChanges } from '../internal/reconciliation/manager.js';
 export { inspectRepository } from '../internal/reconciliation/discovery.js';
+export { selectValidation } from '../internal/compiler/changes.js';

@@ -30,6 +30,7 @@ export interface Configuration {
     readonly release?: ReleaseConfig;
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
+    readonly changes?: { readonly ignore: readonly string[] };
     readonly scheduled?: string;
     readonly actions?: Readonly<Record<string, string>>;
 }

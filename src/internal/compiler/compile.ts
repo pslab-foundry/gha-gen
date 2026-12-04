@@ -8,6 +8,7 @@ import { actionResolver } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string } from './input.js';
 import { lowerPlan } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
+import { dispatcher, requireValidation, gateCommand } from './changes.js';
 import { pythonModule } from '../ecosystems/python.js';
 import { gradleModule } from '../ecosystems/gradle.js';
 import { nodeModule } from '../ecosystems/node.js';
@@ -16,7 +17,7 @@ import { genericModule } from '../ecosystems/generic.js';
 export interface Compilation { readonly tasks:readonly LogicalTask[];readonly plan:ExecutionPlan;readonly workflow:Workflow }
 export const builtinModules:readonly EcosystemModule[]=[gradleModule,pythonModule,nodeModule,latexModule,genericModule];
 export function compile(input:Configuration,modules:readonly EcosystemModule[]=builtinModules):Compilation{
-    const config=object(input,'configuration'); keys(config,['schemaVersion','name','profile','options','components','execution','branches','release','documentation','mergeQueue','scheduled','actions'],'configuration');
+    const config=object(input,'configuration'); keys(config,['schemaVersion','name','profile','options','components','execution','branches','release','documentation','mergeQueue','scheduled','actions','changes'],'configuration');
     if(config.schemaVersion!==1)throw new Error('Unsupported schemaVersion; expected 1');
     const catalog=object(config.actions??{},'actions'); const overrides:Record<string,string>={};
     for(const [key,value] of Object.entries(catalog))overrides[key]=string(value,'action');
@@ -38,16 +39,21 @@ export function compile(input:Configuration,modules:readonly EcosystemModule[]=b
     if(!tasks.length)throw new Error('No validation tasks');
     for(const t of tasks){if(t.trust!=='validation'||Object.values(t.permissions).includes('write')||t.condition)throw new Error(`Component task ${t.id} must be unconditional and read-only; use isolated deployment modules for privileged operations`);}
     const plan=planTasks(tasks,strategy);const jobs=lowerPlan(plan,action,failFast);
-    const reserved=['ci-gate','docs-build','pages-deploy','release'];
+    const reserved=['ci-gate','docs-build','pages-deploy','release','dispatch'];
     if(reserved.some(k=>Object.hasOwn(jobs,k)))throw new Error('Task uses a reserved job id');
     const docs=documentationJobs(config.documentation,stable,action);
     if(docs.build)jobs['docs-build']=docs.build;
     const delivery=releaseJob(config.release,stable,jobs,action);
+    const dispatch=dispatcher(config.changes);
+    if(dispatch){
+        for(const [key,job] of Object.entries(jobs)) jobs[key]=requireValidation(job);
+        jobs.dispatch=dispatch;
+    }
     const needs=Object.keys(jobs);
-    const gate:Job={name:'CI gate','runs-on':'ubuntu-latest',needs,if:expression('always()'),permissions:{},steps:[{name:'All required jobs succeeded',shell:'bash',env:{NEEDS:expression('toJSON(needs)')},run:`node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'`}]};
+    const gate:Job={name:'CI gate','runs-on':'ubuntu-latest',needs,if:expression('always()'),permissions:{},steps:[{name:'All required jobs succeeded',shell:'bash',env:{NEEDS:expression('toJSON(needs)')},run:gateCommand(Boolean(dispatch))}]};
     jobs['ci-gate']=gate;
-    if(delivery)jobs.release=delivery;
-    if(docs.deploy)jobs['pages-deploy']=docs.deploy;
+    if(delivery)jobs.release=dispatch?requireValidation(delivery):delivery;
+    if(docs.deploy)jobs['pages-deploy']=dispatch?requireValidation(docs.deploy):docs.deploy;
     const triggers:Record<string,YamlValue>={push:{},pull_request:{},workflow_dispatch:{}};
     if(boolean(config.mergeQueue,'mergeQueue'))triggers.merge_group={};
     if(config.scheduled!==undefined)triggers.schedule=[{cron:string(config.scheduled,'scheduled cron')}];
