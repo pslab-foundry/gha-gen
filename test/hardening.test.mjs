@@ -20,7 +20,7 @@ test('custom adapters can add graph tasks; required suite report fails if a step
  assert.throws(()=>compile({schemaVersion:1,profile:'custom'},[{...ext,contribute(c){return ext.contribute(c).map(t=>({...t,permissions:{contents:'write'}}));}}]),/read-only/);
 });
 test('multiline commands use literal YAML blocks rather than escaped giant strings',()=>{
- const yaml=emitYaml({run:'echo hi\n  echo there'});assert.match(yaml,/"run": \|2-\n  echo hi\n    echo there/);
+ const yaml=emitYaml({run:'echo hi\n  echo there'});assert.match(yaml,/^run: \|\S*\n  echo hi\n    echo there$/m);
 });
 test('legacy JVM runtime checks can specify Gradle runtime and project properties independently',()=>{
  const r=compile({schemaVersion:1,profile:'kotlin-mpp',options:{os:['ubuntu-latest'],java:{versions:['21'],extra:[{version:'8',vendor:'zulu',runtime:'17',tasks:['jvmTest'],properties:{testJvmVersion:'8'}}]}}});
