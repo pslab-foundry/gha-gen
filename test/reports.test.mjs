@@ -45,3 +45,38 @@ test('a run without task reports (ignored-only push) still passes the gate', () 
   assert.equal(r.jobs['ci-gate'].result, 'success');
   assert.doesNotMatch(r.jobs['ci-gate'].summary, /\| Task \|/);
 });
+
+// A pytest stand-in: writes a JUnit file where PYTEST_ADDOPTS asks for one; 3.12 has one failing case.
+const pytest = `case "$*" in *poe\\ test*) ;; *) exit 0;; esac
+for a in $PYTEST_ADDOPTS; do case "$a" in --junitxml=*) f="\${a#--junitxml=}";; esac; done
+[ -n "$f" ] || exit 0
+mkdir -p "$(dirname "$f")"
+case "$*" in *3.12*) fail='<testcase name="b"><failure message="x"/></testcase>'; code=1;; *) fail='<testcase name="b"/>'; code=0;; esac
+printf '<testsuite><testcase name="a"/>%s<testcase name="c"><skipped/></testcase></testsuite>' "$fail" > "$f"
+exit $code`;
+
+test('JUnit results are collected per task, uploaded with the reports and counted in the gate digest', () => {
+  const r = run(python, { commands: { uv: pytest } });
+  const job = Object.keys(r.jobs).find(id => id.startsWith('project_'));
+  const files = r.artifacts[`gha-gen-reports-${job}`].sort();
+  assert.ok(files.some(f => /^project_test_ubuntu-latest_3_11\.junit\/.+\.xml$/.test(f)), files.join());
+  assert.ok(files.some(f => /^project_test_ubuntu-latest_3_12\.junit\/.+\.xml$/.test(f)), files.join());
+  assert.ok(!files.some(f => f.startsWith('project_check.junit/')), 'static checks report no tests');
+  const summary = r.jobs['ci-gate'].summary;
+  assert.match(summary, /\| Task \| Job \| Result \| Tests \|/);
+  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| \S+ \| success \| 2 passed, 0 failed, 1 skipped \|/);
+  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| \S+ \| failure \| 1 passed, 1 failed, 1 skipped \|/);
+  assert.match(summary, /\| project_check \| \S+ \| success \|  \|/);
+});
+
+test('grouped Gradle suites attribute JUnit files to the task that wrote them', () => {
+  const config = { schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], retryAttempts: 1, java: { versions: ['17', '21'], strategy: 'toolchains', taskMap: { 'temurin:17': ['test17'], 'temurin:21': ['test21'] } }, tasks: { build: [], check: [], lint: [] } } };
+  const gradlew = `#!/usr/bin/env bash
+for t in "$@"; do case "$t" in test17|test21) mkdir -p "build/test-results/$t" && printf '<testsuite><testcase name="%s"/></testsuite>' "$t" > "build/test-results/$t/TEST-x.xml";; esac; done`;
+  const r = run(config, { files: { gradlew } });
+  const files = Object.entries(r.artifacts).filter(([k]) => k.startsWith('gha-gen-reports-')).flatMap(([, v]) => v);
+  assert.equal(files.filter(f => f.endsWith('.xml')).length, 2, files.join());
+  assert.ok(files.some(f => f.startsWith('project_jvm_ubuntu-latest_temurin_17.junit/')), files.join());
+  assert.ok(files.some(f => f.startsWith('project_jvm_ubuntu-latest_temurin_21.junit/')), files.join());
+  assert.match(r.jobs['ci-gate'].summary, /temurin_21 \| \S+ \| success \| 1 passed, 0 failed, 0 skipped \|/);
+});
