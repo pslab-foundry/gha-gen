@@ -171,7 +171,7 @@ Built-in backends require Ubuntu. Options:
 | `setup` | Additional trusted setup steps |
 | `preprocess` | Shell commands run before compilation |
 | `command` | Make backend's command, default `make ci` |
-| `documents` | latexmk document list of `{id,root,env}`; default `main.tex` |
+| `documents` | latexmk document list of `{id,root,env,maxPages}`; default `main.tex`. `maxPages` fails the task when the page count in the TeX log exceeds it (the PDF is still uploaded) |
 | `artifacts` | Custom artifacts for Make and DanySK backends |
 
 `latexmk` builds each document or variant in a separate `build/ID` directory using `-pdf -file-line-error -halt-on-error -interaction=nonstopmode`. The output artifact is `COMPONENT_ID_DOCUMENT_ID_pdfs`. If a project requires shell escape, a different engine or elaborate preprocessing, use Make or the generic profile to express its existing build contract. The Make backend defaults to uploading `build/**/*.pdf` as `COMPONENT_ID_pdfs`. DanySK discovery uses the repository root and stages only PDFs reported by its `LATEX_SUCCESSES` output into `build/gha-gen-pdfs`; the default artifact is `COMPONENT_ID_pdfs`. It does not invoke DanySK's all-in-one publishing action. Explicit roots and variant options are not accepted by the discovery backend.

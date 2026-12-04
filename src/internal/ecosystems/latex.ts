@@ -2,6 +2,7 @@ import type { EcosystemModule } from '../../api/configuration.js';
 import type { Operation } from '../../api/task.js';
 import { choice, env, id, keys, object, path, runnerList, setup, string, strings, token } from '../compiler/input.js';
 import { artifacts, command, task } from './common.js';
+import { shQuote } from '../compiler/lowering.js';
 export const latexModule: EcosystemModule = {
     profiles: ['latex-paper', 'latex-proposal', 'latex-presentation'],
     contribute(c) {
@@ -50,12 +51,23 @@ done <<< "$LATEX_SUCCESSES"
             throw new Error('Explicit latexmk variants upload separate artifacts; use make for custom artifacts');
         return docs.map(raw => {
             const d = object(raw, 'document');
-            keys(d, ['id', 'root', 'env'], 'document');
+            keys(d, ['id', 'root', 'env', 'maxPages'], 'document');
             const name = id(d.id, 'document id');
             const root = path(d.root, 'document root');
             if (!root.endsWith('.tex') || root.startsWith('-'))
                 throw new Error('document root must be a .tex path');
             const ops: Operation[] = [command(c, `latexmk -pdf -file-line-error -halt-on-error -interaction=nonstopmode -outdir=build/${name} ${root}`, env(d.env, 'document environment')), ...artifacts(c, [{ name: `${c.id}_${name}_pdfs`, paths: [`build/${name}/*.pdf`] }])];
+            if (d.maxPages !== undefined) {
+                if (typeof d.maxPages !== 'number' || !Number.isInteger(d.maxPages) || d.maxPages < 1)
+                    throw new Error('maxPages must be a positive integer');
+                // TeX hard-wraps log lines without adding characters, so joining lines restores the summary.
+                const log = `build/${name}/${root.split('/').pop()!.slice(0, -'.tex'.length)}.log`;
+                ops.push(command(c, `log=${shQuote(log)}
+pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
+[ -n "$pages" ] || { echo "::error::${name}: page count not found in $log"; exit 1; }
+echo '${name}: '"$pages pages (limit ${d.maxPages})" >> "$GITHUB_STEP_SUMMARY"
+[ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`));
+            }
             return task(c, `compile_${name}`, runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` });
         });
     },

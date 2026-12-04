@@ -76,7 +76,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] Incremental live checks, historical trends, rich diagnostics, release metadata
 - [ ] Specialized LaTeX validation and PDF/source packaging
   - [x] Explicit document variants; existing Make/custom validation and packaging commands; PDF artifacts
-  - [ ] Native page/word/character limit and bibliography validators, standard source packaging
+  - [x] Native page limits for latexmk documents (from the TeX log)
+  - [ ] Word/character limit and bibliography validators, standard source packaging
 
 ## M8 — Lifecycle
 - [x] Generate/diff/check with managed-file ownership, conflicts and obsolete-file removal

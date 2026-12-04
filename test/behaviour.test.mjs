@@ -13,7 +13,7 @@ const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
 /** Tools succeed by default and produce the files a real build would. */
 const defaultCommands = {
   uv: 'exit 0', npm: 'exit 0', npx: 'exit 0', sudo: 'exit 0', make: 'mkdir -p build && echo pdf > build/main.pdf',
-  latexmk: 'for a in "$@"; do case "$a" in -outdir=*) mkdir -p "${a#-outdir=}" && echo pdf > "${a#-outdir=}/main.pdf";; esac; done',
+  latexmk: 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; mkdir -p "$d" && echo pdf > "$d/main.pdf" && echo "Output written on $d/main.pdf (1 page, 9 bytes)." > "$d/main.log";; esac; done',
   gh: 'exit 0', python: 'exit 0', python3: 'exit 0', 'xvfb-run': 'while [[ "$1" == -* ]]; do shift; done; exec "$@"',
 };
 const latexAction = {

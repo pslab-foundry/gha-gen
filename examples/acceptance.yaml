@@ -32,7 +32,7 @@ components:
     path: paper
     options:
       backend: latexmk
-      documents: [{id: main, root: main.tex}]
+      documents: [{id: main, root: main.tex, maxPages: 4}]
 release:
   provider: timestamp
   artifact: paper_main_pdfs
