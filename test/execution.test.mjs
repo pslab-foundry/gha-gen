@@ -1,0 +1,35 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compile, generateFiles } from '../dist/api/index.js';
+import { simulate } from './support/simulator.mjs';
+
+const base = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'] }, release: { provider: 'semantic-release' } };
+
+test('superseded pull request runs are cancelled, while branch pushes always complete', () => {
+  const { workflow } = compile(base);
+  assert.match(workflow.concurrency.group, /github\.workflow/);
+  assert.match(workflow.concurrency.group, /github\.event\.pull_request\.number \|\| github\.ref/);
+  assert.equal(workflow.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.deepEqual(workflow.jobs.release.concurrency, { group: 'release', 'cancel-in-progress': false });
+  assert.equal(compile({ ...base, execution: { cancelSuperseded: false } }).workflow.concurrency, undefined);
+  assert.throws(() => compile({ ...base, execution: { cancelSuperseded: 'yes' } }), /cancelSuperseded/);
+});
+
+test('an optional time budget bounds every validation job', () => {
+  const { workflow } = compile({ ...base, execution: { timeoutMinutes: 30 } });
+  for (const [id, job] of Object.entries(workflow.jobs)) {
+    if (id === 'release') assert.equal(job['timeout-minutes'], undefined);
+    else if (id !== 'ci-gate') assert.equal(job['timeout-minutes'], 30, id);
+  }
+  assert.equal(compile(base).workflow.jobs.project_check['timeout-minutes'], undefined);
+  for (const bad of [0, 1.5, 361, '30']) assert.throws(() => compile({ ...base, execution: { timeoutMinutes: bad } }), /timeoutMinutes/);
+});
+
+test('the gate publishes a digest of every required job result', () => {
+  const config = { schemaVersion: 1, execution: { strategy: 'parallel' }, components: { a: { profile: 'generic', options: { commands: ['true'] } }, b: { profile: 'generic', options: { commands: ['false'] } } } };
+  const run = simulate(generateFiles(config)['.github/workflows/ci.yml'], { event: 'pull_request' });
+  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.match(run.jobs['ci-gate'].summary, /\| Job \| Result \|/);
+  assert.match(run.jobs['ci-gate'].summary, /\| a_check \| success \|/);
+  assert.match(run.jobs['ci-gate'].summary, /\| b_check \| failure \|/);
+});
