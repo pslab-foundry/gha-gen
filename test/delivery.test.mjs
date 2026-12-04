@@ -1,0 +1,31 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { compile } from '../dist/api/index.js';
+const config={schemaVersion:1,profile:'generic',options:{commands:['make ci'],artifacts:[{name:'pdfs',paths:['dist/*.pdf']}]},branches:{stable:['master']}};
+test('timestamp release consumes artifacts in an isolated branch-gated job',()=>{
+ const {workflow:w}=compile({...config,release:{provider:'timestamp',artifact:'pdfs'}});
+ const job=w.jobs.release; assert.deepEqual(job.needs,['ci-gate']); assert.equal(job.permissions.contents,'write');
+ assert.match(job.if,/github.event_name == 'push'/); assert.match(job.if,/refs\/heads\/master/); assert.doesNotMatch(job.if,/workflow_dispatch/);
+ assert.ok(job.steps.some(s=>s.uses?.includes('download-artifact')&&s.with.name==='pdfs'));
+ assert.ok(job.steps.some(s=>s.run?.includes('gh release create')&&s.run.includes('--target "$GITHUB_SHA"')&&!s.run.includes('--clobber')));
+ assert.equal(job.steps.some(s=>s.uses?.includes('checkout')),false);
+ assert.throws(()=>compile({...config,release:{provider:'timestamp',artifact:'missing'}}),/artifact/i);
+});
+test('semantic-release preserves external config, uses locked npm, maps explicit secrets',()=>{
+ const {workflow:w}=compile({...config,release:{provider:'semantic-release',toolchain:'uv',manual:true,secrets:{PYPI_TOKEN:'PYPI_TOKEN'},permissions:{'id-token':'write'}}});
+ const r=w.jobs.release; assert.match(r.if,/workflow_dispatch/); assert.ok(r.steps.some(s=>s.uses?.includes('setup-uv')));
+ const s=r.steps.find(s=>s.run?.includes('semantic-release')); assert.match(s.run,/npm ci/); assert.equal(s.env.PYPI_TOKEN,'${{ secrets.PYPI_TOKEN }}');
+ assert.ok(!JSON.stringify(w.jobs['project_check']).includes('secrets.'));
+ assert.throws(()=>compile({...config,release:{provider:'semantic-release',secrets:{TOKEN:"bad' name"}}}),/secret/i);
+});
+test('docs build is a required read-only check, Pages deployment is separately privileged',()=>{
+ const {workflow:w}=compile({...config,documentation:{command:'make docs',path:'site',pages:true}});
+ assert.equal(w.jobs['docs-build'].permissions.contents,'read'); assert.ok(w.jobs['ci-gate'].needs.includes('docs-build'));
+ assert.deepEqual(w.jobs['pages-deploy'].needs,['ci-gate']); assert.equal(w.jobs['pages-deploy'].permissions.pages,'write');
+ assert.ok(w.jobs['docs-build'].steps.some(s=>s.uses?.includes('upload-pages-artifact')&&s.if.includes('refs/heads/master')));
+ assert.ok(w.jobs['docs-build'].steps.some(s=>s.uses?.includes('upload-artifact')));
+});
+test('duplicate artifact producers and invalid branch names are rejected',()=>{
+ assert.throws(()=>compile({...config,components:{a:{profile:'generic',options:config.options},b:{profile:'generic',options:config.options}},profile:undefined,options:undefined}),/duplicate artifact/i);
+ assert.throws(()=>compile({...config,branches:{stable:["master' || true"]}}),/branch/i);
+});
