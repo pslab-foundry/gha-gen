@@ -24,7 +24,7 @@ export function dispatcher(raw: unknown): Job | undefined {
     keys(c, ['ignore'], 'changes');
     const ignore = strings(c.ignore, 'ignore patterns').map(p => {
         const plain = p.endsWith('/**') ? p.slice(0, -3) : p;
-        if (!/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(plain) || plain === '.' || plain.split('/').includes('..') || plain.startsWith('.github/') || plain === '.github' || plain === 'gha.config.json')
+        if (!/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(plain) || plain === '.' || plain.split('/').includes('..') || plain.startsWith('.github/') || plain === '.github' || /^gha\.config\.(json|ya?ml)$/.test(plain))
             throw new Error(`Invalid ignore pattern: ${p}`);
         return p;
     });

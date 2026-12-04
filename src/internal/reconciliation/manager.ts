@@ -86,7 +86,7 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
         if (before !== null) {
             if (!old.has(p))
                 throw new Error(`Unmanaged file collision: ${p}`);
-            if (!before.startsWith(generatedHeader) || hash(before) !== old.get(p))
+            if (hash(before) !== old.get(p))
                 throw new Error(`Managed file modified: ${p}`);
         }
         changes.push(change(p, before, after));
