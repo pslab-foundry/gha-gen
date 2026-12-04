@@ -21,3 +21,19 @@ test('groups only identical prerequisites and compatible setup, runtime and trus
  assert.equal(planTasks(tasks,'by-runtime').jobs.length,5);
  assert.equal(planTasks(tasks,'compact').jobs.length,4);
 });
+test('manual groups place matching tasks in one named job; other tasks follow the strategy',()=>{
+ const tasks=[task('py_a'),task('py_b'),task('node_a',{family:'node'}),task('z')];
+ const plan=planTasks(tasks,'parallel',{groups:{python:['py_*'],mixed:['node_a','z']}});
+ assert.deepEqual(plan.jobs.map(j=>[j.id,j.tasks.map(t=>t.id)]),[['mixed',['node_a','z']],['python',['py_a','py_b']]]);
+ const partial=planTasks(tasks,'parallel',{groups:{python:['py_*']}});
+ assert.deepEqual(partial.jobs.map(j=>j.id).sort(),['node_a','python','z']);
+});
+test('manual groups reject incompatible, overlapping, unmatched or colliding definitions',()=>{
+ const tasks=[task('a'),task('b',{runner:'windows-latest'}),task('c'),task('d',{needs:['a']})];
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{g:['a','b']}}),/incompatible/i);
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{g:['a','d']}}),/incompatible/i);
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{g:['a'],h:['a','c']}}),/more than one group/i);
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{g:['missing*']}}),/matches no task/i);
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{c:['a']}}),/collides/i);
+ assert.throws(()=>planTasks(tasks,'parallel',{groups:{'bad id':['a']}}),/group/i);
+});

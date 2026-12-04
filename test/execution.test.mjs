@@ -33,3 +33,12 @@ test('the gate publishes a digest of every required job result', () => {
   assert.match(run.jobs['ci-gate'].summary, /\| a_check \| success \|/);
   assert.match(run.jobs['ci-gate'].summary, /\| b_check \| failure \|/);
 });
+
+test('execution.groups pins tasks to named jobs in the generated workflow', () => {
+  const config = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.11', '3.12'], coverage: false }, execution: { strategy: 'parallel', groups: { tests: ['project_test_*'] } } };
+  const { workflow, plan } = compile(config);
+  assert.deepEqual(plan.jobs.find(j => j.id === 'tests').tasks.map(t => t.id), ['project_test_ubuntu-latest_3_11', 'project_test_ubuntu-latest_3_12']);
+  assert.ok(workflow.jobs.tests && workflow.jobs.project_check);
+  assert.throws(() => compile({ ...config, execution: { groups: { 'ci-gate': ['project_*'] } } }), /reserved|collides/i);
+  assert.throws(() => compile({ ...config, execution: { groups: { tests: 'project_test_*' } } }), /groups/i);
+});
