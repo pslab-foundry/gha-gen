@@ -22,3 +22,11 @@ test('custom adapters can add graph tasks; required suite report fails if a step
 test('multiline commands use literal YAML blocks rather than escaped giant strings',()=>{
  const yaml=emitYaml({run:'echo hi\n  echo there'});assert.match(yaml,/"run": \|2-\n  echo hi\n    echo there/);
 });
+test('legacy JVM runtime checks can specify Gradle runtime and project properties independently',()=>{
+ const r=compile({schemaVersion:1,profile:'kotlin-mpp',options:{os:['ubuntu-latest'],java:{versions:['21'],extra:[{version:'8',vendor:'zulu',runtime:'17',tasks:['jvmTest'],properties:{testJvmVersion:'8'}}]}}});
+ const task=r.tasks.find(t=>t.id.endsWith('_zulu_8'));assert.ok(task);assert.equal(task.backendOptions['java-version'],'17');assert.match(task.operations[0].command,/-PtestJvmVersion=8/);
+});
+test('LaTeX discovery stages compiled PDFs instead of uploading unrelated source figures',()=>{
+ const r=compile({schemaVersion:1,profile:'latex-paper',options:{backend:'danysk'}});
+ const steps=Object.values(r.workflow.jobs).flatMap(j=>j.steps);assert.ok(steps.some(s=>s.run?.includes('LATEX_SUCCESSES')));assert.ok(steps.some(s=>s.with?.path==='build/gha-gen-pdfs/**/*.pdf'));
+});
