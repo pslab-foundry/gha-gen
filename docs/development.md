@@ -1,6 +1,6 @@
 # Development
 
-Node.js 22+ and npm are required. The compiler uses TypeScript 5.8, strict checking, ESM and Node's built-in test runner. There are no runtime dependencies.
+Node.js 22+ and npm are required. The compiler uses TypeScript 5.8, strict checking, ESM and Node's built-in test runner. The only runtime dependency is `yaml`, used to read YAML configuration.
 
 ```sh
 npm ci

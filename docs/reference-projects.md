@@ -5,7 +5,7 @@ The JSON examples are illustrative configurations derived from inspected workflo
 | Example | Source conventions | Scope |
 |---|---|---|
 | `kt-mpp.json` | [gciatto/kt-mpp](https://github.com/gciatto/kt-mpp) | Gradle plugin CI and external semantic-release |
-| `kt-math.json` | [gciatto/kt-math](https://github.com/gciatto/kt-math) | JVM vendors, Java 8 compatibility, JS, host-specific Native, coverage, Pages and external publishing |
+| `kt-math.yaml` | [gciatto/kt-math](https://github.com/gciatto/kt-math) | JVM vendors, Java 8 compatibility, JS, host-specific Native, coverage, Pages and external publishing |
 | `2p-kt.json` | [tuProlog/2p-kt](https://github.com/tuProlog/2p-kt) | Gradle, JS/JVM matrices, custom browser/Swing tests, internal change selection and docs |
 | `python-uv.json` | [gciatto/template-python-project-uv](https://github.com/gciatto/template-python-project-uv) | uv, Poe, coverage, CPython 3.10–3.13, semantic-release |
 | `latex-paper.json` | [DanySK/paper-2026-jss-coroutine-bdi](https://github.com/DanySK/paper-2026-jss-coroutine-bdi), [Mala1180/paper-2026-graph-of-thoughts](https://github.com/Mala1180/paper-2026-graph-of-thoughts) | Automatic document discovery and independent timestamp releases |

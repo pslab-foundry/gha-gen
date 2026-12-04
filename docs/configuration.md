@@ -1,6 +1,17 @@
 # Configuration reference
 
-`gha.config.json` is a trusted repository configuration. Commands, action references and environment values are explicit inputs to generated CI. Unknown fields in built-in profiles are errors. The schema version is `1`; the JSON Schema covers the outer configuration structure, and the compiler validates built-in option contents.
+The configuration (`gha.config.yaml`, `gha.config.yml` or `gha.config.json`) is a trusted repository file. Commands, action references and environment values are explicit inputs to generated CI. Unknown fields in built-in profiles are errors. The schema version is `1`; the JSON Schema covers the outer configuration structure, and the compiler validates built-in option contents.
+
+## YAML and JSON
+
+Both formats describe the same structure; examples in this reference use JSON syntax. YAML files are read with the YAML 1.2 core schema: `yes`, `no`, `on` and `off` are plain strings, custom tags and multiple documents are rejected, keys must be unique and anchors/aliases are bounded. Quote version numbers: unquoted `3.10` is the number 3.1, `21` is a number, and the compiler rejects numbers where it expects strings.
+
+```yaml
+schemaVersion: 1
+profile: python-uv
+options:
+  versions: ['3.10', '3.11', '3.12', '3.13']
+```
 
 ## Repository-level fields
 
@@ -238,6 +249,6 @@ Set `documentation` to this object. `command` and repository-relative output `pa
 
 ## Change detection and action catalog
 
-`"changes": {"ignore": ["README.md", "notes/**"]}` is opt-in. Supported patterns are exact relative file names or recursive directory prefixes ending in `/**`. The dispatcher skips validation only on a push when a complete, nonempty compare-API file list of fewer than 300 items is entirely ignored. Renames check both names. Other events, new branches, missing metadata, ambiguous comparisons and API errors select full validation. `.github` and `gha.config.json` cannot be explicitly ignored. The stable gate still runs, and delivery is skipped on ignored-only pushes. Do not ignore files used by builds, docs or release configuration.
+`"changes": {"ignore": ["README.md", "notes/**"]}` is opt-in. Supported patterns are exact relative file names or recursive directory prefixes ending in `/**`. The dispatcher skips validation only on a push when a complete, nonempty compare-API file list of fewer than 300 items is entirely ignored. Renames check both names. Other events, new branches, missing metadata, ambiguous comparisons and API errors select full validation. `.github` and `gha.config.{json,yaml,yml}` cannot be explicitly ignored. The stable gate still runs, and delivery is skipped on ignored-only pushes. Do not ignore files used by builds, docs or release configuration.
 
 Known action catalog keys: `checkout`, `gradle`, `java`, `setup-gradle`, `uv`, `node`, `latex`, `upload`, `download`, `pages-upload`, `pages-deploy`. `actions` can replace each reference with a fully qualified action and ref, such as a verified 40-character commit SHA. Defaults are fixed version references drawn from the reference workflows, plus the inspected DanySK compilation SHA. The generator does not resolve or fetch new action versions. Pin transitive actions independently when necessary.

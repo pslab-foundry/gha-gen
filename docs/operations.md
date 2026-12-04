@@ -6,7 +6,7 @@
 2. Compare the project build tasks, compatibility versions, release branches, secret names and site outputs with an example in `examples/`. Adjust the JSON configuration. Inspect `gha-gen plan` and `gha-gen render`.
 3. Run `gha-gen validate`. If installed, run `gha-gen validate --actionlint --zizmor` to apply external workflow checks. Review the referenced actions and pin verified SHAs if appropriate.
 4. Run `gha-gen diff`. A file at `.github/workflows/ci.yml` that was not generated is an ownership conflict. Back it up or rename it before `generate`; remove or disable superseded workflows only when the replacement has been tested. Existing other workflows are unmanaged and remain intact.
-5. Run `gha-gen generate`, then `gha-gen check`. Commit `gha.config.json`, the generated workflow and `.github/gha-gen.lock.json` together.
+5. Run `gha-gen generate`, then `gha-gen check`. Commit the configuration file, the generated workflow and `.github/gha-gen.lock.json` together.
 6. Push a test branch and exercise the generated workflow with release disabled. Inspect every compatibility suite, artifact and log. For a required check, select the stable **CI gate** job in the repository's ruleset after observing its actual check name. Enable release and Pages only after the validation pipeline succeeds.
 
 The generator reads the filesystem locally and does not change remote repository settings or automatically push commits.
@@ -15,7 +15,7 @@ The generator reads the filesystem locally and does not change remote repository
 
 Edit the JSON configuration, run `gha-gen diff`, then `gha-gen generate`. Commit configuration and generated output in the same commit. Use `gha-gen check` in CI to prevent drift. If a previously generated file was edited, save the desired changes elsewhere and restore the recorded file from Git, then express the change in configuration and regenerate. Never edit a stored digest merely to bypass an ownership conflict.
 
-Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text eol=lf` in `.gitattributes`) so hashes remain stable across operating systems. Renovate can update the generator's pinned npm version; regenerate the workflow as part of the corresponding update PR. Exclude managed workflows and the lock from direct action-version updates. Update action overrides in configuration instead. The generator does not automatically create update PRs.
+Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text eol=lf`, `*.yaml text eol=lf` in `.gitattributes`) so hashes remain stable across operating systems. Renovate can update the generator's pinned npm version; regenerate the workflow as part of the corresponding update PR. Exclude managed workflows and the lock from direct action-version updates. Update action overrides in configuration instead. The generator does not automatically create update PRs.
 
 ## Release configuration
 
