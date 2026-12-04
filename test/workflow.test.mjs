@@ -21,5 +21,5 @@ test('rejects graph cycles, unknown references and invalid steps',()=>{
   let w=clone(); w.jobs.build.needs=['gate']; assert.throws(()=>validateWorkflow(w),/cycle/i);
   w=clone(); w.jobs.gate.needs=['missing']; assert.throws(()=>validateWorkflow(w),/missing/);
   w=clone(); w.jobs.build.steps=[{run:'true',uses:'a/b@v1'}]; assert.throws(()=>validateWorkflow(w),/exactly one/);
-  w=clone(); w.jobs.build.steps=[{id:'foo',run:'true'},{id:'foo',run:'true'}]; assert.throws(()=>validateWorkflow(w),/duplicate/);
+  w=clone(); w.jobs.build.steps=[{id:'foo',run:'true'},{id:'foo',run:'true'}]; assert.throws(()=>validateWorkflow(w),/duplicate/i);
 });
