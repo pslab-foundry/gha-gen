@@ -281,9 +281,30 @@ const needsOf = job => (job.needs === undefined ? [] : Array.isArray(job.needs) 
  * options: event, ref, sha, before, repository, secrets, files (workspace seed), commands (PATH stubs: name -> bash body),
  * actions (handlers: 'owner/repo[/path]' -> step => {outcome?, outputs?} | undefined), keep (retain scratch directory).
  */
+const globToRegExp = pattern => {
+  if (pattern.startsWith('!')) throw new Error(`Negated filter ${pattern} is not simulated`);
+  const body = pattern.split('**').map(part => part.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('[^/]*')).join('.*');
+  return new RegExp(`^${body}$`);
+};
+/** Whether the workflow's `on` section selects this event and ref (branch/tag filters for push and pull_request). */
+export function triggered(on, event, ref) {
+  const triggers = typeof on === 'string' ? { [on] : {} } : Array.isArray(on) ? Object.fromEntries(on.map(e => [e, {}])) : on ?? {};
+  if (!Object.hasOwn(triggers, event)) return false;
+  const filters = triggers[event] ?? {};
+  if (event !== 'push') return true; // pull_request filters apply to the base branch, which is not modelled
+  const [, kind, name] = /^refs\/(heads|tags)\/(.+)$/.exec(ref) ?? [];
+  if (!kind) return false;
+  const [include, exclude, other] = kind === 'heads' ? ['branches', 'branches-ignore', ['tags', 'tags-ignore']] : ['tags', 'tags-ignore', ['branches', 'branches-ignore']];
+  const matches = key => (filters[key] ?? []).some(p => globToRegExp(p).test(name));
+  if (filters[include]) return matches(include);
+  if (filters[exclude]) return !matches(exclude);
+  return !other.some(k => filters[k]); // filtering only the other ref kind excludes this one
+}
+
 export function simulate(text, options = {}) {
   const workflow = parse(text);
   if (!workflow || typeof workflow.jobs !== 'object') throw new Error('Workflow has no jobs');
+  if (!triggered(workflow.on, options.event ?? 'push', options.ref ?? 'refs/heads/master')) return { triggered: false, jobs: {}, artifacts: {}, calls: [] };
   const root = mkdtempSync(join(tmpdir(), 'gha-sim-'));
   const bin = join(root, 'bin'), store = join(root, 'artifacts'), log = join(root, 'calls.log');
   mkdirSync(bin); mkdirSync(store); writeFileSync(log, '');
@@ -322,7 +343,7 @@ export function simulate(text, options = {}) {
       results[id] = runJob(id, job, { workflow, base, handlers, root, bin, store, log, artifacts, options });
     }
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
-    return { jobs: results, artifacts, calls, root };
+    return { triggered: true, jobs: results, artifacts, calls, root };
   } finally {
     if (!options.keep) rmSync(root, { recursive: true, force: true });
   }
