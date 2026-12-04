@@ -1,0 +1,243 @@
+# Configuration reference
+
+`gha.config.json` is a trusted repository configuration. Commands, action references and environment values are explicit inputs to generated CI. Unknown fields in built-in profiles are errors. The schema version is `1`; the JSON Schema covers the outer configuration structure, and the compiler validates built-in option contents.
+
+## Repository-level fields
+
+| Field | Type / default | Behaviour |
+|---|---|---|
+| `schemaVersion` | `1`, required | Configuration format |
+| `name` | string, `CI/CD` | Workflow display name |
+| `profile` | string | Single component profile; implicit component ID `project` |
+| `options` | object | Profile-specific options |
+| `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
+| `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact` |
+| `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure (does not cancel independent jobs) |
+| `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
+| `mergeQueue` | boolean, `false` | Include `merge_group` trigger |
+| `scheduled` | cron string | Additional GitHub schedule trigger |
+| `changes.ignore` | array | Opt-in ignored-only push classification; see below |
+| `actions` | map | Override known action references, e.g. with a full commit SHA |
+| `documentation` | object | Build a site; optionally deploy to Pages |
+| `release` | object | Enable a release engine; absent means validation only |
+
+A component `path` is relative to the repository root (`.` by default). Components have unique IDs and independent profile settings. Their built-in validation tasks are unconditional and read-only; the programmatic API can express inter-task dependencies. Paths used for working directories and TeX roots must use simple relative path names with no `..` segments. Artifact globs are relative to the component root.
+
+```json
+{
+  "schemaVersion": 1,
+  "components": {
+    "core": {"profile": "kotlin-mpp", "path": "core"},
+    "analysis": {"profile": "python-uv", "path": "analysis"},
+    "web": {"profile": "typescript-npm", "path": "web"}
+  },
+  "execution": {"strategy": "compact"}
+}
+```
+
+### Execution strategies
+
+- `parallel`: allocate every logical task separately.
+- `by-runtime`: consolidate tasks with equal runner, runtime family, backend, setup, permissions and prerequisites. This is the default.
+- `compact`: relax the runtime-family constraint only. Other compatibility constraints still apply.
+
+A job contains independent suites with identical prerequisites. No mode promises a specific number of runners for every project. Grouping does not turn a single-version Gradle action into a multi-JVM test automatically. `failFast: false` continues independent suites after a failure, but a failed prerequisite suppresses the remainder of that suite. All selected tasks must succeed for the validation gate to pass.
+
+## Gradle profiles
+
+`kotlin-jvm`, `gradle-plugin`, `kotlin-mpp` and `kotlin-mpp-native` expect a checked-in Gradle wrapper. `kotlin-mpp-native` is a naming convenience: explicitly declare Native tests to activate them.
+
+| Option | Default / format |
+|---|---|
+| `backend` | `danysk`; alternative `direct` (setup-java + setup-gradle + shell) |
+| `runner` | `ubuntu-latest`, primary build/lint runner |
+| `os` | `["ubuntu-latest","windows-latest","macos-latest"]`, compatibility runners |
+| `cache` | `true`, dependency/toolchain cache setting |
+| `retryAttempts` | `2`, DanySK backend only, total attempts per logical Gradle operation (1–5) |
+| `tasks.build` | `["assemble"]` |
+| `tasks.check` | `["check"]` |
+| `tasks.lint` | `[]`; e.g. `["ktlintCheck","detektAll"]` |
+| `tasks.test` | `["test"]` for JVM/plugin profiles; `["jvmTest"]` for MPP |
+| `java.runtime` | `"21"`, primary Gradle JVM |
+| `java.runtimeVendor` | `"temurin"` |
+| `java.versions` | `["17","21","25"]`, strings |
+| `java.vendors` | `["temurin"]` |
+| `java.strategy` | `matrix` (Gradle runs on each requested JDK) or `toolchains` |
+| `java.taskMap` | Map `vendor:version` → Gradle task names; required for `toolchains` |
+| `java.extra` | Additional explicit suites, described below |
+| `js` | Optional `{os,versions,tasks,nodeProperty}` |
+| `native` | Optional map runner label → list of Gradle test tasks |
+| `artifacts` | Artifacts from primary build; see common artifact settings |
+
+Build, check and lint lists can be empty, provided some logical validation remains. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
+
+### Multi-JVM testing
+
+In `matrix` mode, different Gradle runtime JDK versions/vendors require separate jobs. In `toolchains` mode, the project must provide the requested Gradle tasks, for example through DanySK's multi-jvm-test-plugin or a custom Gradle convention plugin:
+
+```json
+{
+  "java": {
+    "strategy": "toolchains",
+    "runtime": "21",
+    "versions": ["17", "21", "25"],
+    "vendors": ["temurin"],
+    "taskMap": {
+      "temurin:17": ["testWithJvm17"],
+      "temurin:21": ["testWithJvm21"],
+      "temurin:25": ["testWithJvm25"]
+    }
+  }
+}
+```
+
+Task names are examples: match those actually registered by your project. For a vendor matrix, supply explicit vendor-aware tasks for every pair. The compiler does not install plugins or verify that Gradle actually executes a test task rather than skipping it. Make missing toolchains or unexpected skipped tests fail in your Gradle build if required for compatibility guarantees.
+
+Additional suites separate test runtime labels from the Gradle runtime, e.g.:
+
+```json
+{
+  "java": {
+    "versions": ["17", "21", "25"],
+    "extra": [{"version": "8", "vendor": "zulu", "runtime": "17", "tasks": ["jvmTest"], "properties": {"testJvmVersion": "8"}}]
+  }
+}
+```
+
+This emits `./gradlew jvmTest --parallel --continue -PtestJvmVersion=8` on a Java 17 Gradle runtime for each OS. The project must interpret the property and provision the requested testing JVM. `runtimeVendor` can override the Gradle runtime vendor for each extra suite. The suite label alone does not establish a vendor or version guarantee.
+
+### JS and Native
+
+```json
+{
+  "js": {"versions": ["latest-22", "latest-24"], "tasks": ["jsTest", "jsUsageTest"], "nodeProperty": "nodeVersion"},
+  "native": {
+    "ubuntu-latest": ["linuxX64Test"],
+    "windows-latest": ["mingwX64Test"],
+    "macos-latest": ["macosArm64Test", "iosSimulatorArm64Test"]
+  }
+}
+```
+
+`js.os` defaults to the Gradle `os` list; Node versions default to `22` and `24`, tasks to `jsTest`, and `nodeProperty` to `nodeVersion`. JS suites pass a Gradle project property; the project must implement that convention. Native targets are explicit so that Apple-specific tests are scheduled on appropriate hosts. Validate CPU architecture and SDK availability yourself. Use qualified Gradle tasks such as `:core:test` where needed.
+
+## Python (`python-uv`)
+
+Requires `pyproject.toml`, `uv.lock`, Poe and the selected project task aliases. The profile uses `astral-sh/setup-uv` once per grouped job with its dependency cache and executes `uv sync --locked --python VERSION`. It sets `UV_PROJECT_ENVIRONMENT=.venv-ci-VERSION`, followed by `uv run --locked --python VERSION poe ALIAS`. All interpreter versions are strings. Lock generation remains the project's responsibility.
+
+| Option | Default |
+|---|---|
+| `os` | Linux, Windows, macOS runner labels as in Gradle |
+| `versions` | `["3.10","3.11","3.12","3.13"]` |
+| `checkTask` | `static-checks` |
+| `testTask` | `test` |
+| `coverage` | `true` |
+| `coverageTask` | `coverage` |
+| `coverageReportTask` | `coverage-report` |
+| `coverageHtmlTask` | `coverage-html` |
+| `coveragePath` | `htmlcov` |
+| `artifacts` | Additional artifacts on the primary interpreter/OS |
+
+The primary interpreter is the first configured version, on the first Ubuntu runner (or the first runner if no Ubuntu runner is configured). Static checks use that interpreter. Coverage replaces its ordinary test, so the coverage alias must execute the full test suite. For XML or JUnit reports, define suitable Poe aliases or have the project generate report files and declare artifacts. `requires-python` is not automatically parsed; choose versions explicitly and keep them compatible with your project and lockfile.
+
+## Node (`typescript-npm`, `node-npm`)
+
+Requires `package.json` and `package-lock.json`. `os` defaults to Linux/Windows/macOS, `versions` to `["22","24"]`, `scripts` to `["test"]`. Each version uses setup-node, `npm ci` and the selected `npm run SCRIPT` commands. Grouped suites reinstall dependencies, reusing the npm download cache. `artifacts` attaches to the first OS/version suite only. This profile does not activate merely because another ecosystem uses Node for semantic-release.
+
+## LaTeX (`latex-paper`, `latex-presentation`, `latex-proposal`)
+
+Built-in backends require Ubuntu. Options:
+
+| Option | Meaning |
+|---|---|
+| `backend` | `latexmk` (paper/presentation default), `make` (proposal default), `danysk` (automatic discovery) |
+| `runner` | `ubuntu-latest` |
+| `apt` | Package list for native TeX/Make; defaults to latexmk, basic/recommended/extra LaTeX and fonts, make |
+| `setup` | Additional trusted setup steps |
+| `preprocess` | Shell commands run before compilation |
+| `command` | Make backend's command, default `make ci` |
+| `documents` | latexmk document list of `{id,root,env}`; default `main.tex` |
+| `artifacts` | Custom artifacts for Make and DanySK backends |
+
+`latexmk` builds each document or variant in a separate `build/ID` directory using `-pdf -file-line-error -halt-on-error -interaction=nonstopmode`. The output artifact is `COMPONENT_ID_DOCUMENT_ID_pdfs`. If a project requires shell escape, a different engine or elaborate preprocessing, use Make or the generic profile to express its existing build contract. The Make backend defaults to uploading `build/**/*.pdf` as `COMPONENT_ID_pdfs`. DanySK discovery uses the repository root and stages only PDFs reported by its `LATEX_SUCCESSES` output into `build/gha-gen-pdfs`; the default artifact is `COMPONENT_ID_pdfs`. It does not invoke DanySK's all-in-one publishing action. Explicit roots and variant options are not accepted by the discovery backend.
+
+```json
+{
+  "backend": "latexmk",
+  "documents": [
+    {"id": "anonymous", "root": "main.tex", "env": {"ANONYMOUS": "true"}},
+    {"id": "camera-ready", "root": "main.tex", "env": {"ANONYMOUS": "false"}}
+  ]
+}
+```
+
+The repository interprets variant variables. Page limits, citation checks and other specialised validation belong in project commands. Separate PDF outputs with the same basename cannot be combined into one timestamp release without renaming them; use a packaging command to produce distinct filenames.
+
+## Generic profile and setup steps
+
+The `generic` profile supports any ecosystem with a shell-based build contract:
+
+```json
+{
+  "profile": "generic",
+  "options": {
+    "runner": "ubuntu-latest",
+    "setup": [{"run": "sudo apt-get update && sudo apt-get install -y cmake", "shell": "bash"}],
+    "commands": ["cmake -S . -B build", "cmake --build build", "ctest --test-dir build"],
+    "artifacts": [{"name": "binary", "paths": ["build/my-program"]}]
+  }
+}
+```
+
+Supply `schemaVersion: 1` at repository level. `setup` is a list of steps with exactly one of `run` or `uses`, plus optional `name`, `shell`, `working-directory`, `with` (action inputs) and `env` (strings). Shell commands in generated tasks use Bash, including on hosted Windows runners. Explicit secret expressions are prohibited in validation tasks. A trusted API extension can add other operations; extensions are not a security sandbox.
+
+### Artifacts
+
+`artifacts` accepts a list of `{name, paths, always?, retentionDays?}`. Names must be unique in the workflow; paths are component-relative forward-slash globs. Default retention is 30 days (1–90 supported). The default upload is required and fails if no files match. `always: true` requests a best-effort log/report upload even when the suite fails (missing files warn). Such uploads do not excuse failed validation. For Gradle's DanySK grouped backend, ordinary artifact upload occurs after the composite group; an `always` upload can preserve partial reports.
+
+## Release
+
+Absent `release`, nothing is published. Both providers wait for `ci-gate`; only a push to configured exact branches is eligible. `manual: true` additionally permits a manual run on those branches. Pull requests, schedules and merge-queue events cannot publish. Release jobs are isolated, and concurrency prevents simultaneous release execution (GitHub's pending-run semantics still apply).
+
+### External semantic-release
+
+```json
+{
+  "provider": "semantic-release",
+  "toolchain": "uv",
+  "nodeVersion": "24",
+  "secrets": {"PYPI_TOKEN": "PYPI_TOKEN"},
+  "permissions": {"id-token": "write"}
+}
+```
+
+The project must already have semantic-release in its locked npm dependencies and a release config that implements versioning, publication and asset handling. `provider` is `semantic-release`; `runner` defaults to Ubuntu; `branches` overrides `branches.stable`; `toolchain` is `node` (default), `uv` or `gradle`. `nodeVersion` defaults to `24`. The default command is `npm ci && npx --no-install semantic-release`; `command` can override it. `setup` adds steps. `secrets` maps environment names to GitHub secret names, not values. `GITHUB_TOKEN` defaults to the workflow token and can be overridden by mapping it to a named secret. `permissions` supplements `contents: write` for publication needs. `id-token: write` enables requesting OIDC tokens, but trusted publisher configuration and registry integration are the project's responsibility.
+
+With `uv`, the release job installs uv and syncs locked dependencies. With `gradle`, it sets up Node and invokes DanySK's composite with deployment enabled, cache disabled and a single attempt. `javaVersion` and `javaVendor` default to `21` and `temurin`; `gradleInputs` maps the action's supported credential inputs to GitHub secret names (Maven Central, signing, npm, GitHub token, Gradle Plugin Portal, custom-secret-0 through 4). Existing release configuration remains unchanged. This mode does not generate release metadata, recovery strategies or destination-specific policy.
+
+### Timestamp release
+
+```json
+{"provider": "timestamp", "artifact": "project_pdfs", "branches": ["master"]}
+```
+
+Choose one artifact produced by a validation job. The isolated Ubuntu release job downloads it and creates a GitHub release tagged `YYYY.MM.DD-HH-MM-SS-RUN_ID`, using the run's UTC creation time. The tag targets the validated commit SHA. A rerun preserves an existing release only if its tag targets the same SHA; conflicting/orphan tags fail. Asset basenames must be unique. Release assets are not overwritten. The release job does not check out or execute project code.
+
+## Documentation and Pages
+
+```json
+{
+  "command": "./gradlew :documentation:assembleSite",
+  "path": "documentation/build/assembledSite",
+  "pages": true,
+  "setup": [{"uses": "actions/setup-java@v6.3.0", "with": {"distribution": "temurin", "java-version": "21"}}]
+}
+```
+
+Set `documentation` to this object. `command` and repository-relative output `path` are required; `runner` defaults to Ubuntu and `cwd` defaults to `.`. `setup` prepares the chosen generator (MkDocs, Dokka, Sphinx, Hugo or any command). Docs validation runs independently of other build jobs and is included in the gate. The site preview is uploaded on every validated run. `pages: true` adds a Pages artifact on stable pushes and a separate deployment job with `pages`/`id-token` write permissions. Enable GitHub Actions as the repository's Pages source. The build uses the validated source revision; no semantic-release version propagation is performed.
+
+## Change detection and action catalog
+
+`"changes": {"ignore": ["README.md", "notes/**"]}` is opt-in. Supported patterns are exact relative file names or recursive directory prefixes ending in `/**`. The dispatcher skips validation only on a push when a complete, nonempty compare-API file list of fewer than 300 items is entirely ignored. Renames check both names. Other events, new branches, missing metadata, ambiguous comparisons and API errors select full validation. `.github` and `gha.config.json` cannot be explicitly ignored. The stable gate still runs, and delivery is skipped on ignored-only pushes. Do not ignore files used by builds, docs or release configuration.
+
+Known action catalog keys: `checkout`, `gradle`, `java`, `setup-gradle`, `uv`, `node`, `latex`, `upload`, `download`, `pages-upload`, `pages-deploy`. `actions` can replace each reference with a fully qualified action and ref, such as a verified 40-character commit SHA. Defaults are fixed version references drawn from the reference workflows, plus the inspected DanySK compilation SHA. The generator does not resolve or fetch new action versions. Pin transitive actions independently when necessary.

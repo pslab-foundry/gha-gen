@@ -1,0 +1,38 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/repofabric/gha-gen/schemas/config.schema.json",
+  "title": "gha-gen configuration",
+  "description": "Repository-level schema; ecosystem-specific option constraints are enforced by the compiler.",
+  "type": "object",
+  "required": ["schemaVersion"],
+  "additionalProperties": false,
+  "oneOf": [
+    {"required": ["profile"], "not": {"required": ["components"]}},
+    {"required": ["components"], "not": {"anyOf": [{"required": ["profile"]}, {"required": ["options"]}]}}
+  ],
+  "properties": {
+    "schemaVersion": {"const": 1},
+    "name": {"type": "string", "minLength": 1},
+    "profile": {"type": "string", "minLength": 1},
+    "options": {"type": "object"},
+    "components": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[A-Za-z][A-Za-z0-9_-]*$"}, "additionalProperties": {"$ref": "#/$defs/component"}},
+    "execution": {"type": "object", "additionalProperties": false, "properties": {"strategy": {"enum": ["parallel", "by-runtime", "compact"], "default": "by-runtime"}, "failFast": {"type": "boolean", "default": false}}},
+    "branches": {"type": "object", "additionalProperties": false, "properties": {"stable": {"$ref": "#/$defs/strings"}}},
+    "mergeQueue": {"type": "boolean"},
+    "scheduled": {"type": "string", "minLength": 1},
+    "changes": {"type": "object", "additionalProperties": false, "required": ["ignore"], "properties": {"ignore": {"$ref": "#/$defs/strings"}}},
+    "actions": {"type": "object", "additionalProperties": {"type": "string"}},
+    "release": {"$ref": "#/$defs/release"},
+    "documentation": {"$ref": "#/$defs/documentation"}
+  },
+  "$defs": {
+    "strings": {"type": "array", "minItems": 1, "uniqueItems": true, "items": {"type": "string", "minLength": 1}},
+    "component": {"type": "object", "required": ["profile"], "additionalProperties": false, "properties": {"profile": {"type": "string", "minLength": 1}, "path": {"type": "string"}, "options": {"type": "object"}}},
+    "setup": {"type": "array", "items": {"type": "object", "additionalProperties": false, "oneOf": [{"required": ["run"]}, {"required": ["uses"]}], "properties": {"name": {"type": "string"}, "run": {"type": "string"}, "uses": {"type": "string"}, "shell": {"type": "string"}, "working-directory": {"type": "string"}, "with": {"type": "object", "additionalProperties": {"type": ["string", "number", "boolean"]}}, "env": {"type": "object", "additionalProperties": {"type": "string"}}}}},
+    "documentation": {"type": "object", "required": ["command", "path"], "additionalProperties": false, "properties": {"command": {"type": "string"}, "path": {"type": "string"}, "runner": {"type": "string"}, "cwd": {"type": "string"}, "pages": {"type": "boolean"}, "setup": {"$ref": "#/$defs/setup"}}},
+    "release": {"oneOf": [
+      {"type": "object", "required": ["provider", "artifact"], "additionalProperties": false, "properties": {"provider": {"const": "timestamp"}, "artifact": {"type": "string"}, "runner": {"type": "string"}, "branches": {"$ref": "#/$defs/strings"}, "manual": {"type": "boolean"}}},
+      {"type": "object", "required": ["provider"], "additionalProperties": false, "properties": {"provider": {"const": "semantic-release"}, "runner": {"type": "string"}, "branches": {"$ref": "#/$defs/strings"}, "manual": {"type": "boolean"}, "toolchain": {"enum": ["node", "uv", "gradle"]}, "nodeVersion": {"type": "string"}, "javaVersion": {"type": "string"}, "javaVendor": {"type": "string"}, "command": {"type": "string"}, "setup": {"$ref": "#/$defs/setup"}, "secrets": {"type": "object", "additionalProperties": {"type": "string"}}, "gradleInputs": {"type": "object", "additionalProperties": {"type": "string"}}, "permissions": {"type": "object", "additionalProperties": {"enum": ["read", "write", "none"]}}}}
+    ]}
+  }
+}

@@ -1,0 +1,38 @@
+# Operation and adoption
+
+## Adopt an existing repository
+
+1. Install or link the generator, then run `gha-gen inspect` and `gha-gen init --profile PROFILE`.
+2. Compare the project build tasks, compatibility versions, release branches, secret names and site outputs with an example in `examples/`. Adjust the JSON configuration. Inspect `gha-gen plan` and `gha-gen render`.
+3. Run `gha-gen validate`. If installed, run `gha-gen validate --actionlint --zizmor` to apply external workflow checks. Review the referenced actions and pin verified SHAs if appropriate.
+4. Run `gha-gen diff`. A file at `.github/workflows/ci.yml` that was not generated is an ownership conflict. Back it up or rename it before `generate`; remove or disable superseded workflows only when the replacement has been tested. Existing other workflows are unmanaged and remain intact.
+5. Run `gha-gen generate`, then `gha-gen check`. Commit `gha.config.json`, the generated workflow and `.github/gha-gen.lock.json` together.
+6. Push a test branch and exercise the generated workflow with release disabled. Inspect every compatibility suite, artifact and log. For a required check, select the stable **CI gate** job in the repository's ruleset after observing its actual check name. Enable release and Pages only after the validation pipeline succeeds.
+
+The generator reads the filesystem locally and does not change remote repository settings or automatically push commits.
+
+## Change and maintenance workflow
+
+Edit the JSON configuration, run `gha-gen diff`, then `gha-gen generate`. Commit configuration and generated output in the same commit. Use `gha-gen check` in CI to prevent drift. If a previously generated file was edited, save the desired changes elsewhere and restore the recorded file from Git, then express the change in configuration and regenerate. Never edit a stored digest merely to bypass an ownership conflict.
+
+Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text eol=lf` in `.gitattributes`) so hashes remain stable across operating systems. Renovate can update the generator's pinned npm version; regenerate the workflow as part of the corresponding update PR. Exclude managed workflows and the lock from direct action-version updates. Update action overrides in configuration instead. The generator does not automatically create update PRs.
+
+## Release configuration
+
+- For semantic-release, retain the project's release configuration and commit `package-lock.json`. The generator does not install semantic-release in consumer projects or alter `package.json`, release configuration, registries or package versions. The existing external config must authorize the same stable branches, and must map the supplied credential environment names.
+- Use GitHub's protected branches and environments, configure publishing secrets or trusted publishers, and grant only the needed permissions. If a project uses a PAT or GitHub App token for release commits, map it explicitly. A workflow token may not trigger subsequent workflows; plan accordingly.
+- For a timestamp release, select a single artifact with unique asset basenames. Use a packaging script to bundle sources, PDFs and reports together. Tags target the exact validated SHA; no release overwrites are made. Timestamp tags include the run ID for repeatability across reruns and collision avoidance.
+- `CI gate` covers validation, not delivery. Failed publication is visible in the workflow run but is not part of that pre-publication branch-protection check. Configure additional operational monitoring as needed.
+- Pages must be configured to deploy through GitHub Actions. Documentation is generated from the validated revision rather than a newly computed semantic-release version.
+
+## Inspect runner allocation
+
+`gha-gen explain` reports the number of logical validation tasks, physical validation jobs and total workflow jobs. `gha-gen plan` exposes the full task allocation, including backend options. `gha-gen graph` emits a DOT graph that can be rendered with Graphviz. Use `parallel` as a baseline, then compare `by-runtime` or `compact` for the same coverage configuration. Measure aggregate runner minutes, critical-path duration, cache hit rates and outcome completeness using actual workflow runs. Reduced allocations are not evidence of proportional cost or latency reduction.
+
+## Known operational constraints
+
+- Configurations use JSON input and YAML output. Discovery uses conservative file heuristics; it does not inspect Gradle tasks, parse PEP 440 constraints or infer complete monorepo layouts.
+- The compiler emits a single workflow, not reusable workflow hierarchies. It supports explicit logical task IDs rather than relying on GitHub matrix expansion. Very large matrices may need separate workflows to remain within GitHub limits.
+- Test-result memoization, live check-run updates, historical coverage baselines, managed semantic-release configuration and automated version-catalog refresh are not included. Existing dependency caches are used where the selected setup action supports them.
+- Built-in toolchains need hosted runner capabilities and correctly configured project tasks. Gradle legacy/JS/Native suites require the project to implement the declared task/property contract. A successful command can still be a no-op inside the build tool; configure the project to fail unexpected skips.
+- This is not a general workflow importer. `inspect` suggests profiles and never rewrites existing YAML. Migration is explicit and conservative.
