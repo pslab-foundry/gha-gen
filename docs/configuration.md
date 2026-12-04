@@ -25,6 +25,7 @@ options:
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact` |
 | `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure (does not cancel independent jobs) |
 | `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress pull request run when a newer commit is pushed to the same pull request; branch pushes always complete |
+| `execution.groups` | map of job id to task id patterns, unset | Manual allocation: tasks matching a group's patterns (`*` is a wildcard; see `gha-gen explain` for task ids) run in one job with that id. They must share runner, setup, backend options, permissions and dependencies; unmatched patterns, overlaps and privileged tasks are errors. Other tasks follow `strategy` |
 | `execution.timeoutMinutes` | integer 1–360, unset | Time budget for every validation, documentation and change-detection job (GitHub's default is 360); delivery jobs are not bounded |
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
 | `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on branch pushes, pull requests and manual dispatch; tag pushes do not trigger it) |

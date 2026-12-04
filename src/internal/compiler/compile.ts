@@ -5,7 +5,7 @@ import { expression } from '../../api/workflow.js';
 import { planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver } from './catalog.js';
-import { boolean, choice, id, keys, object, path, string } from './input.js';
+import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
 import { lowerPlan, reportArtifactPrefix } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
 import { dispatcher, requireValidation, gateCommand } from './changes.js';
@@ -44,7 +44,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
     const execution = object(config.execution ?? {}, 'execution');
-    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes'], 'execution');
+    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'groups'], 'execution');
+    const groups = Object.fromEntries(Object.entries(object(execution.groups ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
     const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
     const timeout = execution.timeoutMinutes;
     if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 360))
@@ -80,7 +81,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     for (const t of tasks)
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))
             throw new Error(`Validation task ${t.id} must not request secrets`);
-    const plan = planTasks(tasks, strategy);
+    const plan = planTasks(tasks, strategy, { groups });
     const jobs = lowerPlan(plan, action, failFast);
     const reserved = ['ci-gate', 'docs-build', 'pages-deploy', 'release', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
