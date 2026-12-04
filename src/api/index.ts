@@ -6,3 +6,7 @@ export { planTasks } from '../internal/model/planner.js';
 export * from './configuration.js';
 export { compile, builtinModules } from '../internal/compiler/compile.js';
 export type { Compilation } from '../internal/compiler/compile.js';
+export * from './reconciliation.js';
+export { generateFiles } from '../internal/reconciliation/files.js';
+export { reconcile, applyChanges } from '../internal/reconciliation/manager.js';
+export { inspectRepository } from '../internal/reconciliation/discovery.js';
