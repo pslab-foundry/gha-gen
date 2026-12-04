@@ -1,0 +1,12 @@
+{
+  "schemaVersion": 1,
+  "profile": "typescript-npm",
+  "name": "CI/CD",
+  "branches": {"stable": ["master"]},
+  "mergeQueue": true,
+  "options": {
+    "os": ["ubuntu-latest"],
+    "versions": ["22", "24"],
+    "scripts": ["test", "check"]
+  }
+}
