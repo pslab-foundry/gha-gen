@@ -37,6 +37,8 @@ npm test
 
 The script fails if a recorded tag no longer resolves to its pinned SHA, and refreshes the input snapshot used by the contract test. Regenerate the self-hosted workflow with `npm run generate`.
 
+Renovate opens grouped "action catalog" pull requests for new release tags, updating tag and SHA together through custom regex managers in `renovate.json` (also covering SHA-pinned `uses:` with a `# tag` comment in `gha.config.yaml`). Those pull requests fail CI until a maintainer runs the commands above on the branch: the contract snapshot is keyed by SHA, and the self-hosted workflow must be regenerated. `test/renovate.test.mjs` checks that every catalog pin is matched.
+
 Optional external checks of the current configuration:
 
 ```sh

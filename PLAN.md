@@ -83,7 +83,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] Action catalog and pinned overrides; automatic update and migration tooling
   - [x] Central version catalog and explicit ref overrides
   - [x] SHA-pinned catalog with release-tag comments; maintainer script verifies tag-to-SHA pins and refreshes action metadata
-  - [ ] Automated catalog update PRs; update/import/migrate commands
+  - [x] Automated catalog update PRs (Renovate custom managers; snapshot refresh and regeneration stay manual)
+  - [ ] Update/import/migrate commands
 - [x] Versioned public API, documentation, examples and schemas
 
 ## M9 — Reference project adoption
