@@ -1,4 +1,4 @@
-const defaultActions: Readonly<Record<string, string>> = Object.freeze({
+export const defaultActions: Readonly<Record<string, string>> = Object.freeze({
     checkout: 'actions/checkout@v7.0.1',
     gradle: 'DanySK/build-check-deploy-gradle-action@4.0.52',
     java: 'actions/setup-java@v6.3.0',
