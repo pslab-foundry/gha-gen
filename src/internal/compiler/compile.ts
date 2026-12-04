@@ -106,7 +106,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         jobs.release = dispatch ? requireValidation(delivery) : delivery;
     if (docs.deploy)
         jobs['pages-deploy'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
-    const triggers: Record<string, YamlValue> = { push: {}, pull_request: {}, workflow_dispatch: {} };
+    // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
+    const triggers: Record<string, YamlValue> = { push: { branches: ['**'] }, pull_request: {}, workflow_dispatch: {} };
     if (boolean(config.mergeQueue, 'mergeQueue'))
         triggers.merge_group = {};
     if (config.scheduled !== undefined)

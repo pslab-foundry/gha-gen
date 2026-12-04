@@ -8,7 +8,7 @@ export const pythonModule: EcosystemModule = {
         const o = c.options;
         keys(o, ['os', 'versions', 'checkTask', 'testTask', 'coverage', 'coverageTask', 'coverageReportTask', 'coverageHtmlTask', 'coveragePath', 'artifacts'], 'python options');
         const os = runnerList(o.os, 'python os', runners);
-        const versions = strings(o.versions, 'python versions', ['3.10', '3.11', '3.12', '3.13']).map(v => { if (!/^3\.\d+(?:\.\d+)?$/.test(v))
+        const versions = strings(o.versions, 'python versions', ['3.11', '3.12', '3.13', '3.14']).map(v => { if (!/^3\.\d+(?:\.\d+)?$/.test(v))
             throw new Error(`Invalid Python version ${v}`); return v; });
         const check = token(string(o.checkTask, 'checkTask', 'static-checks'), 'checkTask');
         const test = token(string(o.testTask, 'testTask', 'test'), 'testTask');

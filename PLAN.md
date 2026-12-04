@@ -113,7 +113,6 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 
 ## Review findings (open)
 
-- `push` triggers on every branch and tag, so branch pushes with an open pull request validate twice, and tag pushes (e.g. by semantic-release with a personal token) re-run validation. Consider branch filters or tag exclusion.
-- Python defaults (3.10–3.13) include CPython 3.10, which reached end of life in October 2026; revisit defaults together with discovery's known-version list.
+- Branch pushes with an open same-repository pull request validate twice (push and pull_request). Tag pushes no longer trigger validation.
 - Validation jobs have no default time budget (`execution.timeoutMinutes` is opt-in).
 - The simulator models GitHub semantics only as far as documented in `docs/development.md`; real-runner acceptance remains necessary.

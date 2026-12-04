@@ -55,7 +55,7 @@ gha-gen check
   "schemaVersion": 1,
   "profile": "python-uv",
   "options": {
-    "versions": ["3.10", "3.11", "3.12", "3.13"],
+    "versions": ["3.11", "3.12", "3.13", "3.14"],
     "os": ["ubuntu-latest", "windows-latest", "macos-latest"]
   },
   "execution": { "strategy": "by-runtime" }

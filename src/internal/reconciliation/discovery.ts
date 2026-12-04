@@ -6,8 +6,8 @@ export interface Discovery {
     /** Suggested profile options inferred from project metadata; absent when defaults apply. */
     readonly options: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
 }
-/** CPython minor versions considered for requires-python hints. */
-const cpython = ['3.10', '3.11', '3.12', '3.13', '3.14', '3.15'];
+/** Maintained CPython minor versions considered for requires-python hints (3.10 reached end of life in October 2026). */
+const cpython = ['3.11', '3.12', '3.13', '3.14', '3.15'];
 const npmScripts = ['build', 'lint', 'check', 'test'];
 /** Interpret simple requires-python bounds (>=, >, <, <=, ~=); return undefined for anything else. */
 export function pythonVersions(spec: string): string[] | undefined {

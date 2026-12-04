@@ -10,7 +10,7 @@ Both formats describe the same structure; examples in this reference use JSON sy
 schemaVersion: 1
 profile: python-uv
 options:
-  versions: ['3.10', '3.11', '3.12', '3.13']
+  versions: ['3.11', '3.12', '3.13', '3.14']
 ```
 
 ## Repository-level fields
@@ -27,7 +27,7 @@ options:
 | `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress pull request run when a newer commit is pushed to the same pull request; branch pushes always complete |
 | `execution.timeoutMinutes` | integer 1–360, unset | Time budget for every validation, documentation and change-detection job (GitHub's default is 360); delivery jobs are not bounded |
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
-| `mergeQueue` | boolean, `false` | Include `merge_group` trigger |
+| `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on branch pushes, pull requests and manual dispatch; tag pushes do not trigger it) |
 | `scheduled` | cron string | Additional GitHub schedule trigger |
 | `changes.ignore` | array | Opt-in ignored-only push classification; see below |
 | `actions` | map | Override known action references, e.g. with a full commit SHA |
@@ -141,7 +141,7 @@ Requires `pyproject.toml`, `uv.lock`, Poe and the selected project task aliases.
 | Option | Default |
 |---|---|
 | `os` | Linux, Windows, macOS runner labels as in Gradle |
-| `versions` | `["3.10","3.11","3.12","3.13"]` |
+| `versions` | `["3.11","3.12","3.13","3.14"]` |
 | `checkTask` | `static-checks` |
 | `testTask` | `test` |
 | `coverage` | `true` |
