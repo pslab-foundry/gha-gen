@@ -13,6 +13,6 @@
 | Explicit ownership | Hash-guarded reconciliation rather than blind replacement or reverse-engineering arbitrary YAML. |
 | Stable validation gate | Required checks continue to report with internal change detection. |
 | Read-only validation and isolated delivery | Keep privileged publication outside PR execution. |
-| JSON configuration and typed extension API | Portable, dependency-free parser and programmatic extension; YAML is the generated target. |
+| YAML or JSON configuration and typed extension API | YAML for readable, commented configuration (strict 1.2 core schema via the `yaml` package); JSON for tooling; programmatic extension. |
 | Action catalog and overrides | Centralize references without hardcoding them into every module; explicit SHA pinning possible. |
-| Runtime dependency minimization | Use Node standard library and existing CI actions. |
+| Runtime dependency minimization | Use Node standard library and existing CI actions; the only runtime dependency is the dependency-free `yaml` parser. |

@@ -46,7 +46,7 @@ gha-gen generate
 gha-gen check
 ```
 
-`init` creates `gha.config.json`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml` and `.github/gha-gen.lock.json` to your project. Do not edit the generated workflow directly. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
+`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml` and `.github/gha-gen.lock.json` to your project. Do not edit the generated workflow directly. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
 
 ### Example: Python with uv
 
@@ -93,7 +93,7 @@ See the [configuration reference](docs/configuration.md) and [complete examples]
 | `generate` | Create, update and remove owned files safely |
 | `check` | Return a nonzero exit code when generated files drift or conflict |
 
-All commands accept `--root DIR` and `--config FILE`. The default configuration is `gha.config.json` in the selected root. The current CLI reads JSON; YAML is the output format. An editor can use the [configuration schema](schemas/config.schema.json).
+All commands accept `--root DIR` and `--config FILE`. Without `--config`, the CLI uses whichever single file among `gha.config.yaml`, `gha.config.yml` and `gha.config.json` exists in the selected root, and refuses to guess when several exist. YAML and JSON are equivalent; the format follows the file extension. Editors can use the [configuration schema](schemas/config.schema.json) for both, e.g. with a `# yaml-language-server: $schema=...` comment.
 
 ## Documentation
 
