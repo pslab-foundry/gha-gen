@@ -42,10 +42,10 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 
 ## M4 — Execution optimisation
 - [x] Parallel and grouped-by-runtime allocation; keep logical coverage and dependency/permission boundaries
-- [ ] Compact/manual allocation and configurable fail-fast, separate reports per suite
+- [x] Compact/manual allocation and configurable fail-fast, separate reports per suite
   - [x] Compact strategy; within-job fail-fast; simple individual task outcome summaries
   - [x] Cancellation of superseded pull request runs; optional job time budget
-  - [ ] Explicit manual allocation, structured per-task report artifacts
+  - [x] Explicit manual allocation (`execution.groups`), structured per-task report artifacts
 - [ ] Gradle multi-JVM plugin adapter with explicit task/toolchain mapping; vendor-specific availability checks
   - [x] Explicit vendor/version task mapping and legacy JVM property overrides
   - [ ] Automatic adapter discovery, actual runtime/vendor assertion and unexpected Gradle skip detection
@@ -70,7 +70,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Generic site generation and optional GitHub Pages deployment
 - [ ] Artifacts and summary; coverage and test report collection
   - [x] Artifact uploads, simple per-task job summaries, Python coverage report and custom artifact paths
-  - [x] Aggregate job-result digest in the CI gate summary
+  - [x] Aggregate job- and task-level digest in the CI gate summary
   - [ ] Unified machine-readable JUnit/coverage collectors
 - [ ] Incremental live checks, historical trends, rich diagnostics, release metadata
 - [ ] Specialized LaTeX validation and PDF/source packaging
@@ -91,6 +91,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Unit, integration, structural, security and deterministic golden tests
 - [x] Local workflow simulator; behavioural tests of every reference workflow on pushes and pull requests and of failure, gating, dispatch and release scenarios
 - [ ] Actual GitHub runner acceptance, real repo migrations and cost comparison
+  - [x] Acceptance runs of the `acceptance.yaml` example (Gradle, uv, npm, LaTeX; Ubuntu, Windows, macOS) in a scratch repository: success, per-task failure reporting, change dispatch and timestamp release
+  - [ ] Migrations of the reference repositories and cost comparison
 
 ## M10 — Further ecosystems
 - [ ] kt-mpp metadata adapter, Java/Maven, Rust/Cargo, Go, C/C++, Docker, additional profiles
@@ -107,8 +109,9 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] actionlint (with shellcheck) and zizmor accept every generated reference workflow.
 - [x] All catalog action references exist on GitHub, are pinned to the SHA of their release tag, and every generated `with:` input is declared by the pinned action.
 - [x] `npm pack` installs into an empty project; the installed CLI generates from YAML and the public API works.
-- [ ] Timestamp-release script under the simulator on bash ≥ 4 (skipped on stock macOS bash 3.2; runs in CI).
-- [ ] Execute actual hosted workflows (Linux/Windows/macOS) and test toolchain provisioning.
+- [x] Timestamp-release script under the simulator on bash ≥ 4, locally and in CI.
+- [x] Execute hosted workflows on Linux, Windows and macOS for one small project per ecosystem (Gradle via the DanySK action, uv/Poe, npm, latexmk).
+- [ ] Hosted runs of Kotlin Multiplatform/JS/Native, legacy JVM, semantic-release, Pages and DanySK LaTeX discovery.
 - [ ] Measure runner-minutes and makespan against the original CI pipelines.
 
 ## Review findings (open)
