@@ -32,6 +32,15 @@ function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> 
     const step = (s: Step): Step => reorder({ ...s, env: nonEmpty(s.env), with: nonEmpty(s.with), 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys);
     return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, steps: job.steps.map(step) }, jobKeys)]));
 }
+/** Branch glob filters for push triggers (`*` within a path segment, `**` across segments); `source` keeps the glob. */
+function pushFilters(v: unknown): { source: string; test(branch: string): boolean }[] {
+    return strings(v, 'branches.push', ['**']).map(source => {
+        if (!/^[A-Za-z0-9_.*][A-Za-z0-9_./*-]*$/.test(source) || source.includes('..'))
+            throw new Error(`branches.push: unsupported pattern ${source}`);
+        const regex = new RegExp(`^${source.replace(/[.]/g, '\\.').replace(/\*\*|\*/g, m => m === '**' ? '.*' : '[^/]*')}$`);
+        return { source, test: (branch: string) => regex.test(branch) };
+    });
+}
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
@@ -53,8 +62,14 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact'] as const, 'by-runtime');
     const failFast = boolean(execution.failFast, 'failFast');
     const branches = object(config.branches ?? {}, 'branches');
-    keys(branches, ['stable'], 'branches');
+    keys(branches, ['stable', 'push'], 'branches');
     const stable = branchList(branches.stable);
+    const push = pushFilters(branches.push);
+    const release = config.release === undefined ? undefined : object(config.release, 'release');
+    for (const [kind, list] of [['stable', stable], ['release', release?.branches === undefined ? [] : branchList(release.branches)]] as const)
+        for (const b of list)
+            if (!push.some(p => p.test(b)))
+                throw new Error(`${kind} branch ${b} is not matched by branches.push, so it could never be delivered`);
     const components: Record<string, unknown> = config.components !== undefined ? object(config.components, 'components') : { project: { profile: config.profile, options: config.options } };
     if (config.components !== undefined && (config.profile !== undefined || config.options !== undefined))
         throw new Error('Choose profile/options or components, not both');
@@ -114,7 +129,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (docs.deploy)
         jobs['pages-deploy'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
     // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
-    const triggers: Record<string, YamlValue> = { push: { branches: ['**'] }, pull_request: {}, workflow_dispatch: {} };
+    const triggers: Record<string, YamlValue> = { push: { branches: push.map(p => p.source) }, pull_request: {}, workflow_dispatch: {} };
     if (boolean(config.mergeQueue, 'mergeQueue'))
         triggers.merge_group = {};
     if (config.scheduled !== undefined)

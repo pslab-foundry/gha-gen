@@ -4,6 +4,8 @@ name: CI/CD
 profile: typescript-npm
 branches:
   stable: [master]
+  # Feature branches are validated through their pull requests only.
+  push: [master, develop]
 mergeQueue: true
 options:
   os: [ubuntu-latest]

@@ -116,6 +116,6 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 
 ## Review findings (open)
 
-- Branch pushes with an open same-repository pull request validate twice (push and pull_request). Tag pushes no longer trigger validation.
+- Branch pushes with an open same-repository pull request validate twice (push and pull_request) unless `branches.push` is restricted. Tag pushes never trigger validation.
 - Validation jobs have no default time budget (`execution.timeoutMinutes` is opt-in).
 - The simulator models GitHub semantics only as far as documented in `docs/development.md`; real-runner acceptance remains necessary.

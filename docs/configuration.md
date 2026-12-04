@@ -28,6 +28,7 @@ options:
 | `execution.groups` | map of job id to task id patterns, unset | Manual allocation: tasks matching a group's patterns (`*` is a wildcard; see `gha-gen explain` for task ids) run in one job with that id. They must share runner, setup, backend options, permissions and dependencies; unmatched patterns, overlaps and privileged tasks are errors. Other tasks follow `strategy` |
 | `execution.timeoutMinutes` | integer 1–360, unset | Time budget for every validation, documentation and change-detection job (GitHub's default is 360); delivery jobs are not bounded |
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
+| `branches.push` | array, `["**"]` | Branch globs whose pushes trigger the workflow (`*` within a segment, `**` across). Pull requests always trigger it. Restricting it, e.g. to `["main"]`, avoids validating a same-repository pull request twice (push and pull_request); stable and release branches must match |
 | `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on branch pushes, pull requests and manual dispatch; tag pushes do not trigger it) |
 | `scheduled` | cron string | Additional GitHub schedule trigger |
 | `changes.ignore` | array | Opt-in ignored-only push classification; see below |

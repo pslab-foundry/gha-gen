@@ -3,7 +3,8 @@ name: CI/CD
 "on":
   push:
     branches:
-      - "**"
+      - master
+      - develop
   pull_request: {}
   workflow_dispatch: {}
   merge_group: {}

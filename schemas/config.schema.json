@@ -17,7 +17,7 @@
     "options": {"type": "object"},
     "components": {"type": "object", "minProperties": 1, "propertyNames": {"pattern": "^[A-Za-z][A-Za-z0-9_-]*$"}, "additionalProperties": {"$ref": "#/$defs/component"}},
     "execution": {"type": "object", "additionalProperties": false, "properties": {"strategy": {"enum": ["parallel", "by-runtime", "compact"], "default": "by-runtime"}, "failFast": {"type": "boolean", "default": false}, "cancelSuperseded": {"type": "boolean", "default": true}, "timeoutMinutes": {"type": "integer", "minimum": 1, "maximum": 360}, "groups": {"type": "object", "propertyNames": {"pattern": "^[A-Za-z_][A-Za-z0-9_-]*$"}, "additionalProperties": {"$ref": "#/$defs/strings"}}}},
-    "branches": {"type": "object", "additionalProperties": false, "properties": {"stable": {"$ref": "#/$defs/strings"}}},
+    "branches": {"type": "object", "additionalProperties": false, "properties": {"stable": {"$ref": "#/$defs/strings"}, "push": {"$ref": "#/$defs/strings", "description": "Branch globs whose pushes trigger validation; default [\"**\"]"}}},
     "mergeQueue": {"type": "boolean"},
     "scheduled": {"type": "string", "minLength": 1},
     "changes": {"type": "object", "additionalProperties": false, "required": ["ignore"], "properties": {"ignore": {"$ref": "#/$defs/strings"}}},
