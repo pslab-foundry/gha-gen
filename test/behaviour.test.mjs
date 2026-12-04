@@ -206,3 +206,21 @@ test('latexmk documents can enforce a page limit read from the TeX log', () => {
   assert.ok(run.artifacts.project_long_pdfs, 'the oversized PDF is still uploaded for inspection');
   assert.throws(() => workflowOf({ ...config, options: { backend: 'latexmk', documents: [{ id: 'x', root: 'main.tex', maxPages: 0 }] } }), /maxPages/);
 });
+
+test('timestamp releases can publish several validated artifacts and reject clashing file names', t => {
+  if (bashMajor < 4) return t.skip('timestamp release script needs bash >= 4');
+  const latexmk = 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}";; esac; done; root="${!#}"; mkdir -p "$d"; echo pdf > "$d/${root%.tex}.pdf"; echo "Output written on x (1 page, 9 bytes)." > "$d/${root%.tex}.log"';
+  const gh = 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; "release create"*) exit 0;; *) exit 2;; esac';
+  const release = { provider: 'timestamp', artifact: ['project_paper_pdfs', 'project_slides_pdfs'] };
+  const config = documents => ({ schemaVersion: 1, profile: 'latex-paper', options: { backend: 'latexmk', documents }, release, branches: { stable: ['master'] } });
+  const push = c => simulateConfig(c, { event: 'push', ref: 'refs/heads/master', files: { 'paper.tex': '', 'slides.tex': '' }, commands: { latexmk, gh, date: 'echo 2026.12.04-10-00-00' } });
+  const ok = push(config([{ id: 'paper', root: 'paper.tex' }, { id: 'slides', root: 'slides.tex' }]));
+  assert.equal(ok.jobs.release.result, 'success', failureLog(ok));
+  const create = ok.calls.find(c => c.startsWith('gh release create'));
+  assert.match(create, /\/paper\.pdf \S+\/slides\.pdf --target/);
+  const clash = push(config([{ id: 'paper', root: 'paper.tex' }, { id: 'slides', root: 'paper.tex' }]));
+  assert.equal(clash.jobs.release.result, 'failure');
+  assert.match(failureLog(clash), /Duplicate release asset basename: paper\.pdf/);
+  assert.throws(() => workflowOf(config([{ id: 'paper', root: 'paper.tex' }]) ), /Unknown release artifact: project_slides_pdfs/);
+  assert.throws(() => workflowOf({ ...config([{ id: 'paper', root: 'paper.tex' }]), release: { ...release, artifact: [] } }), /release artifact/);
+});
