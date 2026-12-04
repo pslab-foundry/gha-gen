@@ -192,3 +192,17 @@ test('branches.push limits push validation, so same-repository pull requests val
   assert.throws(() => workflowOf(python({ branches: { push: [] } })), /branches\.push/);
   assert.throws(() => workflowOf(python({ release: { provider: 'semantic-release', branches: ['beta'] }, branches: { push: ['main', 'master'] } })), /release branch beta/);
 });
+
+test('latexmk documents can enforce a page limit read from the TeX log', () => {
+  const config = { schemaVersion: 1, profile: 'latex-paper', execution: { strategy: 'parallel' }, options: { backend: 'latexmk', documents: [{ id: 'short', root: 'main.tex', maxPages: 12 }, { id: 'long', root: 'main.tex', maxPages: 11 }, { id: 'free', root: 'main.tex' }] } };
+  // TeX hard-wraps log lines, which may split the page count.
+  const latexmk = `for a in "$@"; do case "$a" in -outdir=*) d="\${a#-outdir=}"; mkdir -p "$d"; echo pdf > "$d/main.pdf"; printf 'Output written on %s/main.pdf (1\\n2 pages, 34567 bytes).\\n' "$d" > "$d/main.log";; esac; done`;
+  const run = simulateConfig(config, { commands: { latexmk } });
+  const r = results(run);
+  assert.equal(r.project_compile_short, 'success', failureLog(run));
+  assert.equal(r.project_compile_long, 'failure');
+  assert.equal(r.project_compile_free, 'success');
+  assert.match(failureLog(run), /long has 12 pages; the limit is 11/);
+  assert.ok(run.artifacts.project_long_pdfs, 'the oversized PDF is still uploaded for inspection');
+  assert.throws(() => workflowOf({ ...config, options: { backend: 'latexmk', documents: [{ id: 'x', root: 'main.tex', maxPages: 0 }] } }), /maxPages/);
+});
