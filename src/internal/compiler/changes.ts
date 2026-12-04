@@ -9,7 +9,7 @@ export function selectValidation(files: unknown, ignore: readonly string[]): boo
     function ignored(p: unknown): boolean {
         return typeof p === 'string' && ignore.some(pattern => pattern.endsWith('/**') ? p.startsWith(pattern.slice(0, -2)) : p === pattern);
     }
-    return files.some(f => typeof f !== 'object' || f === null || !ignored(f.filename) || (f.previous_filename !== undefined && !ignored(f.previous_filename)));
+    return files.some(f => typeof f !== 'object' || f === null || !ignored(f.filename) || (f.status === 'renamed' && typeof f.previous_filename !== 'string') || (f.previous_filename !== undefined && !ignored(f.previous_filename)));
 }
 const gateScript = `const jobs=JSON.parse(process.env.NEEDS); const dispatcher=jobs.dispatch; delete jobs.dispatch;
 const run=dispatcher?.outputs?.run; if(dispatcher?.result!=="success" || !["true","false"].includes(run)) process.exit(1);
@@ -23,7 +23,7 @@ export function dispatcher(raw: unknown): Job | undefined {
     const c=object(raw,'changes');keys(c,['ignore'],'changes');
     const ignore=strings(c.ignore,'ignore patterns').map(p=>{
         const plain=p.endsWith('/**')?p.slice(0,-3):p;
-        if(!/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(plain)||plain==='.'||plain.split('/').includes('..')||plain.startsWith('.github/')||plain==='.github')throw new Error(`Invalid ignore pattern: ${p}`);
+        if(!/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(plain)||plain==='.'||plain.split('/').includes('..')||plain.startsWith('.github/')||plain==='.github'||plain==='gha.config.json')throw new Error(`Invalid ignore pattern: ${p}`);
         return p;
     });
     const classify=`const fs=require('node:fs'); const selectValidation=${selectValidation.toString()}; let run=true; try { const data=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if(data.status==='ahead'||data.status==='identical') run=selectValidation(data.files,JSON.parse(process.env.IGNORE)); } catch {} console.log(run?'true':'false');`;

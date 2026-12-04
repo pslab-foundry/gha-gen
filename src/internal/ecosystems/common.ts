@@ -1,7 +1,7 @@
 import type { ModuleContext } from '../../api/configuration.js';
 import type { LogicalTask, Operation } from '../../api/task.js';
 import type { Step } from '../../api/workflow.js';
-import { boolean, id, keys, object, string, strings } from '../compiler/input.js';
+import { boolean, id, keys, object, strings } from '../compiler/input.js';
 export const runners=['ubuntu-latest','windows-latest','macos-latest'];
 export function suffix(value:string): string { return value.replace(/[^A-Za-z0-9_-]/g,'_'); }
 export function task(c:ModuleContext, suffixId:string, runner:string, family:string, operations:readonly Operation[], other:Partial<LogicalTask>={}):LogicalTask {
@@ -14,7 +14,7 @@ export function artifacts(c:ModuleContext, raw:unknown):Operation[] {
     return raw.map(a=>{
         const v=object(a,'artifact'); keys(v,['name','paths','always','retentionDays'],'artifact');
         const name=id(v.name,'artifact name');
-        const paths=strings(v.paths,'artifact paths').map(p=>{if(p.startsWith('/')||p.split(/[\\/]/).includes('..')||/[\r\n]/.test(p))throw new Error(`Unsafe artifact path: ${p}`);return (c.path==='.'?'':c.path+'/')+p;});
+        const paths=strings(v.paths,'artifact paths').map(p=>{if(p.startsWith('/')||p.startsWith('~')||p.includes('\\')||/^[A-Za-z]:/.test(p)||p.includes('${{')||p.split('/').includes('..')||/[\r\n]/.test(p))throw new Error(`Unsafe artifact path: ${p}`);return (c.path==='.'?'':c.path+'/')+p;});
         const retention=v.retentionDays??30;
         if(typeof retention!=='number'||!Number.isInteger(retention)||retention<1||retention>90)throw new Error('retentionDays must be 1..90');
         const always=boolean(v.always,'artifact always');
@@ -22,4 +22,3 @@ export function artifacts(c:ModuleContext, raw:unknown):Operation[] {
         return {kind:'steps',steps:[step]};
     });
 }
-export function artifactName(op:Operation):string[] {return op.kind==='steps'?op.steps.filter(s=>s.uses?.includes('upload-artifact@')).map(s=>string(s.with?.name,'artifact name')):[];}

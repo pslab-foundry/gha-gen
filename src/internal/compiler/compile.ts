@@ -38,11 +38,12 @@ export function compile(input:Configuration,modules:readonly EcosystemModule[]=b
     }
     if(!tasks.length)throw new Error('No validation tasks');
     for(const t of tasks){if(t.trust!=='validation'||Object.values(t.permissions).includes('write')||t.condition)throw new Error(`Component task ${t.id} must be unconditional and read-only; use isolated deployment modules for privileged operations`);}
+    for(const t of tasks)if(/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))throw new Error(`Validation task ${t.id} must not request secrets`);
     const plan=planTasks(tasks,strategy);const jobs=lowerPlan(plan,action,failFast);
     const reserved=['ci-gate','docs-build','pages-deploy','release','dispatch'];
     if(reserved.some(k=>Object.hasOwn(jobs,k)))throw new Error('Task uses a reserved job id');
     const docs=documentationJobs(config.documentation,stable,action);
-    if(docs.build)jobs['docs-build']=docs.build;
+    if(docs.build){if(/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(docs.build)))throw new Error('Documentation validation must not request secrets');jobs['docs-build']=docs.build;}
     const delivery=releaseJob(config.release,stable,jobs,action);
     const dispatch=dispatcher(config.changes);
     if(dispatch){
