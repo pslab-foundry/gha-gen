@@ -1,0 +1,39 @@
+/** JSON-compatible representation of the supported GitHub Actions workflow subset. */
+export type Scalar = string | number | boolean | null;
+export type YamlValue = Scalar | readonly YamlValue[] | { readonly [key: string]: YamlValue };
+export type Permissions = Readonly<Record<string, 'read' | 'write' | 'none'>>;
+export interface Step {
+    readonly name?: string;
+    readonly id?: string;
+    readonly if?: string;
+    readonly run?: string;
+    readonly uses?: string;
+    readonly with?: Readonly<Record<string, string | number | boolean>>;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly shell?: string;
+    readonly 'working-directory'?: string;
+    readonly 'continue-on-error'?: boolean;
+}
+export interface Job {
+    readonly name?: string;
+    readonly 'runs-on': string;
+    readonly needs?: readonly string[];
+    readonly if?: string;
+    readonly permissions?: Permissions;
+    readonly steps: readonly Step[];
+    readonly outputs?: Readonly<Record<string, string>>;
+    readonly environment?: string;
+    readonly concurrency?: { readonly group: string; readonly 'cancel-in-progress': boolean };
+    readonly 'timeout-minutes'?: number;
+}
+export interface Workflow {
+    readonly name: string;
+    readonly on: Readonly<Record<string, YamlValue>>;
+    readonly permissions: Permissions;
+    readonly jobs: Readonly<Record<string, Job>>;
+    readonly concurrency?: { readonly group: string; readonly 'cancel-in-progress': boolean };
+}
+export function expression(source: string): string {
+    if (!source.trim() || /\}\}|\$\{\{|[\r\n]/.test(source)) throw new Error('Invalid GitHub expression');
+    return '${{ ' + source + ' }}';
+}
