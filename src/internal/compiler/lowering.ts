@@ -25,7 +25,7 @@ function ordinarySteps(job:PlannedJob,failFast:boolean):Step[]{
             if(step.if!=='!cancelled()')previous.push(`steps.${sid}.outcome == 'success'`);
         }
         // Static task IDs only; outcome expression evaluated as env, not shell interpolation.
-        result.push({name:`Report ${task.id}`,if:'!cancelled()',shell:'bash',env:{TASK_RESULT:expression(`${previous.join(' && ') || 'true'} && 'success' || 'failed-or-skipped'`)},run:`printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"`});
+        result.push({name:`Report ${task.id}`,if:'!cancelled()',shell:'bash',env:{TASK_RESULT:expression(`${[...setupOk,...previous].join(' && ')} && 'success' || 'failed-or-skipped'`)},run:`printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\n[ "$TASK_RESULT" = success ] || exit 1`});
     }
     return result;
 }

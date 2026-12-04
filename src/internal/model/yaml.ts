@@ -15,6 +15,13 @@ export function emitYaml(value: unknown): string {
         const result: string[] = [];
         if (!entries.length) result.push(prefix + (array ? '[]' : '{}'));
         for (const [key, child] of entries) {
+            if (typeof child === 'string' && child.includes('\n') && !/[\r\x00-\x08\x0b-\x1f\x7f]/.test(child) && !child.endsWith('\n\n')) {
+                const trailing = child.endsWith('\n');
+                result.push(prefix + key + ' |2' + (trailing ? '' : '-'));
+                const body = trailing ? child.slice(0, -1) : child;
+                result.push(...body.split('\n').map(line => ' '.repeat(indent + 2) + line));
+                continue;
+            }
             const children = lines(child, indent + 2);
             const scalar = child === null || typeof child !== 'object' || children[0]?.trim() === '{}' || children[0]?.trim() === '[]';
             if (scalar) result.push(prefix + key + ' ' + children[0]?.trimStart());

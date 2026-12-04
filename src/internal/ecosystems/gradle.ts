@@ -5,7 +5,7 @@ import { choice, keys, object, runnerList, string, strings, token, boolean } fro
 import { artifacts, command, runners, suffix, task } from './common.js';
 
 function gradle(c:ModuleContext, label:string, runner:string, family:string, tasks:string[], runtime:string, vendor:string, backend:string, extra:Partial<LogicalTask>={}, property?:string):LogicalTask {
-    const cmd='./gradlew '+tasks.map(t=>token(t,'Gradle task')).join(' ')+' --parallel --continue'+(property?' '+property:'');
+    const cmd='./gradlew '+tasks.map(t=>{if(!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))throw new Error(`Unsafe Gradle task: ${t}`);return t;}).join(' ')+' --parallel --continue'+(property?' '+property:'');
     const setup:Step[]=backend==='gradle-direct'?[{name:'Set up Java',uses:c.action('java'),with:{'java-version':runtime,distribution:vendor}},{name:'Set up Gradle',uses:c.action('setup-gradle')}]:[];
     return task(c,label,runner,family,[command(c,cmd)],{backend,setup,setupKey:`gradle:${c.path}:${runtime}:${vendor}`,backendOptions:{'java-version':runtime,'java-distribution':vendor,'working-directory':c.path},...extra});
 }
