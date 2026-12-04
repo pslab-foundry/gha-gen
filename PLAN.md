@@ -7,12 +7,16 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Conventional commits with separate red test and green implementation commits
 - [ ] Reproducible dependencies, self-hosted CI, release and Renovate setup
   - [x] Exact development dependency versions and registry lock, generated self-CI and Renovate config
-  - [ ] Registry-verified lock integrity and networked npm ci; automated npm publication of gha-gen
+  - [x] Registry-verified lock integrity and networked npm ci
+  - [ ] Automated npm publication of gha-gen
 
 ## M1 — Workflow model and emission
 - [x] Typed GitHub Actions workflow/job/step model, structured expression handling
 - [x] Deterministic YAML serialization; no YAML string templates
+  - [x] Idiomatic block YAML via the `yaml` package; coercion-safe quoting verified by YAML 1.1/1.2 round trips
+  - [x] Conventional job/step key order and command-derived step names
 - [x] Validation of job references, cycles and step shapes; optional actionlint/zizmor
+  - [x] actionlint, shellcheck and zizmor enforced in tests for every reference workflow; action input contracts checked against recorded action metadata
 
 ## M2 — Logical task graph and composition
 - [x] Logical task/operation model with stable identities, dependencies, environments, trust, permissions
@@ -22,7 +26,9 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Configuration validation, schema and multi-component repositories
 - [ ] YAML input, TOML/Gradle/npm introspection, precedence and migrations
   - [x] JSON input, built-in defaults, explicit config and conservative profile hints
-  - [ ] YAML reader, TOML/Gradle metadata parser, rich discovery and migration commands
+  - [x] YAML reader (strict 1.2 core schema), configuration file discovery and JSON Schema checks of all examples
+  - [x] Option hints from `requires-python`, npm scripts and the Kotlin Multiplatform plugin
+  - [ ] Full TOML/Gradle metadata parsing, monorepo discovery and migration commands
 - [x] Shared dispatcher, explicit event policy, stable required check, conservative change detection and merge queue
 
 ## M3 — Ecosystem backends
@@ -38,7 +44,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Parallel and grouped-by-runtime allocation; keep logical coverage and dependency/permission boundaries
 - [ ] Compact/manual allocation and configurable fail-fast, separate reports per suite
   - [x] Compact strategy; within-job fail-fast; simple individual task outcome summaries
-  - [ ] Explicit manual allocation, matrix-level cancellation, structured per-task report artifacts
+  - [x] Cancellation of superseded pull request runs; optional job time budget
+  - [ ] Explicit manual allocation, structured per-task report artifacts
 - [ ] Gradle multi-JVM plugin adapter with explicit task/toolchain mapping; vendor-specific availability checks
   - [x] Explicit vendor/version task mapping and legacy JVM property overrides
   - [ ] Automatic adapter discovery, actual runtime/vendor assertion and unexpected Gradle skip detection
@@ -63,7 +70,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Generic site generation and optional GitHub Pages deployment
 - [ ] Artifacts and summary; coverage and test report collection
   - [x] Artifact uploads, simple per-task job summaries, Python coverage report and custom artifact paths
-  - [ ] Unified machine-readable JUnit/coverage collectors and aggregate CI digest
+  - [x] Aggregate job-result digest in the CI gate summary
+  - [ ] Unified machine-readable JUnit/coverage collectors
 - [ ] Incremental live checks, historical trends, rich diagnostics, release metadata
 - [ ] Specialized LaTeX validation and PDF/source packaging
   - [x] Explicit document variants; existing Make/custom validation and packaging commands; PDF artifacts
@@ -74,12 +82,14 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Plan/explain/graph/inspect/init CLI
 - [ ] Action catalog and pinned overrides; automatic update and migration tooling
   - [x] Central version catalog and explicit ref overrides
-  - [ ] Automatically resolve verified SHA pins, refresh metadata, update/import/migrate commands
+  - [x] SHA-pinned catalog with release-tag comments; maintainer script verifies tag-to-SHA pins and refreshes action metadata
+  - [ ] Automated catalog update PRs; update/import/migrate commands
 - [x] Versioned public API, documentation, examples and schemas
 
 ## M9 — Reference project adoption
 - [x] Representative fixtures based on observed conventions, provenance documented
 - [x] Unit, integration, structural, security and deterministic golden tests
+- [x] Local workflow simulator; behavioural tests of every reference workflow on pushes and pull requests and of failure, gating, dispatch and release scenarios
 - [ ] Actual GitHub runner acceptance, real repo migrations and cost comparison
 
 ## M10 — Further ecosystems
@@ -91,15 +101,19 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] No changes to remote repositories; Git history included in ZIP
 - [x] README and documentation describe only implemented behavior and its limitations
 
-## Prototype verification (v0.1.0)
+## Verification status
 
-- [x] 40 passing Node tests, including actual execution of a generated grouped Gradle Bash driver against a stub wrapper.
-- [x] Nine reference/synthetic examples plus self-host configuration: independent YAML round-trip and outer JSON Schema validation for all ten.
-- [x] Bash syntax validation of 191 generated command fragments.
-- [x] npm pack and offline installation of the package into an empty npm project; installed CLI and public API smoke tests.
-- [x] No production npm dependencies.
-- [ ] Run actionlint and zizmor (executables absent locally).
-- [ ] Execute actual hosted workflows (Linux/Windows/macOS), verify third-party action refs and test toolchain provisioning.
+- [x] `npm ci` from the registry lock; `npm test` passes (unit, integration, lint, contract, round-trip, schema and simulator tests).
+- [x] actionlint (with shellcheck) and zizmor accept every generated reference workflow.
+- [x] All catalog action references exist on GitHub, are pinned to the SHA of their release tag, and every generated `with:` input is declared by the pinned action.
+- [x] `npm pack` installs into an empty project; the installed CLI generates from YAML and the public API works.
+- [ ] Timestamp-release script under the simulator on bash ≥ 4 (skipped on stock macOS bash 3.2; runs in CI).
+- [ ] Execute actual hosted workflows (Linux/Windows/macOS) and test toolchain provisioning.
 - [ ] Measure runner-minutes and makespan against the original CI pipelines.
 
-Local toolchain: Node 22.16.0, TypeScript 5.8.3, @types/node 25.1.0. Registry DNS resolution failed, so the exact installed development packages were used for build/test. The registry lockfile contains pinned versions and URLs, not fetched integrity values. No remote repository or package was created or published.
+## Review findings (open)
+
+- `push` triggers on every branch and tag, so branch pushes with an open pull request validate twice, and tag pushes (e.g. by semantic-release with a personal token) re-run validation. Consider branch filters or tag exclusion.
+- Python defaults (3.10–3.13) include CPython 3.10, which reached end of life in October 2026; revisit defaults together with discovery's known-version list.
+- Validation jobs have no default time budget (`execution.timeoutMinutes` is opt-in).
+- The simulator models GitHub semantics only as far as documented in `docs/development.md`; real-runner acceptance remains necessary.
