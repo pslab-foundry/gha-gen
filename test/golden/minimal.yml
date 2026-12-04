@@ -18,20 +18,19 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - run: echo hello
-        shell: bash
-        working-directory: "."
+      - name: "project_check: echo hello"
         id: task_0_0
-        name: "project_check: step 1"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
+        run: echo hello
+        shell: bash
       - name: Report project_check
         if: "!cancelled()"
-        shell: bash
-        env:
-          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && 'success' || 'failed-or-skipped' }}
         run: |-
           printf '%s | %s\n' 'project_check' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
           [ "$TASK_RESULT" = success ] || exit 1
+        shell: bash
+        env:
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && 'success' || 'failed-or-skipped' }}
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
@@ -41,7 +40,7 @@ jobs:
     permissions: {}
     steps:
       - name: All required jobs succeeded
+        run: node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'

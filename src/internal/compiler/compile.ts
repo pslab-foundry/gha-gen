@@ -19,6 +19,17 @@ export interface Compilation {
     readonly plan: ExecutionPlan;
     readonly workflow: Workflow;
 }
+const jobKeys = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
+const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
+function reorder<T extends object>(value: T, order: readonly string[]): T {
+    const entries = Object.entries(value).filter(([, v]) => v !== undefined);
+    const rank = (k: string) => (order.indexOf(k) + order.length + 1) % (order.length + 1);
+    return Object.fromEntries(entries.sort(([a], [b]) => rank(a) - rank(b))) as T;
+}
+/** Conventional key order for review; drop working-directory '.' (the default). */
+function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> {
+    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, steps: job.steps.map(s => reorder({ ...s, 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys)) }, jobKeys)]));
+}
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
@@ -93,7 +104,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.merge_group = {};
     if (config.scheduled !== undefined)
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs };
+    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs) };
     validateWorkflow(workflow);
     return { tasks, plan, workflow };
 }

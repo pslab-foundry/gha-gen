@@ -3,6 +3,14 @@ import type { Job, Step } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 export const shQuote = (s: string): string => "'" + s.replaceAll("'", "'\"'\"'") + "'";
 export const checkout = (action: (id: string) => string): Step => ({ name: 'Checkout exact workflow revision', id: 'checkout', uses: action('checkout'), with: { 'persist-credentials': false } });
+/** A short human-readable label: the first command line, or the action. */
+function describe(step: Step): string {
+    if (step.run === undefined)
+        return step.uses ?? 'step';
+    const lines = step.run.trim().split('\n');
+    const first = lines[0]!.length > 72 ? lines[0]!.slice(0, 72).trimEnd() : lines[0]!;
+    return first !== step.run.trim() ? `${first} …` : first;
+}
 function asSteps(op: Operation): readonly Step[] {
     if (op.kind === 'steps')
         return op.steps;
@@ -23,7 +31,7 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
             // Explicit status function avoids implicit success() suppressing independent suites.
             if (failFast && step.if !== '!cancelled()')
                 testCondition.push('success()');
-            result.push({ ...step, id: sid, name: step.name ? `${task.id}: ${step.name}` : `${task.id}: step ${n}`, if: expression(testCondition.join(' && ')) });
+            result.push({ ...step, id: sid, name: `${task.id}: ${step.name ?? describe(step)}`, if: expression(testCondition.join(' && ')) });
             if (step.if !== '!cancelled()')
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }

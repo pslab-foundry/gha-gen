@@ -19,76 +19,70 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-        id: setup_0
+      - id: setup_0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
       - name: "project_test_ubuntu-latest_22: Set up Node 22"
+        id: task_0_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-        id: task_0_0
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
-      - run: npm ci
-        shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_22: npm ci"
         id: task_0_1
-        name: "project_test_ubuntu-latest_22: step 2"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
-      - run: npm run test
+        run: npm ci
         shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_22: npm run test"
         id: task_0_2
-        name: "project_test_ubuntu-latest_22: step 3"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
-      - run: npm run check
+        run: npm run test
         shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_22: npm run check"
         id: task_0_3
-        name: "project_test_ubuntu-latest_22: step 4"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
       - name: Report project_test_ubuntu-latest_22
         if: "!cancelled()"
-        shell: bash
-        env:
-          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
         run: |-
           printf '%s | %s\n' 'project_test_ubuntu-latest_22' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
           [ "$TASK_RESULT" = success ] || exit 1
+        shell: bash
+        env:
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: "project_test_ubuntu-latest_24: Set up Node 24"
+        id: task_1_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
-        id: task_1_0
-        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
-      - run: npm ci
-        shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_24: npm ci"
         id: task_1_1
-        name: "project_test_ubuntu-latest_24: step 2"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
-      - run: npm run test
+        run: npm ci
         shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_24: npm run test"
         id: task_1_2
-        name: "project_test_ubuntu-latest_24: step 3"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}
-      - run: npm run check
+        run: npm run test
         shell: bash
-        working-directory: "."
+      - name: "project_test_ubuntu-latest_24: npm run check"
         id: task_1_3
-        name: "project_test_ubuntu-latest_24: step 4"
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
       - name: Report project_test_ubuntu-latest_24
         if: "!cancelled()"
-        shell: bash
-        env:
-          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
         run: |-
           printf '%s | %s\n' 'project_test_ubuntu-latest_24' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
           [ "$TASK_RESULT" = success ] || exit 1
+        shell: bash
+        env:
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
@@ -98,7 +92,7 @@ jobs:
     permissions: {}
     steps:
       - name: All required jobs succeeded
+        run: node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
-        run: node -e 'const jobs=Object.entries(JSON.parse(process.env.NEEDS)); for (const [id,j] of jobs) console.log(id,j.result); if (!jobs.length || jobs.some(([,j])=>j.result!=="success")) process.exit(1)'
