@@ -95,7 +95,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Unit, integration, structural, security and deterministic golden tests
 - [x] Local workflow simulator; behavioural tests of every reference workflow on pushes and pull requests and of failure, gating, dispatch and release scenarios
 - [ ] Actual GitHub runner acceptance, real repo migrations and cost comparison
-  - [x] Acceptance runs of the `acceptance.yaml` example (Gradle, uv, npm, LaTeX; Ubuntu, Windows, macOS) in a scratch repository: success, per-task failure reporting, change dispatch and timestamp release
+  - [x] Acceptance runs of the `acceptance.yaml` example (Gradle, uv, npm, LaTeX; Ubuntu, Windows, macOS) in a scratch repository: success, per-task failure reporting, change dispatch and timestamp release; per-task JUnit counts (Gradle, pytest on Ubuntu and Windows) and a latexmk page limit
   - [ ] Migrations of the reference repositories and cost comparison
 
 ## M10 — Further ecosystems
