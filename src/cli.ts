@@ -45,7 +45,8 @@ function main(): number {
         return 0;
     }
     if (cmd === 'init') {
-        const profiles = inspectRepository(root).profiles;
+        const discovery = inspectRepository(root);
+        const profiles = discovery.profiles;
         const profile = values.profile ?? (profiles.length === 1 ? profiles[0] : undefined);
         if (!profile)
             throw new Error('Cannot infer one profile; use --profile NAME');
@@ -54,7 +55,8 @@ function main(): number {
         if (existing.length)
             throw new Error(`Configuration already exists: ${existing.join(', ')}`);
         const configPath = resolve(root, values.config ?? 'gha.config.json');
-        const config: Configuration = { schemaVersion: 1, profile, ...(profile === 'generic' ? { options: { commands: ['echo configure-me'] } } : {}) };
+        const options = profile === 'generic' ? { commands: ['echo configure-me'] } : discovery.options[profile];
+        const config: Configuration = { schemaVersion: 1, profile, ...(options ? { options } : {}) };
         const text = /\.ya?ml$/i.test(configPath) ? stringify(config) : JSON.stringify(config, null, 2) + '\n';
         parseConfiguration(text, configPath);
         writeFileSync(configPath, text, { flag: 'wx' });

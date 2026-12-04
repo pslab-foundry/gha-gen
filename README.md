@@ -82,7 +82,7 @@ See the [configuration reference](docs/configuration.md) and [complete examples]
 
 | Command | Description |
 |---|---|
-| `inspect` | Show candidate profiles and detection evidence |
+| `inspect` | Show candidate profiles, detection evidence and suggested options |
 | `init [--profile NAME]` | Create a JSON configuration without overwriting existing files |
 | `plan` | Print the logical-to-physical allocation in JSON |
 | `explain` | Explain grouping and dependency allocation |
