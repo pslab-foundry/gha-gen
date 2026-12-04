@@ -11,14 +11,17 @@ const defaultActions: Readonly<Record<string, string>> = Object.freeze({
     'pages-upload': 'actions/upload-pages-artifact@v5',
     'pages-deploy': 'actions/deploy-pages@v5',
 });
-export function actionResolver(overrides: Readonly<Record<string,string>> = {}): (id: string) => string {
+export function actionResolver(overrides: Readonly<Record<string, string>> = {}): (id: string) => string {
     for (const [id, ref] of Object.entries(overrides)) {
-        if (!Object.hasOwn(defaultActions,id)) throw new Error(`Unknown action catalog key: ${id}`);
-        if (typeof ref !== 'string' || !/^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[\w./-]+$/.test(ref)) throw new Error(`Invalid action reference: ${id}`);
+        if (!Object.hasOwn(defaultActions, id))
+            throw new Error(`Unknown action catalog key: ${id}`);
+        if (typeof ref !== 'string' || !/^[\w.-]+\/[\w.-]+(?:\/[\w.-]+)*@[\w./-]+$/.test(ref))
+            throw new Error(`Invalid action reference: ${id}`);
     }
     return id => {
-        const value = Object.hasOwn(overrides,id) ? overrides[id] : defaultActions[id];
-        if (!value) throw new Error(`Unknown action: ${id}`);
+        const value = Object.hasOwn(overrides, id) ? overrides[id] : defaultActions[id];
+        if (!value)
+            throw new Error(`Unknown action: ${id}`);
         return value;
     };
 }

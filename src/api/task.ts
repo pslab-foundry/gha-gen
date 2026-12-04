@@ -1,7 +1,14 @@
 import type { Permissions, Step } from './workflow.js';
 /** Commands are trusted repository configuration, never interpolated from event payloads. */
-export type Operation = { readonly kind: 'command'; readonly command: string; readonly env?: Readonly<Record<string, string>>; readonly cwd?: string }
-    | { readonly kind: 'steps'; readonly steps: readonly Step[] };
+export type Operation = {
+    readonly kind: 'command';
+    readonly command: string;
+    readonly env?: Readonly<Record<string, string>>;
+    readonly cwd?: string;
+} | {
+    readonly kind: 'steps';
+    readonly steps: readonly Step[];
+};
 export type Trust = 'validation' | 'release';
 export interface LogicalTask {
     readonly id: string;

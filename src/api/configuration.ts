@@ -1,7 +1,16 @@
 import type { LogicalTask, Strategy } from './task.js';
 import type { Step } from './workflow.js';
-export interface ArtifactConfig { readonly name: string; readonly paths: readonly string[]; readonly always?: boolean; readonly retentionDays?: number }
-export interface ComponentConfig { readonly profile: string; readonly path?: string; readonly options?: Readonly<Record<string, unknown>> }
+export interface ArtifactConfig {
+    readonly name: string;
+    readonly paths: readonly string[];
+    readonly always?: boolean;
+    readonly retentionDays?: number;
+}
+export interface ComponentConfig {
+    readonly profile: string;
+    readonly path?: string;
+    readonly options?: Readonly<Record<string, unknown>>;
+}
 export interface ReleaseConfig {
     readonly provider: 'semantic-release' | 'timestamp';
     readonly toolchain?: 'node' | 'uv' | 'gradle';
@@ -18,19 +27,33 @@ export interface ReleaseConfig {
     readonly setup?: readonly Step[];
     readonly permissions?: Readonly<Record<string, 'read' | 'write' | 'none'>>;
 }
-export interface DocsConfig { readonly command: string; readonly path: string; readonly runner?: string; readonly cwd?: string; readonly setup?: readonly Step[]; readonly pages?: boolean }
+export interface DocsConfig {
+    readonly command: string;
+    readonly path: string;
+    readonly runner?: string;
+    readonly cwd?: string;
+    readonly setup?: readonly Step[];
+    readonly pages?: boolean;
+}
 export interface Configuration {
     readonly schemaVersion: 1;
     readonly name?: string;
     readonly profile?: string;
     readonly options?: Readonly<Record<string, unknown>>;
     readonly components?: Readonly<Record<string, ComponentConfig>>;
-    readonly execution?: { readonly strategy?: Strategy; readonly failFast?: boolean };
-    readonly branches?: { readonly stable?: readonly string[] };
+    readonly execution?: {
+        readonly strategy?: Strategy;
+        readonly failFast?: boolean;
+    };
+    readonly branches?: {
+        readonly stable?: readonly string[];
+    };
     readonly release?: ReleaseConfig;
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
-    readonly changes?: { readonly ignore: readonly string[] };
+    readonly changes?: {
+        readonly ignore: readonly string[];
+    };
     readonly scheduled?: string;
     readonly actions?: Readonly<Record<string, string>>;
 }
