@@ -48,6 +48,7 @@ console.log(emitYaml(result.workflow));
 - `LogicalTask`, `Operation`, `ExecutionPlan`, `PlannedJob`: logical computation and allocation.
 - `Workflow`, `Job`, `Step`, `Permissions`, `YamlValue`: supported physical model.
 - `ChangePlan`, `FileChange`: filesystem reconciliation contracts.
+- `parseConfiguration`: reads YAML or JSON configuration text, choosing the format by file name.
 - `compile`, `planTasks`, `validateWorkflow`, `emitYaml`, `expression`: compiler/model functions.
 - `generateFiles`, `reconcile`, `applyChanges`, `inspectRepository`: repository operations.
 - `builtinModules`: built-in profile registry, which can be extended for programmatic compilation.
