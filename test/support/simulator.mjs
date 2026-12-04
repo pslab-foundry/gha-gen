@@ -220,11 +220,12 @@ export const builtinActions = {
     if (Object.hasOwn(step.artifacts, name)) throw new Error(`Artifact ${name} already exists`);
     const patterns = String(step.with.path ?? '').split('\n').map(s => s.trim()).filter(Boolean);
     if (patterns.some(p => p.startsWith('!'))) throw new Error('Exclusion patterns are not simulated');
+    const absolute = p => (isAbsolute(p) ? p : join(step.workspace, p));
+    const isDir = p => existsSync(p) && statSync(p).isDirectory();
     const files = new Set();
     for (const pattern of patterns)
-      for (const match of globSync(pattern, { cwd: step.workspace })) {
-        const full = join(step.workspace, match);
-        if (statSync(full).isDirectory()) for (const inner of globSync('**/*', { cwd: full })) { if (statSync(join(full, inner)).isFile()) files.add(join(match, inner)); }
+      for (const match of globSync(absolute(pattern))) {
+        if (isDir(match)) for (const inner of globSync('**/*', { cwd: match })) { if (statSync(join(match, inner)).isFile()) files.add(join(match, inner)); }
         else files.add(match);
       }
     if (!files.size) {
@@ -232,14 +233,14 @@ export const builtinActions = {
       return;
     }
     // A plain directory path uploads its contents; otherwise the least common ancestor of the patterns is the root.
-    const root = patternRoot(patterns.map(p => (!/[*?[{]/.test(p) && existsSync(join(step.workspace, p)) && statSync(join(step.workspace, p)).isDirectory() ? `${p.replace(/\/$/, '')}/*` : p)));
+    const root = patternRoot(patterns.map(p => absolute(p)).map(p => (!/[*?[{]/.test(p) && isDir(p) ? `${p.replace(/\/$/, '')}/*` : p)));
     const target = join(step.store, name);
-    for (const file of [...files].sort()) {
-      const rel = relative(root || '.', file);
-      mkdirSync(dirname(join(target, rel)), { recursive: true });
-      cpSync(join(step.workspace, file), join(target, rel));
+    const stored = [...files].sort().map(f => relative(root || '/', f));
+    for (const [k, file] of [...files].sort().entries()) {
+      mkdirSync(dirname(join(target, stored[k])), { recursive: true });
+      cpSync(file, join(target, stored[k]));
     }
-    step.artifacts[name] = [...files].sort().map(f => relative(root || '.', f));
+    step.artifacts[name] = stored;
   },
   'actions/download-artifact': step => {
     const dest = step.with.path ? (isAbsolute(step.with.path) ? step.with.path : join(step.workspace, step.with.path)) : step.workspace;

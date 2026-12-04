@@ -6,7 +6,7 @@ import { planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string } from './input.js';
-import { lowerPlan } from './lowering.js';
+import { lowerPlan, reportArtifactPrefix } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
 import { dispatcher, requireValidation, gateCommand } from './changes.js';
 import { pythonModule } from '../ecosystems/python.js';
@@ -102,7 +102,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = { ...job, 'timeout-minutes': timeout };
     const needs = Object.keys(jobs);
-    const gate: Job = { name: 'CI gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [{ name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)') }, run: gateCommand(Boolean(dispatch)) }] };
+    const gate: Job = { name: 'CI gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
+            // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
+            { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
+            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(Object.fromEntries(plan.jobs.flatMap(j => j.tasks.map(t => [t.id, j.id])))) }, run: gateCommand(Boolean(dispatch)) },
+        ] };
     jobs['ci-gate'] = gate;
     if (delivery)
         jobs.release = dispatch ? requireValidation(delivery) : delivery;

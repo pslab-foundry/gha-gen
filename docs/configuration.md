@@ -54,7 +54,7 @@ A component `path` is relative to the repository root (`.` by default). Componen
 - `by-runtime`: consolidate tasks with equal runner, runtime family, backend, setup, permissions and prerequisites. This is the default.
 - `compact`: relax the runtime-family constraint only. Other compatibility constraints still apply.
 
-A job contains independent suites with identical prerequisites. No mode promises a specific number of runners for every project. Grouping does not turn a single-version Gradle action into a multi-JVM test automatically. `failFast: false` continues independent suites after a failure, but a failed prerequisite suppresses the remainder of that suite. All selected tasks must succeed for the validation gate to pass. The gate's job summary lists the result of every required job.
+A job contains independent suites with identical prerequisites. No mode promises a specific number of runners for every project. Grouping does not turn a single-version Gradle action into a multi-JVM test automatically. `failFast: false` continues independent suites after a failure, but a failed prerequisite suppresses the remainder of that suite. All selected tasks must succeed for the validation gate to pass. The gate's job summary lists the result of every required job and, when available, of every logical task: each validation job uploads one JSON record per task (`{"task","job","result"}`) as a `gha-gen-reports-<job>` artifact, kept for 7 days, and the gate merges them.
 
 ## Gradle profiles
 

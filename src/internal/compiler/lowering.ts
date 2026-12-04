@@ -16,6 +16,9 @@ function asSteps(op: Operation): readonly Step[] {
         return op.steps;
     return [{ run: op.command, shell: 'bash', ...(op.cwd ? { 'working-directory': op.cwd } : {}), ...(op.env ? { env: op.env } : {}) }];
 }
+/** Shell fragment writing one structured task record ($1-style values are static, safe identifiers). */
+const record = (task: string, job: string, result: string): string =>
+    `mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\\n' ${shQuote(task)} ${shQuote(job)} ${result} > "$RUNNER_TEMP/gha-gen-reports/"${shQuote(task + '.json')}`;
 function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
     const result: Step[] = [];
     const first = job.tasks[0]!;
@@ -36,7 +39,7 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }
         // Static task IDs only; outcome expression evaluated as env, not shell interpolation.
-        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\n[ "$TASK_RESULT" = success ] || exit 1` });
+        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\nif [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi\n${record(task.id, job.id, '"$result"')}\n[ "$result" = success ] || exit 1` });
     }
     return result;
 }
@@ -54,7 +57,7 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
         if (!commands.length)
             throw new Error(`Gradle task ${task.id} requires a command`);
         const script = commands.map(op => op.kind === 'command' ? op.command : '').join(' &&\n');
-        lines.push('passed=0', `for attempt in $(seq 1 ${attempts}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${attempts} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then printf '%s | success\\n' ${shQuote(task.id)} >> "$GITHUB_STEP_SUMMARY"; else printf '%s | failure\\n' ${shQuote(task.id)} >> "$GITHUB_STEP_SUMMARY"; status=1; fi`);
+        lines.push('passed=0', `for attempt in $(seq 1 ${attempts}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${attempts} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then result=success; else result=failure; status=1; fi`, `printf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"`, record(task.id, job.id, '"$result"'));
         if (failFast)
             lines.push('[ "$status" -eq 0 ] || exit "$status"');
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));
@@ -62,11 +65,13 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
     lines.push('exit "$status"');
     return [{ name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': lines.join('\n'), 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
 }
+export const reportArtifactPrefix = 'gha-gen-reports-';
+const reportUpload = (job: string, action: (id: string) => string): Step => ({ name: 'Upload task reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
 export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
     for (const j of plan.jobs) {
         const t: LogicalTask = j.tasks[0]!;
-        jobs[j.id] = { name: j.tasks.length === 1 ? t.name : `${t.family} on ${t.runner} (${j.tasks.length} tasks)`, 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast))] };
+        jobs[j.id] = { name: j.tasks.length === 1 ? t.name : `${t.family} on ${t.runner} (${j.tasks.length} tasks)`, 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast)), reportUpload(j.id, action)] };
     }
     return jobs;
 }

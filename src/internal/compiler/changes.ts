@@ -12,7 +12,11 @@ export function selectValidation(files: unknown, ignore: readonly string[]): boo
     return files.some(f => typeof f !== 'object' || f === null || !ignored(f.filename) || (f.status === 'renamed' && typeof f.previous_filename !== 'string') || (f.previous_filename !== undefined && !ignored(f.previous_filename)));
 }
 // Writes a Markdown digest of the required job results to the job summary and the log.
-const digest = `const digest=jobs=>{const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); console.log(rows.join("\\n")); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,["| Job | Result |","|---|---|",...rows].join("\\n")+"\\n");};`;
+// When task records were downloaded, it adds a task-level table covering every planned task.
+const digest = `const digest=jobs=>{const fs=require("node:fs"); const out=[]; const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); out.push("| Job | Result |","|---|---|",...rows);
+const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
+if (Object.keys(results).length) { out.push("","| Task | Job | Result |","|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" |"); }
+console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");};`;
 const gateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); const dispatcher=jobs.dispatch; delete jobs.dispatch; digest(jobs);
 const run=dispatcher?.outputs?.run; if(dispatcher?.result!=="success" || !["true","false"].includes(run)) process.exit(1);
 const expected=run==="true"?"success":"skipped";

@@ -50,7 +50,9 @@ jobs:
         if: "!cancelled()"
         run: |-
           printf '%s | %s\n' 'project_test_ubuntu-latest_22' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          [ "$TASK_RESULT" = success ] || exit 1
+          if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi
+          mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\n' 'project_test_ubuntu-latest_22' 'project_test_ubuntu-latest_22' "$result" > "$RUNNER_TEMP/gha-gen-reports/"'project_test_ubuntu-latest_22.json'
+          [ "$result" = success ] || exit 1
         shell: bash
         env:
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
@@ -81,10 +83,20 @@ jobs:
         if: "!cancelled()"
         run: |-
           printf '%s | %s\n' 'project_test_ubuntu-latest_24' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          [ "$TASK_RESULT" = success ] || exit 1
+          if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi
+          mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\n' 'project_test_ubuntu-latest_24' 'project_test_ubuntu-latest_22' "$result" > "$RUNNER_TEMP/gha-gen-reports/"'project_test_ubuntu-latest_24.json'
+          [ "$result" = success ] || exit 1
         shell: bash
         env:
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: Upload task reports
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gha-gen-reports-project_test_ubuntu-latest_22
+          path: ${{ runner.temp }}/gha-gen-reports
+          if-no-files-found: ignore
+          retention-days: 7
   ci-gate:
     name: CI gate
     runs-on: ubuntu-latest
@@ -93,11 +105,24 @@ jobs:
     if: ${{ always() }}
     permissions: {}
     steps:
+      - name: Download task reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: gha-gen-reports-*
+          merge-multiple: true
+          path: ${{ runner.temp }}/gha-gen-reports
+        continue-on-error: true
       - name: All required jobs succeeded
-        run: node -e 'const digest=jobs=>{const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); console.log(rows.join("\n")); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,["| Job | Result |","|---|---|",...rows].join("\n")+"\n");}; const jobs=JSON.parse(process.env.NEEDS); digest(jobs); const results=Object.values(jobs).map(j=>j.result); if (!results.length || results.some(r=>r!=="success")) process.exit(1)'
+        run: |-
+          node -e 'const digest=jobs=>{const fs=require("node:fs"); const out=[]; const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); out.push("| Job | Result |","|---|---|",...rows);
+          const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
+          if (Object.keys(results).length) { out.push("","| Task | Job | Result |","|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" |"); }
+          console.log(out.join("\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\n")+"\n");}; const jobs=JSON.parse(process.env.NEEDS); digest(jobs); const results=Object.values(jobs).map(j=>j.result); if (!results.length || results.some(r=>r!=="success")) process.exit(1)'
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
+          REPORTS: ${{ runner.temp }}/gha-gen-reports
+          TASKS: '{"project_test_ubuntu-latest_22":"project_test_ubuntu-latest_22","project_test_ubuntu-latest_24":"project_test_ubuntu-latest_22"}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
