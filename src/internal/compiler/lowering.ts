@@ -19,6 +19,17 @@ function asSteps(op: Operation): readonly Step[] {
 /** Shell fragment writing one structured task record ($1-style values are static, safe identifiers). */
 const record = (task: string, job: string, result: string): string =>
     `mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\\n' ${shQuote(task)} ${shQuote(job)} ${result} > "$RUNNER_TEMP/gha-gen-reports/"${shQuote(task + '.json')}`;
+/**
+ * Shell fragment copying the task's JUnit files into its report directory. Files are attributed to the task
+ * when written after the previous task's record (grouped jobs share a workspace).
+ * ponytail: mtime attribution; a suite that leaves results up to date (e.g. Gradle cache hits) reports no tests.
+ */
+function collect(task: LogicalTask, previous: LogicalTask | undefined): string {
+    if (!task.junit?.length)
+        return '';
+    const newer = previous ? ` -newer "$RUNNER_TEMP/gha-gen-reports/"${shQuote(previous.id + '.json')}` : '';
+    return `(cd "$GITHUB_WORKSPACE" && n=0 && find . -type f \\( ${task.junit.map(p => `-path ${shQuote(p)}`).join(' -o ')} \\)${newer} -print0 | while IFS= read -r -d '' f; do n=$((n+1)); d="$RUNNER_TEMP/gha-gen-reports/"${shQuote(task.id + '.junit')}; mkdir -p "$d"; cp "$f" "$d/$n-\${f##*/}"; done) || true\n`;
+}
 function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
     const result: Step[] = [];
     const first = job.tasks[0]!;
@@ -39,7 +50,7 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }
         // Static task IDs only; outcome expression evaluated as env, not shell interpolation.
-        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\nif [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi\n${record(task.id, job.id, '"$result"')}\n[ "$result" = success ] || exit 1` });
+        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\nif [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi\n${collect(task, job.tasks[index - 1])}${record(task.id, job.id, '"$result"')}\n[ "$result" = success ] || exit 1` });
     }
     return result;
 }
@@ -50,14 +61,14 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
     // One composite invocation per physical job. For grouped suites retry only individual commands.
     const lines = ['status=0'];
     const post: Step[] = [];
-    for (const task of job.tasks) {
+    for (const [index, task] of job.tasks.entries()) {
         const commands = task.operations.filter(op => op.kind === 'command');
         if (commands.some(op => op.kind === 'command' && op.env && Object.keys(op.env).length))
             throw new Error('DanySK grouped commands must use explicit command arguments, not per-command env');
         if (!commands.length)
             throw new Error(`Gradle task ${task.id} requires a command`);
         const script = commands.map(op => op.kind === 'command' ? op.command : '').join(' &&\n');
-        lines.push('passed=0', `for attempt in $(seq 1 ${attempts}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${attempts} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then result=success; else result=failure; status=1; fi`, `printf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"`, record(task.id, job.id, '"$result"'));
+        lines.push('passed=0', `for attempt in $(seq 1 ${attempts}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${attempts} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then result=success; else result=failure; status=1; fi`, `printf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"`, ...collect(task, job.tasks[index - 1]).split('\n').filter(Boolean), record(task.id, job.id, '"$result"'));
         if (failFast)
             lines.push('[ "$status" -eq 0 ] || exit "$status"');
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));

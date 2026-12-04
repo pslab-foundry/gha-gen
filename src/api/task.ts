@@ -27,6 +27,8 @@ export interface LogicalTask {
     readonly origin?: string;
     readonly setup?: readonly Step[];
     readonly condition?: string;
+    /** `find -path` patterns, relative to the workspace and starting with `./`, of JUnit XML files the task writes. */
+    readonly junit?: readonly string[];
 }
 export type Strategy = 'parallel' | 'by-runtime' | 'compact';
 export interface PlannedJob {

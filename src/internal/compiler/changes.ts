@@ -14,8 +14,10 @@ export function selectValidation(files: unknown, ignore: readonly string[]): boo
 // Writes a Markdown digest of the required job results to the job summary and the log.
 // When task records were downloaded, it adds a task-level table covering every planned task.
 const digest = `const digest=jobs=>{const fs=require("node:fs"); const out=[]; const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); out.push("| Job | Result |","|---|---|",...rows);
-const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
-if (Object.keys(results).length) { out.push("","| Task | Job | Result |","|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" |"); }
+const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) if (f.endsWith(".json")) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
+const count=(x,tag)=>x.split("<"+tag).length-1;
+const tests=task=>{ const dir=process.env.REPORTS+"/"+task+".junit"; if (!fs.existsSync(dir)) return ""; let t=0,f=0,s=0; for (const n of fs.readdirSync(dir)) { const x=fs.readFileSync(dir+"/"+n,"utf8"); t+=count(x,"testcase"); f+=count(x,"failure")+count(x,"error"); s+=count(x,"skipped"); } return (t-f-s)+" passed, "+f+" failed, "+s+" skipped"; };
+if (Object.keys(results).length) { out.push("","| Task | Job | Result | Tests |","|---|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" | "+tests(task)+" |"); }
 console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");};`;
 const gateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); const dispatcher=jobs.dispatch; delete jobs.dispatch; digest(jobs);
 const run=dispatcher?.outputs?.run; if(dispatcher?.result!=="success" || !["true","false"].includes(run)) process.exit(1);

@@ -71,7 +71,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] Artifacts and summary; coverage and test report collection
   - [x] Artifact uploads, simple per-task job summaries, Python coverage report and custom artifact paths
   - [x] Aggregate job- and task-level digest in the CI gate summary
-  - [ ] Unified machine-readable JUnit/coverage collectors
+  - [x] Per-task JUnit collection (Gradle, pytest) uploaded with the task reports; test counts in the gate digest
+  - [ ] Coverage collectors; JUnit for npm and custom tasks
 - [ ] Incremental live checks, historical trends, rich diagnostics, release metadata
 - [ ] Specialized LaTeX validation and PDF/source packaging
   - [x] Explicit document variants; existing Make/custom validation and packaging commands; PDF artifacts

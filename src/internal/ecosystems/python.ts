@@ -20,6 +20,9 @@ export const pythonModule: EcosystemModule = {
         const options = { setup, setupKey: `uv:${c.path}` };
         const envFor = (version: string) => ({ UV_PROJECT_ENVIRONMENT: `.venv-ci-${version}` });
         const run = (version: string, alias: string) => command(c, `uv run --locked --python ${version} poe ${alias}`, envFor(version));
+        // Collected by the task report; pytest honours PYTEST_ADDOPTS whichever Poe task invokes it.
+        const tested = (version: string, alias: string) => command(c, `uv run --locked --python ${version} poe ${alias}`, { ...envFor(version), PYTEST_ADDOPTS: `--junitxml=.gha-gen-junit/${version}.xml` });
+        const junit = [`./${c.path === '.' ? '' : c.path + '/'}.gha-gen-junit/*.xml`];
         const sync = (version: string) => command(c, `uv sync --locked --python ${version}`, envFor(version));
         tasks.push(task(c, 'check', preferred, 'python', [sync(baseline), run(baseline, check)], options));
         for (const runner of os)
@@ -28,14 +31,14 @@ export const pythonModule: EcosystemModule = {
                 const ops: Operation[] = [sync(version)];
                 if (primary && coverage) {
                     for (const [key, fallback] of [['coverageTask', 'coverage'], ['coverageReportTask', 'coverage-report'], ['coverageHtmlTask', 'coverage-html']] as const)
-                        ops.push(run(version, token(string(o[key], key, fallback), key)));
+                        ops.push(tested(version, token(string(o[key], key, fallback), key)));
                     ops.push(...artifacts(c, [{ name: `${c.id}_coverage`, paths: [string(o.coveragePath, 'coveragePath', 'htmlcov')], always: true }]));
                 }
                 else
-                    ops.push(run(version, test));
+                    ops.push(tested(version, test));
                 if (primary)
                     ops.push(...artifacts(c, o.artifacts));
-                tasks.push(task(c, `test_${suffix(runner)}_${suffix(version)}`, runner, 'python', ops, options));
+                tasks.push(task(c, `test_${suffix(runner)}_${suffix(version)}`, runner, 'python', ops, { ...options, junit }));
             }
         return tasks;
     },

@@ -7,7 +7,7 @@ function gradle(c: ModuleContext, label: string, runner: string, family: string,
     const cmd = './gradlew ' + tasks.map(t => { if (!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))
         throw new Error(`Unsafe Gradle task: ${t}`); return t; }).join(' ') + ' --parallel --continue' + (property ? ' ' + property : '');
     const setup: Step[] = backend === 'gradle-direct' ? [{ name: 'Set up Java', uses: c.action('java'), with: { 'java-version': runtime, distribution: vendor } }, { name: 'Set up Gradle', uses: c.action('setup-gradle') }] : [];
-    return task(c, label, runner, family, [command(c, cmd)], { backend, setup, setupKey: `gradle:${c.path}:${runtime}:${vendor}`, backendOptions: { 'java-version': runtime, 'java-distribution': vendor, 'working-directory': c.path }, ...extra });
+    return task(c, label, runner, family, [command(c, cmd)], { backend, setup, setupKey: `gradle:${c.path}:${runtime}:${vendor}`, backendOptions: { 'java-version': runtime, 'java-distribution': vendor, 'working-directory': c.path }, junit: [`./${c.path === '.' ? '' : c.path + '/'}*build/test-results/*.xml`], ...extra });
 }
 export const gradleModule: EcosystemModule = {
     profiles: ['kotlin-jvm', 'kotlin-mpp', 'kotlin-mpp-native', 'gradle-plugin'],
