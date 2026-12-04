@@ -14,7 +14,23 @@ export const latexModule:EcosystemModule={
         if(backend==='danysk'){
             if(c.path!=='.')throw new Error('DanySK LaTeX discovery scans repository root; use another backend in subdirectories');
             if(o.documents!==undefined||o.command!==undefined||o.apt!==undefined)throw new Error('DanySK LaTeX backend uses automatic discovery, not explicit documents or apt');
-            return [task(c,'compile',runner,'latex',[{kind:'steps',steps:[{name:'Compile LaTeX documents',uses:c.action('latex')}]},...artifacts(c,o.artifacts??[{name:`${c.id}_pdfs`,paths:['**/*.pdf']}])],{setup:setupSteps,setupKey:`latex:${c.path}:${backend}`})];
+            return [task(c,'compile',runner,'latex',[{kind:'steps',steps:[{name:'Compile LaTeX documents',uses:c.action('latex')}]},command(c,`set -euo pipefail
+output=build/gha-gen-pdfs
+mkdir -p "$output"
+count=0
+while IFS= read -r tex; do
+  [ -n "$tex" ] || continue
+  pdf="\${tex%.*}.pdf"
+  relative="\${pdf#./}"
+  # The compiler may emit absolute paths in the checkout.
+  relative="\${relative#"$GITHUB_WORKSPACE/"}"
+  case "$relative" in /*|../*|*/../*|*/..|..) echo 'Unsafe compiler output' >&2; exit 1;; esac
+  [ -f "$relative" ] || { echo "Missing compiled PDF: $relative" >&2; exit 1; }
+  mkdir -p "$output/$(dirname "$relative")"
+  cp -- "$relative" "$output/$relative"
+  count=$((count+1))
+done <<< "$LATEX_SUCCESSES"
+[ "$count" -gt 0 ] || { echo 'No compiled PDFs reported' >&2; exit 1; }`),...artifacts(c,o.artifacts??[{name:`${c.id}_pdfs`,paths:['build/gha-gen-pdfs/**/*.pdf']}])],{setup:setupSteps,setupKey:`latex:${c.path}:${backend}`})];
         }
         if(backend==='make'){
             if(o.documents!==undefined)throw new Error('Make backend delegates document selection to the command');
