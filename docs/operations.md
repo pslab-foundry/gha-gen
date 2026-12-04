@@ -31,7 +31,7 @@ Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text 
 
 ## Known operational constraints
 
-- Configurations use JSON input and YAML output. Discovery uses conservative file heuristics; it does not inspect Gradle tasks, parse PEP 440 constraints or infer complete monorepo layouts.
+- Configurations are YAML or JSON; workflows are YAML. Discovery uses conservative file heuristics: it reads simple `requires-python` bounds (`>=`, `>`, `<`, `<=`, `~=`) to suggest CPython versions, picks `build`, `lint`, `check` and `test` npm scripts that exist, and detects the Kotlin Multiplatform plugin in root build scripts. It does not inspect Gradle tasks, interpret other PEP 440 specifiers or infer complete monorepo layouts.
 - The compiler emits a single workflow, not reusable workflow hierarchies. It supports explicit logical task IDs rather than relying on GitHub matrix expansion. Very large matrices may need separate workflows to remain within GitHub limits.
 - Test-result memoization, live check-run updates, historical coverage baselines, managed semantic-release configuration and automated version-catalog refresh are not included. Existing dependency caches are used where the selected setup action supports them.
 - Built-in toolchains need hosted runner capabilities and correctly configured project tasks. Gradle legacy/JS/Native suites require the project to implement the declared task/property contract. A successful command can still be a no-op inside the build tool; configure the project to fail unexpected skips.
