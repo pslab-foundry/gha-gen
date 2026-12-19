@@ -116,11 +116,14 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [ ] Estimation from local timing
 - [x] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml` (simulated and linted; not yet run against real registries)
 - [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows with failure issues and manual retry
-- [ ] Acceptance coverage of every built-in profile and option, split over several scratch repositories where needed
-  - [ ] `gha-gen-acceptance`: one component per ecosystem on all three OSes, expected failure, version sets, timestamp release, timeouts from history
-  - [ ] Kotlin: kotlin-mpp with JS and host-specific Native, toolchains with legacy JVMs, direct Gradle backend
-  - [ ] LaTeX: paper, presentation and proposal profiles with Make, latexmk (page limits, variants) and DanySK backends
-  - [ ] Delivery: managed semantic-release with GHCR, GitHub Packages (npm, Maven) and TestPyPI publication, failure issues and retry; docs and Pages; change detection and merge queue
+- [ ] Acceptance coverage of every built-in profile and option, in one scratch repository per profile (`pslab-foundry/gha-gen-acceptance-<profile>`) plus the multi-ecosystem `gha-gen-acceptance`
+  - [x] `gha-gen-acceptance`: one component per ecosystem on Ubuntu, Windows and macOS, the expected Python 3.13 failure, timestamp release
+  - [x] Kotlin: kotlin-jvm (LTS set on Ubuntu and Windows), kotlin-mpp (direct backend, Kotlin/JS on two Node versions, compact allocation), kotlin-mpp-native (Linux, Windows and macOS Native, Java 11 through toolchains), gradle-plugin (TestKit, lint task, parallel allocation)
+  - [x] Python and Node: python-uv (open version set, known Windows 3.15 failure), typescript-npm (LTS set), node-npm (three OSes, docs build, change detection skipping a docs-only push)
+  - [x] LaTeX: latex-paper (latexmk variants, page limits, timestamp release), latex-presentation (DanySK discovery), latex-proposal (Make with preprocessing)
+  - [x] Delivery: managed semantic-release with changelog and assets, publication to GitHub Packages (Maven, npm) and GHCR, a custom command destination, failure issue and manual retry
+  - [ ] Merge queue, Pages deployment and TestPyPI publication on real runners
+  - [ ] Timeouts estimated from run history of the acceptance repositories
 
 ## Prototype acceptance
 - [x] Build/test and package locally; verify a fresh checkout can run the packaged CLI
