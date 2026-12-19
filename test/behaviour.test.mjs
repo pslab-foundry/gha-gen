@@ -224,3 +224,13 @@ test('timestamp releases can publish several validated artifacts and reject clas
   assert.throws(() => workflowOf(config([{ id: 'paper', root: 'paper.tex' }]) ), /Unknown release artifact: project_slides_pdfs/);
   assert.throws(() => workflowOf({ ...config([{ id: 'paper', root: 'paper.tex' }]), release: { ...release, artifact: [] } }), /release artifact/);
 });
+
+test('DanySK LaTeX discovery frees runner disk space before pulling the TeX Live image', () => {
+  const workflow = parse(workflowOf({ schemaVersion: 1, profile: 'latex-presentation', options: { backend: 'danysk' } }));
+  const steps = Object.values(workflow.jobs).find(j => j.steps?.some(s => s.uses?.startsWith('DanySK/compile-latex-action@'))).steps;
+  const compile = steps.findIndex(s => s.uses?.startsWith('DanySK/compile-latex-action@'));
+  const cleanup = steps.findIndex(s => /sudo rm -rf .*\/usr\/share\/dotnet/.test(s.run ?? ''));
+  assert.ok(cleanup >= 0 && cleanup < compile, 'a disk cleanup step precedes the compilation');
+  const run = simulateConfig({ schemaVersion: 1, profile: 'latex-presentation', options: { backend: 'danysk' } });
+  assert.ok(run.calls.some(c => c.startsWith('sudo rm -rf')), 'the cleanup runs through sudo');
+});

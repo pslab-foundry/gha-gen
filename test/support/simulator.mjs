@@ -317,7 +317,8 @@ export function simulate(text, options = {}) {
   const root = mkdtempSync(join(tmpdir(), 'gha-sim-'));
   const bin = join(root, 'bin'), store = join(root, 'artifacts'), log = join(root, 'calls.log');
   mkdirSync(bin); mkdirSync(store); writeFileSync(log, '');
-  for (const [name, body] of Object.entries(options.commands ?? {})) {
+  // sudo never reaches the host: runner maintenance (apt, disk cleanup) is only logged.
+  for (const [name, body] of Object.entries({ sudo: 'exit 0', ...(options.commands ?? {}) })) {
     writeFileSync(join(bin, name), `#!/usr/bin/env bash\nprintf '%s\\n' "${name}${'${*:+ $*}'}" >> "$SIM_LOG"\n${body}\n`);
     chmodSync(join(bin, name), 0o755);
   }
