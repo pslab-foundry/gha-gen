@@ -1,7 +1,7 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":semanticCommits"],
-  "ignorePaths": [".github/workflows/ci.yml", ".github/gha-gen.lock.json"],
+  "ignorePaths": [".github/gha-gen.lock.json"],
   "packageRules": [
     {"matchManagers": ["npm"], "automerge": false},
     {"matchManagers": ["custom.regex"], "matchDatasources": ["github-tags"], "groupName": "action catalog", "automerge": false}

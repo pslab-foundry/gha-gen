@@ -110,7 +110,7 @@ console.log(plan.changes.map(({ path, kind }) => ({ path, kind })));
 applyChanges(plan);
 ```
 
-The generated header and SHA-256 lockfile establish file ownership. Reconciliation checks all conflicts before writing. Application verifies snapshots again, then uses atomic replacement per file. This is not a multi-file transaction or protection against malicious concurrent filesystem access. Unrelated files are preserved. Managed files modified by hand are rejected, and obsolete generated files can be removed only when their previous hash matches.
+The generated header and SHA-256 lockfile establish file ownership. Reconciliation checks all conflicts before writing. Application verifies snapshots again, then uses atomic replacement per file. This is not a multi-file transaction or protection against malicious concurrent filesystem access. Unrelated files are preserved. Managed files modified by hand are rejected, except for action refs on `uses:` lines: ownership hashes exclude them, and regeneration keeps a ref changed in the repository (for example by Renovate) as long as the generator still emits the ref recorded in the lock; when the catalog or an override changes it, the generator's ref wins, and obsolete generated files can be removed only when their previous hash matches.
 
 ## Security boundaries
 
