@@ -18,7 +18,7 @@ test('an expected failure neither fails its job nor stops later tasks, and is re
 });
 
 test('an expected failure that passes is flagged with a warning but does not block', () => {
-  const r = run(python);
+  const r = run(python, { commands: { uv: 'true' } });
   assert.match(r.jobs['ci-gate'].summary, /\| project_test_ubuntu-latest_3_11 \| \S+ \| unexpected-pass \|/);
   const logs = Object.values(r.jobs).flatMap(j => j.steps.map(s => s.log)).join('\n');
   assert.match(logs, /::warning[^\n]*project_test_ubuntu-latest_3_11[^\n]*expectedFailures/);
