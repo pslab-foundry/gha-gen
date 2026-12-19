@@ -18,11 +18,12 @@ function renderAll(t) {
   mkdirSync(join(dir, '.github/workflows'), { recursive: true });
   // actionlint releases lag GitHub's runner images; declare the catalog's images so new ones are not flagged.
   writeFileSync(join(dir, '.github/actionlint.yaml'), `self-hosted-runner:\n  labels: ${JSON.stringify(Object.values(runnerImages))}\n`);
-  const files = configs.map(({ name, config }) => {
-    const file = join(dir, '.github/workflows', `${name}.yml`);
-    writeFileSync(file, generateFiles(config)['.github/workflows/ci.yml']);
+  // Every generated workflow, e.g. publication workflows next to ci.yml.
+  const files = configs.flatMap(({ name, config }) => Object.entries(generateFiles(config)).filter(([p]) => p.startsWith('.github/workflows/')).map(([p, text]) => {
+    const file = join(dir, '.github/workflows', `${name}-${p.split('/').pop()}`);
+    writeFileSync(file, text);
     return file;
-  });
+  }));
   return { dir, files };
 }
 
