@@ -53,8 +53,8 @@ test('generated steps pass only declared inputs and all required inputs to catal
 test('actionlint (with shellcheck when installed) accepts every generated reference workflow', t => {
   const command = requireLinter(t, 'actionlint');
   if (!command) return;
-  const { files } = renderAll(t);
-  const r = spawnSync(command[0], [...command.slice(1), ...files], { encoding: 'utf8' });
+  const { dir, files } = renderAll(t);
+  const r = spawnSync(command[0], [...command.slice(1), '-config-file', join(dir, '.github/actionlint.yaml'), ...files], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
