@@ -12,7 +12,8 @@ export const latexModule: EcosystemModule = {
         const runner = runnerList([string(o.runner, 'LaTeX runner', 'ubuntu-latest')], 'LaTeX runner', [])[0]!;
         if (!runner.startsWith('ubuntu'))
             throw new Error('Built-in LaTeX backends require an Ubuntu runner');
-        const install = backend === 'danysk' ? [] : [{ name: 'Install TeX dependencies', shell: 'bash', run: 'sudo apt-get update && sudo apt-get install -y --no-install-recommends ' + strings(o.apt, 'apt packages', ['latexmk', 'texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra', 'texlive-fonts-recommended', 'make']).map(s => token(s, 'apt package')).join(' ') }];
+        // The DanySK action pulls a TeX Live image larger than the free space on a fresh hosted runner.
+        const install = backend === 'danysk' ? [{ name: 'Free disk space for the TeX Live image', shell: 'bash', run: 'sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL' }] : [{ name: 'Install TeX dependencies', shell: 'bash', run: 'sudo apt-get update && sudo apt-get install -y --no-install-recommends ' + strings(o.apt, 'apt packages', ['latexmk', 'texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra', 'texlive-fonts-recommended', 'make']).map(s => token(s, 'apt package')).join(' ') }];
         const setupSteps = [...install, ...setup(o.setup, 'LaTeX setup'), ...strings(o.preprocess, 'preprocess', [], true).map(run => ({ run, shell: 'bash', 'working-directory': c.path }))];
         if (backend === 'danysk') {
             if (c.path !== '.')
