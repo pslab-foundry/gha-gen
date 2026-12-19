@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "generatorVersion": "0.1.0",
   "files": {
-    ".github/workflows/ci.yml": "357eaece82df942bf5ccb8ae36442967bc47068e6146098b41ed7363b69f5ed1"
+    ".github/workflows/ci.yml": "c0c5b51f95de06b53db602755d49232cfce4ae2cffe2ff6e299d00a1ac1e5cdf"
   },
   "actions": {
     ".github/workflows/ci.yml": {

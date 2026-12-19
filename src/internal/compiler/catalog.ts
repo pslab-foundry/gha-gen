@@ -30,3 +30,23 @@ export function actionResolver(overrides: Readonly<Record<string, string>> = {})
         return value;
     };
 }
+/**
+ * Concrete images that GitHub's floating runner labels select, as listed in actions/runner-images.
+ * shortcut: maintained by hand like the action catalog; update when GitHub moves a -latest label.
+ */
+export const runnerImages: Readonly<Record<string, string>> = Object.freeze({
+    'ubuntu-latest': 'ubuntu-26.04',
+    'windows-latest': 'windows-2025',
+    'macos-latest': 'macos-26',
+    'macos-latest-large': 'macos-26-large',
+    'macos-latest-xlarge': 'macos-26-xlarge',
+});
+/** Resolve floating labels so generated workflows do not move to a new image without regeneration. */
+export function resolveRunner(label: string): string {
+    const image = Object.hasOwn(runnerImages, label) ? runnerImages[label] : undefined;
+    if (image)
+        return image;
+    if (/latest/.test(label))
+        throw new Error(`Cannot resolve floating runner label ${label}; use a concrete label (known: ${Object.keys(runnerImages).join(', ')})`);
+    return label;
+}

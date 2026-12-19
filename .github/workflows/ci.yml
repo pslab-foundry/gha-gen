@@ -13,7 +13,7 @@ permissions:
 jobs:
   project_test_ubuntu-latest_22:
     name: node on ubuntu-latest (2 tasks)
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -100,7 +100,7 @@ jobs:
           retention-days: 7
   ci-gate:
     name: CI gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     needs:
       - project_test_ubuntu-latest_22
     if: ${{ always() }}

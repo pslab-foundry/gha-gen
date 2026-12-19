@@ -4,7 +4,7 @@ import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
-import { actionResolver } from './catalog.js';
+import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
 import { lowerPlan, reportArtifactPrefix } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
@@ -27,10 +27,10 @@ function reorder<T extends object>(value: T, order: readonly string[]): T {
     return Object.fromEntries(entries.sort(([a], [b]) => rank(a) - rank(b))) as T;
 }
 const nonEmpty = <T extends object>(map: T | undefined): T | undefined => map && Object.keys(map).length ? map : undefined;
-/** Conventional key order for review; drop defaults that GitHub rejects or that add noise (empty env/with, working-directory '.'). */
+/** Concrete runner images; conventional key order for review; drop defaults that GitHub rejects or that add noise (empty env/with, working-directory '.'). */
 function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> {
     const step = (s: Step): Step => reorder({ ...s, env: nonEmpty(s.env), with: nonEmpty(s.with), 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys);
-    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, steps: job.steps.map(step) }, jobKeys)]));
+    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, 'runs-on': resolveRunner(job['runs-on']), steps: job.steps.map(step) }, jobKeys)]));
 }
 /** Branch glob filters for push triggers (`*` within a path segment, `**` across segments); `source` keeps the glob. */
 function pushFilters(v: unknown): { source: string; test(branch: string): boolean }[] {

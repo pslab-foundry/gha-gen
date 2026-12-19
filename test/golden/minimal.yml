@@ -11,7 +11,7 @@ permissions:
 jobs:
   project_check:
     name: "project: check"
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     permissions:
       contents: read
     steps:
@@ -45,7 +45,7 @@ jobs:
           retention-days: 7
   ci-gate:
     name: CI gate
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     needs:
       - project_check
     if: ${{ always() }}

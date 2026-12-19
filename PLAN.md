@@ -105,7 +105,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 ## M11 — Adoption feedback (acceptance repository review, December 2026)
 - [x] Bot-maintainable action pins: keep `@<sha> # <tag>` (Renovate-native; tag refs would leave stale SHA comments and fail zizmor), and let generate/check keep action refs that bots updated in generated workflows
 - [x] Generated Renovate configuration, enabled by default, tracking generated workflow pins and configuration pins
-- [ ] Runner labels such as `ubuntu-latest` accepted in configuration and resolved to concrete images (`ubuntu-24.04`) at generation time
+- [x] Runner labels such as `ubuntu-latest` accepted in configuration and resolved to concrete images (`ubuntu-24.04`) at generation time
 - [ ] Runtime version sets resolved at generation time against a versioned catalog: exact versions, all majors from X, all minors from X.Y, all LTS from X; open ranges default to the latest version in range
 - [ ] Known-to-fail OS/runtime combinations: run them, expect failure, and report (without blocking) when they start passing
 - [ ] Readable workflows: multi-line scripts emitted as managed files under `.github/scripts` and referenced from steps; meaningful workflow/job/step names and IDs
