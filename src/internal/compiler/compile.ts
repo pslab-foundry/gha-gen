@@ -2,7 +2,7 @@ import type { Configuration, EcosystemModule, ModuleContext } from '../../api/co
 import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
 import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
-import { planTasks } from '../model/planner.js';
+import { pattern, planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
@@ -53,7 +53,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
     const execution = object(config.execution ?? {}, 'execution');
-    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'groups'], 'execution');
+    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'groups', 'expectedFailures'], 'execution');
+    const expectedFailures = strings(execution.expectedFailures, 'execution expectedFailures', []);
     const groups = Object.fromEntries(Object.entries(object(execution.groups ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
     const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
     const timeout = execution.timeoutMinutes;
@@ -96,6 +97,13 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     for (const t of tasks)
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))
             throw new Error(`Validation task ${t.id} must not request secrets`);
+    for (const glob of expectedFailures) {
+        const matched = tasks.filter(t => pattern(glob).test(t.id));
+        if (!matched.length)
+            throw new Error(`execution expectedFailures: pattern ${glob} matches no task`);
+        for (const t of matched)
+            tasks[tasks.indexOf(t)] = { ...t, expectedFailure: true };
+    }
     const plan = planTasks(tasks, strategy, { groups });
     const jobs = lowerPlan(plan, action, failFast);
     const reserved = ['ci-gate', 'docs-build', 'pages-deploy', 'release', 'dispatch'];

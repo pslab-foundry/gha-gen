@@ -29,6 +29,8 @@ export interface LogicalTask {
     readonly condition?: string;
     /** `find -path` patterns, relative to the workspace and starting with `./`, of JUnit XML files the task writes. */
     readonly junit?: readonly string[];
+    /** Known to fail: run without blocking; a pass is reported as `unexpected-pass` with a warning. */
+    readonly expectedFailure?: boolean;
 }
 export type Strategy = 'parallel' | 'by-runtime' | 'compact';
 export interface PlannedJob {

@@ -44,6 +44,8 @@ export interface Configuration {
     readonly execution?: {
         readonly strategy?: Strategy;
         readonly failFast?: boolean;
+        /** Task id patterns (`*` wildcard) of known-to-fail combinations. */
+        readonly expectedFailures?: readonly string[];
     };
     readonly branches?: {
         readonly stable?: readonly string[];

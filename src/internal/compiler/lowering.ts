@@ -16,6 +16,10 @@ function asSteps(op: Operation): readonly Step[] {
         return op.steps;
     return [{ run: op.command, shell: 'bash', ...(op.cwd ? { 'working-directory': op.cwd } : {}), ...(op.env ? { env: op.env } : {}) }];
 }
+/** Shell lines turning a raw outcome (`$result`: success/failure) into the reported one for known-to-fail tasks. */
+const expectation = (task: LogicalTask): string[] => task.expectedFailure ? [
+    `if [ "$result" = success ]; then result=unexpected-pass; echo "::warning title=Unexpected pass::Task "${shQuote(task.id)}" passed; remove it from execution.expectedFailures"; else result=expected-failure; fi`,
+] : [];
 /** Shell fragment writing one structured task record ($1-style values are static, safe identifiers). */
 const record = (task: string, job: string, result: string): string =>
     `mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\\n' ${shQuote(task)} ${shQuote(job)} ${result} > "$RUNNER_TEMP/gha-gen-reports/"${shQuote(task + '.json')}`;
@@ -45,12 +49,12 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
             // Explicit status function avoids implicit success() suppressing independent suites.
             if (failFast && step.if !== '!cancelled()')
                 testCondition.push('success()');
-            result.push({ ...step, id: sid, name: `${task.id}: ${step.name ?? describe(step)}`, if: expression(testCondition.join(' && ')) });
+            result.push({ ...step, id: sid, name: `${task.id}: ${step.name ?? describe(step)}`, if: expression(testCondition.join(' && ')), ...(task.expectedFailure ? { 'continue-on-error': true } : {}) });
             if (step.if !== '!cancelled()')
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }
         // Static task IDs only; outcome expression evaluated as env, not shell interpolation.
-        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\nif [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi\n${collect(task, job.tasks[index - 1])}${record(task.id, job.id, '"$result"')}\n[ "$result" = success ] || exit 1` });
+        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `${task.expectedFailure ? '' : `printf '%s | %s\\n' ${shQuote(task.id)} "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"\n`}if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi\n${expectation(task).map(l => `${l}\nprintf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"\n`).join('')}${collect(task, job.tasks[index - 1])}${record(task.id, job.id, '"$result"')}${task.expectedFailure ? '' : '\n[ "$result" = success ] || exit 1'}` });
     }
     return result;
 }
@@ -68,7 +72,9 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
         if (!commands.length)
             throw new Error(`Gradle task ${task.id} requires a command`);
         const script = commands.map(op => op.kind === 'command' ? op.command : '').join(' &&\n');
-        lines.push('passed=0', `for attempt in $(seq 1 ${attempts}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${attempts} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then result=success; else result=failure; status=1; fi`, `printf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"`, ...collect(task, job.tasks[index - 1]).split('\n').filter(Boolean), record(task.id, job.id, '"$result"'));
+        // Known-to-fail suites run once and never change the job status.
+        const tries = task.expectedFailure ? 1 : attempts;
+        lines.push('passed=0', `for attempt in $(seq 1 ${tries}); do`, `  if bash -e -c ${shQuote(script)}; then passed=1; break; fi`, `  if [ "$attempt" -lt ${tries} ]; then sleep 5; fi`, 'done', `if [ "$passed" -eq 1 ]; then result=success; else result=failure;${task.expectedFailure ? '' : ' status=1;'} fi`, ...expectation(task), `printf '%s | %s\\n' ${shQuote(task.id)} "$result" >> "$GITHUB_STEP_SUMMARY"`, ...collect(task, job.tasks[index - 1]).split('\n').filter(Boolean), record(task.id, job.id, '"$result"'));
         if (failFast)
             lines.push('[ "$status" -eq 0 ] || exit "$status"');
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));

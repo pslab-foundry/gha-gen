@@ -107,7 +107,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Generated Renovate configuration, enabled by default, tracking generated workflow pins and configuration pins
 - [x] Runner labels such as `ubuntu-latest` accepted in configuration and resolved to concrete images (`ubuntu-24.04`) at generation time
 - [x] Runtime version sets resolved at generation time against a versioned catalog: exact versions, all majors from X, all minors from X.Y, all LTS from X; open ranges default to the latest version in range
-- [ ] Known-to-fail OS/runtime combinations: run them, expect failure, and report (without blocking) when they start passing
+- [x] Known-to-fail OS/runtime combinations: run them, expect failure, and report (without blocking) when they start passing
 - [ ] Readable workflows: multi-line scripts emitted as managed files under `.github/scripts` and referenced from steps; meaningful workflow/job/step names and IDs
 - [ ] Timeout estimation from past CI runs (and optionally local timing), suggesting `timeoutMinutes`
 - [ ] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml`

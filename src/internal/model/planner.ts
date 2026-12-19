@@ -10,7 +10,7 @@ const compatibility = (task: LogicalTask, family: string): string => JSON.string
     task.runner, family, task.backend, task.setupKey, Object.entries(task.backendOptions ?? {}).sort(), task.trust,
     Object.entries(task.permissions).sort(), [...new Set(task.needs)].sort(), task.condition ?? '', task.setup ?? [],
 ]);
-const pattern = (glob: string): RegExp => new RegExp(`^${glob.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
+export const pattern = (glob: string): RegExp => new RegExp(`^${glob.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
 /** Assign tasks to manual groups, rejecting unmatched patterns, overlaps and invalid names. */
 function manualGroups(tasks: readonly LogicalTask[], groups: Readonly<Record<string, readonly string[]>>): Map<string, string> {
     const owner = new Map<string, string>();
