@@ -3,6 +3,8 @@ import type { Permissions, Step } from './workflow.js';
 export type Operation = {
     readonly kind: 'command';
     readonly command: string;
+    /** Step name; defaults to the first command line. */
+    readonly name?: string;
     readonly env?: Readonly<Record<string, string>>;
     readonly cwd?: string;
 } | {

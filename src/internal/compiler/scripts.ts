@@ -1,0 +1,45 @@
+import type { Job, Step, Workflow } from '../../api/workflow.js';
+/** Kebab-case file stem from an id or name. */
+const stem = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'script';
+/**
+ * Move every multi-line bash script of the workflow into `.github/scripts/*.sh`, one file per distinct script,
+ * and check out those files in jobs that would otherwise not have them. Other shells keep inline scripts.
+ */
+export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string): { workflow: Workflow; scripts: Record<string, string> } {
+    const files: Record<string, string> = { ...scripts };
+    const byContent = new Map(Object.entries(files).map(([p, text]) => [text, p]));
+    const file = (text: string, name: string): string => {
+        const known = byContent.get(text);
+        if (known)
+            return known;
+        let path = `.github/scripts/${stem(name)}.sh`;
+        for (let n = 2; Object.hasOwn(files, path); n++)
+            path = `.github/scripts/${stem(name)}-${n}.sh`;
+        files[path] = text;
+        byContent.set(text, path);
+        return path;
+    };
+    const multiline = (text: unknown): text is string => typeof text === 'string' && text.trim().includes('\n');
+    const jobs: Record<string, Job> = {};
+    for (const [id, job] of Object.entries(workflow.jobs)) {
+        const steps = job.steps.map((step): Step => {
+            if (multiline(step.run) && step.shell === 'bash') {
+                // Task steps are named `<task>: <step>`; the job id already identifies the task.
+                const path = file(step.run.trimEnd() + '\n', `${id}-${(step.name ?? step.id ?? 'run').replace(/^[\w-]+: /, '')}`);
+                // Relative paths would resolve against the step's working directory.
+                return { ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
+            }
+            const command = step.with?.['check-command'];
+            if (multiline(command))
+                return { ...step, with: { ...step.with, 'check-command': `bash "$GITHUB_WORKSPACE/${file(command.trimEnd() + '\n', `${id}-check`)}"` } };
+            return step;
+        });
+        const usesScripts = JSON.stringify(steps).includes('.github/scripts/');
+        const checksOut = steps.some(s => s.uses === checkoutAction);
+        // Checking out needs read access to contents, even for jobs that otherwise need no permissions.
+        jobs[id] = usesScripts && !checksOut ? { ...job, permissions: { ...job.permissions, contents: job.permissions?.contents === 'write' ? 'write' : 'read' }, steps: [{ name: 'Check out generated scripts', uses: checkoutAction, with: { 'persist-credentials': false, 'sparse-checkout': '.github/scripts', 'sparse-checkout-cone-mode': false } }, ...steps] } : { ...job, steps };
+    }
+    // Scripts may call other scripts (e.g. Gradle groups call the report script).
+    const used = JSON.stringify(jobs) + Object.values(files).join('\n');
+    return { workflow: { ...workflow, jobs }, scripts: Object.fromEntries(Object.entries(files).filter(([p]) => used.includes(p)).sort(([a], [b]) => a < b ? -1 : 1)) };
+}

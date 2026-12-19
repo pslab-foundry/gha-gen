@@ -35,7 +35,7 @@ while IFS= read -r tex; do
   cp -- "$relative" "$output/$relative"
   count=$((count+1))
 done <<< "$LATEX_SUCCESSES"
-[ "$count" -gt 0 ] || { echo 'No compiled PDFs reported' >&2; exit 1; }`), ...artifacts(c, o.artifacts ?? [{ name: `${c.id}_pdfs`, paths: ['build/gha-gen-pdfs/**/*.pdf'] }])], { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` })];
+[ "$count" -gt 0 ] || { echo 'No compiled PDFs reported' >&2; exit 1; }`, undefined, 'Collect compiled PDFs'), ...artifacts(c, o.artifacts ?? [{ name: `${c.id}_pdfs`, paths: ['build/gha-gen-pdfs/**/*.pdf'] }])], { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` })];
         }
         if (backend === 'make') {
             if (o.documents !== undefined)
@@ -66,7 +66,7 @@ done <<< "$LATEX_SUCCESSES"
 pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
 [ -n "$pages" ] || { echo "::error::${name}: page count not found in $log"; exit 1; }
 echo '${name}: '"$pages pages (limit ${d.maxPages})" >> "$GITHUB_STEP_SUMMARY"
-[ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`));
+[ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`, undefined, `Check ${name} page limit`));
             }
             return task(c, `compile_${name}`, runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` });
         });

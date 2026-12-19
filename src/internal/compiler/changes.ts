@@ -1,7 +1,6 @@
 import type { Job } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { keys, object, strings } from './input.js';
-import { shQuote } from './lowering.js';
 /** Return true unless a complete nonempty file list is positively classified as ignored. */
 export function selectValidation(files: unknown, ignore: readonly string[]): boolean {
     if (!Array.isArray(files) || files.length === 0 || files.length >= 300)
@@ -35,12 +34,15 @@ export function dispatcher(raw: unknown): Job | undefined {
             throw new Error(`Invalid ignore pattern: ${p}`);
         return p;
     });
-    const classify = `const fs=require('node:fs'); const selectValidation=${selectValidation.toString()}; let run=true; try { const data=JSON.parse(fs.readFileSync(process.argv[1],'utf8')); if(data.status==='ahead'||data.status==='identical') run=selectValidation(data.files,JSON.parse(process.env.IGNORE)); } catch {} console.log(run?'true':'false');`;
+    const classify = `const fs=require('node:fs'); const selectValidation=${selectValidation.toString()}; let run=true; try { const data=JSON.parse(fs.readFileSync(process.env.COMPARE,'utf8')); if(data.status==='ahead'||data.status==='identical') run=selectValidation(data.files,JSON.parse(process.env.IGNORE)); } catch {} console.log(run?'true':'false');`;
     const script = `run=true
 if [[ "$GITHUB_EVENT_NAME" == push && "$BEFORE" =~ ^[0-9a-f]{40}$ && "$BEFORE" != 0000000000000000000000000000000000000000 ]]; then
   file="$RUNNER_TEMP/gha-gen-compare.json"
   if gh api "repos/$GITHUB_REPOSITORY/compare/$BEFORE...$GITHUB_SHA" > "$file"; then
-    run=$(node -e ${shQuote(classify)} "$file") || run=true
+    run=$(COMPARE="$file" node - <<'JS'
+${classify}
+JS
+) || run=true
   fi
 fi
 printf 'run=%s\\n' "$run" >> "$GITHUB_OUTPUT"`;
@@ -50,4 +52,5 @@ export function requireValidation(job: Job): Job {
     const condition = job.if?.startsWith('${{ ') ? job.if.slice(4, -3).trim() : job.if;
     return { ...job, needs: [...new Set(['dispatch', ...(job.needs ?? [])])], if: expression(`needs.dispatch.outputs.run == 'true'${condition ? ` && (${condition})` : ''}`) };
 }
-export const gateCommand = (withDispatcher: boolean): string => `node -e ${shQuote(withDispatcher ? gateScript : ordinaryGateScript)}`;
+/** Node reads the script from a quoted heredoc, so it stays readable in the generated script file. */
+export const gateCommand = (withDispatcher: boolean): string => `node - <<'JS'\n${withDispatcher ? gateScript : ordinaryGateScript}\nJS`;

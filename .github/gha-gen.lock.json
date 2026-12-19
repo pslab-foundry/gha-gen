@@ -2,9 +2,13 @@
   "schemaVersion": 1,
   "generatorVersion": "0.1.0",
   "files": {
-    ".github/workflows/ci.yml": "c0c5b51f95de06b53db602755d49232cfce4ae2cffe2ff6e299d00a1ac1e5cdf"
+    ".github/scripts/ci-gate-all-required-jobs-succeeded.sh": "25efd6878e829a2fc68e715166bee8afd2d63787d4fcee86c72e50bed76e08b2",
+    ".github/scripts/report-task.sh": "b569c017952cce077bff0138c9fab9bfc4f4757284cfc9cea9c00b11ad51ba18",
+    ".github/workflows/ci.yml": "a30303d3be418d3e910794014a5363fefc88e97119569deeb903af732dcacf77"
   },
   "actions": {
+    ".github/scripts/ci-gate-all-required-jobs-succeeded.sh": {},
+    ".github/scripts/report-task.sh": {},
     ".github/workflows/ci.yml": {
       "actions/checkout": "3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1",
       "actions/download-artifact": "9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2",

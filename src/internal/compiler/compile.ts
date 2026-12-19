@@ -6,7 +6,7 @@ import { pattern, planTasks } from '../model/planner.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
-import { lowerPlan, reportArtifactPrefix } from './lowering.js';
+import { gradleScript, gradleScriptPath, lowerPlan, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
 import { dispatcher, requireValidation, gateCommand } from './changes.js';
 import { pythonModule } from '../ecosystems/python.js';
@@ -18,6 +18,8 @@ export interface Compilation {
     readonly tasks: readonly LogicalTask[];
     readonly plan: ExecutionPlan;
     readonly workflow: Workflow;
+    /** Script files the workflow runs, by repository path. */
+    readonly scripts: Readonly<Record<string, string>>;
 }
 const jobKeys = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
 const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
@@ -144,5 +146,5 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
     const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs), ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
     validateWorkflow(workflow);
-    return { tasks, plan, workflow };
+    return { tasks, plan, workflow, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };
 }

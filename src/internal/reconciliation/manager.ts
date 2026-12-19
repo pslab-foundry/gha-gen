@@ -20,7 +20,7 @@ function actionRefs(text: string): Record<string, string> {
     return Object.fromEntries([...seen.keys()].sort().filter(path => seen.get(path)!.size === 1).map(path => [path, [...seen.get(path)!][0]!]));
 }
 function managedPath(path: string): void {
-    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path) && path !== '.github/renovate.json5')
+    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path) && !/^\.github\/scripts\/[a-z0-9][a-z0-9-]*\.sh$/.test(path) && path !== '.github/renovate.json5')
         throw new Error(`Invalid managed path: ${path}`);
 }
 function safeTarget(root: string, relative: string): string {

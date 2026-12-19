@@ -49,13 +49,11 @@ jobs:
         shell: bash
       - name: Report project_test_ubuntu-latest_22
         if: "!cancelled()"
-        run: |-
-          printf '%s | %s\n' 'project_test_ubuntu-latest_22' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi
-          mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\n' 'project_test_ubuntu-latest_22' 'project_test_ubuntu-latest_22' "$result" > "$RUNNER_TEMP/gha-gen-reports/"'project_test_ubuntu-latest_22.json'
-          [ "$result" = success ] || exit 1
+        run: bash .github/scripts/report-task.sh
         shell: bash
         env:
+          TASK: project_test_ubuntu-latest_22
+          JOB: project_test_ubuntu-latest_22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: "project_test_ubuntu-latest_24: Set up Node 24"
         id: task_1_0
@@ -82,13 +80,12 @@ jobs:
         shell: bash
       - name: Report project_test_ubuntu-latest_24
         if: "!cancelled()"
-        run: |-
-          printf '%s | %s\n' 'project_test_ubuntu-latest_24' "$TASK_RESULT" >> "$GITHUB_STEP_SUMMARY"
-          if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi
-          mkdir -p "$RUNNER_TEMP/gha-gen-reports" && printf '{"task":"%s","job":"%s","result":"%s"}\n' 'project_test_ubuntu-latest_24' 'project_test_ubuntu-latest_22' "$result" > "$RUNNER_TEMP/gha-gen-reports/"'project_test_ubuntu-latest_24.json'
-          [ "$result" = success ] || exit 1
+        run: bash .github/scripts/report-task.sh
         shell: bash
         env:
+          TASK: project_test_ubuntu-latest_24
+          JOB: project_test_ubuntu-latest_22
+          PREVIOUS: project_test_ubuntu-latest_22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload task reports
         if: "!cancelled()"
@@ -104,8 +101,15 @@ jobs:
     needs:
       - project_test_ubuntu-latest_22
     if: ${{ always() }}
-    permissions: {}
+    permissions:
+      contents: read
     steps:
+      - name: Check out generated scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
       - name: Download task reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -114,13 +118,7 @@ jobs:
           path: ${{ runner.temp }}/gha-gen-reports
         continue-on-error: true
       - name: All required jobs succeeded
-        run: |-
-          node -e 'const digest=jobs=>{const fs=require("node:fs"); const out=[]; const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); out.push("| Job | Result |","|---|---|",...rows);
-          const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) if (f.endsWith(".json")) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
-          const count=(x,tag)=>x.split("<"+tag).length-1;
-          const tests=task=>{ const dir=process.env.REPORTS+"/"+task+".junit"; if (!fs.existsSync(dir)) return ""; let t=0,f=0,s=0; for (const n of fs.readdirSync(dir)) { const x=fs.readFileSync(dir+"/"+n,"utf8"); t+=count(x,"testcase"); f+=count(x,"failure")+count(x,"error"); s+=count(x,"skipped"); } return (t-f-s)+" passed, "+f+" failed, "+s+" skipped"; };
-          if (Object.keys(results).length) { out.push("","| Task | Job | Result | Tests |","|---|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" | "+tests(task)+" |"); }
-          console.log(out.join("\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\n")+"\n");}; const jobs=JSON.parse(process.env.NEEDS); digest(jobs); const results=Object.values(jobs).map(j=>j.result); if (!results.length || results.some(r=>r!=="success")) process.exit(1)'
+        run: bash .github/scripts/ci-gate-all-required-jobs-succeeded.sh
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
