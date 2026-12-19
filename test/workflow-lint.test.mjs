@@ -65,3 +65,19 @@ test('zizmor finds no security issues in any generated reference workflow', t =>
   const r = spawnSync(command[0], [...command.slice(1), '--offline', '--format=plain', join(dir, '.github/workflows')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
+
+test('shellcheck accepts every generated script', t => {
+  const command = requireLinter(t, 'shellcheck');
+  if (!command) return;
+  const dir = mkdtempSync(join(tmpdir(), 'gha-scripts-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const files = [];
+  for (const { name, config } of configs)
+    for (const [path, text] of Object.entries(generateFiles(config)).filter(([p]) => p.endsWith('.sh'))) {
+      const file = join(dir, `${name}-${path.split('/').pop()}`);
+      writeFileSync(file, text);
+      files.push(file);
+    }
+  const r = spawnSync(command[0], [...command.slice(1), '--shell=bash', ...files], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stdout + r.stderr);
+});

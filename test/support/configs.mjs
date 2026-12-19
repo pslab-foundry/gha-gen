@@ -15,7 +15,7 @@ export function referenceConfigs() {
 
 /** Resolve an external linter: on PATH, else through uvx at a pinned version, else null. */
 export function linter(name) {
-  const pinned = { actionlint: ['uvx', '--from', 'actionlint-py==1.7.12.25', 'actionlint'], zizmor: ['uvx', 'zizmor==1.33.1'] }[name];
+  const pinned = { actionlint: ['uvx', '--from', 'actionlint-py==1.7.12.25', 'actionlint'], zizmor: ['uvx', 'zizmor==1.33.1'], shellcheck: ['uvx', '--from', 'shellcheck-py==0.12.0.1', 'shellcheck'] }[name];
   for (const command of [[name], pinned]) {
     const probe = spawnSync(command[0], [...command.slice(1), '--version'], { encoding: 'utf8' });
     if (!probe.error && probe.status === 0) return command;
