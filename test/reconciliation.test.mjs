@@ -48,5 +48,5 @@ test('action refs updated by bots in generated workflows survive check and regen
  const kept=readFileSync(join(dir,workflow),'utf8');assert.match(kept,/echo changed/);assert.match(kept,new RegExp(`actions/checkout@${'a'.repeat(40)} # v99\\.0\\.0$`,'m'));assert.doesNotMatch(kept,new RegExp(pin[1]));
  applyChanges(reconcile(dir,generateFiles({...config,actions:{checkout:`actions/checkout@${'b'.repeat(40)}`}})));
  const overridden=readFileSync(join(dir,workflow),'utf8');assert.match(overridden,new RegExp(`actions/checkout@${'b'.repeat(40)}$`,'m'));assert.doesNotMatch(overridden,/a{40}/);
- writeFileSync(join(dir,workflow),overridden.replace('echo changed','echo tampered'));assert.throws(()=>reconcile(dir,generateFiles(config)),/modified/i);
+ writeFileSync(join(dir,workflow),overridden.replace('echo hello','echo tampered'));assert.throws(()=>reconcile(dir,generateFiles(config)),/modified/i);
 });
