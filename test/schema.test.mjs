@@ -29,3 +29,9 @@ test('the configuration schema accepts expected failure patterns', () => {
   assert.ok(validate({ ...base, execution: { expectedFailures: ['py_test_windows*'] } }), JSON.stringify(validate.errors));
   assert.equal(validate({ ...base, execution: { expectedFailures: 'py_*' } }), false);
 });
+
+test('the configuration schema accepts per-job timeouts', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  assert.ok(validate({ ...base, execution: { timeouts: { 'py_*': 30 } } }), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, execution: { timeouts: { 'py_*': 0 } } }), false);
+});
