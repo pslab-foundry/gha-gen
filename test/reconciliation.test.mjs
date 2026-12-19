@@ -39,3 +39,14 @@ test('ownership is proven by the lock hash, so header wording can evolve between
  writeFileSync(join(dir,workflow),legacy);writeFileSync(join(dir,'.github/gha-gen.lock.json'),JSON.stringify({schemaVersion:1,files:{[workflow]:createHash('sha256').update(legacy).digest('hex')}}));
  applyChanges(reconcile(dir,generateFiles(config)));assert.match(readFileSync(join(dir,workflow),'utf8'),/echo hello/);
 });
+test('action refs updated by bots in generated workflows survive check and regeneration until the generator changes its own ref',t=>{
+ const dir=root(t);applyChanges(reconcile(dir,generateFiles(config)));
+ const original=readFileSync(join(dir,workflow),'utf8');const pin=original.match(/uses: actions\/checkout@([0-9a-f]{40}) # (\S+)/);assert.ok(pin);
+ const bumped=original.replaceAll(`actions/checkout@${pin[1]} # ${pin[2]}`,`actions/checkout@${'a'.repeat(40)} # v99.0.0`);writeFileSync(join(dir,workflow),bumped);
+ assert.ok(reconcile(dir,generateFiles(config)).changes.every(c=>c.kind==='unchanged'));
+ applyChanges(reconcile(dir,generateFiles({...config,options:{commands:['echo changed']}})));
+ const kept=readFileSync(join(dir,workflow),'utf8');assert.match(kept,/echo changed/);assert.match(kept,new RegExp(`actions/checkout@${'a'.repeat(40)} # v99\\.0\\.0$`,'m'));assert.doesNotMatch(kept,new RegExp(pin[1]));
+ applyChanges(reconcile(dir,generateFiles({...config,actions:{checkout:`actions/checkout@${'b'.repeat(40)}`}})));
+ const overridden=readFileSync(join(dir,workflow),'utf8');assert.match(overridden,new RegExp(`actions/checkout@${'b'.repeat(40)}$`,'m'));assert.doesNotMatch(overridden,/a{40}/);
+ writeFileSync(join(dir,workflow),overridden.replace('echo changed','echo tampered'));assert.throws(()=>reconcile(dir,generateFiles(config)),/modified/i);
+});
