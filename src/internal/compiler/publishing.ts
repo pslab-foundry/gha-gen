@@ -203,7 +203,8 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         outputs: { version: expression('steps.release.outputs.version'), tag: expression('steps.release.outputs.tag') },
         steps: [
             { ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } },
-            { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r.nodeVersion, 'Node release version', '24'), 'Node version') } },
+            // semantic-release 26 requires Node >= 26.13.
+            { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r.nodeVersion, 'Node release version', '26'), 'Node version') } },
             ...download,
             { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release` },
             ...(dispatch ? [{ name: 'Start publication workflows', if: "steps.release.outputs.tag != ''", shell: 'bash', env: { GH_TOKEN: expression('github.token'), TAG: expression('steps.release.outputs.tag') }, run: dispatch }] : []),
