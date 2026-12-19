@@ -17,3 +17,9 @@ test('the configuration schema rejects unknown fields and invalid execution sett
     assert.equal(validate(bad), false, JSON.stringify(bad));
   assert.ok(validate({ ...base, execution: { strategy: 'compact', failFast: true, cancelSuperseded: false, timeoutMinutes: 30 } }), JSON.stringify(validate.errors));
 });
+
+test('the configuration schema accepts a Renovate switch or settings object', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  for (const renovate of [true, false, { extends: ['config:best-practices'] }]) assert.ok(validate({ ...base, renovate }), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, renovate: 'yes' }), false);
+});
