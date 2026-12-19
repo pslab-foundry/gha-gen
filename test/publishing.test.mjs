@@ -122,3 +122,8 @@ test('managed release configuration is validated', () => {
     [{ publish: { x: { type: 'docker', image: 'x; rm -rf /' } } }, /image/],
   ]) assert.throws(() => compile(withRelease(release)), message, JSON.stringify(release));
 });
+
+test('the release job runs a Node version that the pinned semantic-release supports', () => {
+  const node = compile(config).workflow.jobs.release.steps.find(s => s.uses?.startsWith('actions/setup-node@'));
+  assert.ok(Number(node.with['node-version']) >= 26, 'semantic-release 26 requires Node >= 26.13');
+});
