@@ -63,7 +63,8 @@ test('zizmor finds no security issues in any generated reference workflow', t =>
   const command = requireLinter(t, 'zizmor');
   if (!command) return;
   const { dir } = renderAll(t);
-  const r = spawnSync(command[0], [...command.slice(1), '--offline', '--format=plain', join(dir, '.github/workflows')], { encoding: 'utf8' });
+  // Informational findings are advice, e.g. trusted publishing, which GitHub Packages registries do not offer.
+  const r = spawnSync(command[0], [...command.slice(1), '--offline', '--format=plain', '--min-severity=low', join(dir, '.github/workflows')], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stdout + r.stderr);
 });
 
