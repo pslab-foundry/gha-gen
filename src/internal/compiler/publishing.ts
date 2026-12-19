@@ -137,7 +137,8 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
                 permissions: ghcr ? { contents: 'read', packages: 'write' } : { contents: 'read' },
                 steps: [
                     run('Log in to the registry', `printf '%s' "$REGISTRY_PASSWORD" | docker login ${registry} --username "$REGISTRY_USERNAME" --password-stdin`, '.', credentials),
-                    run('Build image', `docker build --tag ${image}:"$VERSION" --tag ${image}:latest${file ? ` --file ${file}` : ''} ${context}`, '.'),
+                    // The source label links a new GHCR package to the repository, so the workflow token may push to it.
+                    run('Build image', `docker build --label org.opencontainers.image.source="$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" --tag ${image}:"$VERSION" --tag ${image}:latest${file ? ` --file ${file}` : ''} ${context}`, '.'),
                     run('Push image', `docker push --all-tags ${image}`, '.'),
                 ],
             };
