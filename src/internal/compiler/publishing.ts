@@ -1,0 +1,213 @@
+import type { Job, Permissions, Step, Workflow } from '../../api/workflow.js';
+import { expression } from '../../api/workflow.js';
+import { releaseTools } from './catalog.js';
+import { artifactNames, branchList, publishCondition, secretMap } from './delivery.js';
+import { boolean, keys, object, path, runnerList, setup, string, strings, token } from './input.js';
+import { checkout } from './lowering.js';
+/** Component facts a destination needs. */
+export interface ComponentInfo {
+    readonly profile: string;
+    readonly path: string;
+}
+export interface ManagedRelease {
+    readonly job: Job;
+    /** Publication workflows by file name. */
+    readonly workflows: Readonly<Record<string, Workflow>>;
+    /** Other generated YAML files by repository path. */
+    readonly files: Readonly<Record<string, unknown>>;
+}
+const families: Readonly<Record<string, readonly string[]>> = {
+    npm: ['node-npm', 'typescript-npm'],
+    pypi: ['python-uv'],
+    gradle: ['kotlin-jvm', 'kotlin-mpp', 'kotlin-mpp-native', 'gradle-plugin'],
+};
+const assetsDir = '.release-assets';
+/** Release rules of the conventional-commits preset used by the reference projects (e.g. gciatto/kt-math). */
+function releaseConfig(branches: readonly string[], assets: boolean, changelog: boolean): Record<string, unknown> {
+    return {
+        branches: [...branches],
+        tagFormat: '${version}',
+        plugins: [
+            ['@semantic-release/commit-analyzer', { preset: 'conventionalcommits', releaseRules: [{ type: 'docs', release: 'patch' }, { type: 'revert', release: 'patch' }, { type: 'chore', scope: 'core-deps', release: 'patch' }, { type: 'chore', scope: 'api-deps', release: 'minor' }] }],
+            ['@semantic-release/release-notes-generator', { preset: 'conventionalcommits' }],
+            ...(changelog ? [
+                ['@semantic-release/changelog', { changelogFile: 'CHANGELOG.md' }],
+                ['@semantic-release/git', { assets: ['CHANGELOG.md'], message: 'chore(release): ${nextRelease.version} [skip ci]\n\n${nextRelease.notes}' }],
+            ] : []),
+            // No issue or pull request comments: the release job needs no write access to them.
+            ['@semantic-release/github', { ...(assets ? { assets: [{ path: `${assetsDir}/**` }] } : {}), successComment: false, failComment: false, releasedLabels: false }],
+            // Outputs of the release step, read by the dispatch step.
+            ['@semantic-release/exec', { successCmd: 'echo "version=${nextRelease.version}" >> "$GITHUB_OUTPUT" && echo "tag=${nextRelease.gitTag}" >> "$GITHUB_OUTPUT"' }],
+        ],
+    };
+}
+const requireTag = (): Step => ({ name: 'Require a release tag', shell: 'bash', run: 'case "$GITHUB_REF" in refs/tags/*) ;; *) echo "::error::Run this workflow on a release tag"; exit 1;; esac' });
+const version = 'VERSION="${GITHUB_REF#refs/tags/}"; VERSION="${VERSION#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
+const notifyScript = `title="Publication to $DESTINATION failed"
+tag="\${GITHUB_REF#refs/tags/}"
+body="Publishing $tag to $DESTINATION failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
+Retry by re-running the failed job, or with: $RETRY $tag"
+number=$(gh issue list --state open --search "\\"$title\\" in:title" --json number --jq '.[0].number')
+if [ -n "$number" ]; then
+  gh issue comment "$number" --body "$body"
+else
+  gh issue create --title "$title" --body "$body"
+fi`;
+/** Steps, permissions and environment of one destination. */
+function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions } {
+    const d = object(raw, `publish ${id}`);
+    const type = string(d.type, `publish ${id} type`);
+    const component = (): ComponentInfo => {
+        const name = string(d.component, `publish ${id} component`);
+        const c = Object.hasOwn(components, name) ? components[name] : undefined;
+        if (!c)
+            throw new Error(`publish ${id}: unknown component ${name}`);
+        if (!families[type]!.includes(c.profile))
+            throw new Error(`publish ${id}: ${type} needs a ${families[type]!.join('/')} component, not ${name} (${c.profile})`);
+        return c;
+    };
+    const run = (name: string, command: string, cwd: string, env?: Record<string, string>): Step => ({ name, shell: 'bash', run: command, ...(cwd !== '.' ? { 'working-directory': cwd } : {}), ...(env ? { env } : {}) });
+    const github = (v: unknown): boolean => string(v, `publish ${id} registry`, 'default') === 'github';
+    switch (type) {
+        case 'npm': {
+            keys(d, ['type', 'component', 'registry', 'nodeVersion', 'secrets'], `publish ${id}`);
+            const c = component(), toGitHub = github(d.registry);
+            const secrets = secretMap(d.secrets);
+            const auth = toGitHub ? { NODE_AUTH_TOKEN: expression('github.token') } : secrets;
+            return {
+                permissions: toGitHub ? { contents: 'read', packages: 'write' } : { contents: 'read', 'id-token': 'write' },
+                steps: [
+                    { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(d.nodeVersion, 'Node version', '24'), 'Node version'), 'registry-url': toGitHub ? 'https://npm.pkg.github.com' : 'https://registry.npmjs.org' } },
+                    run('Install dependencies', 'npm ci', c.path),
+                    run('Set the released version', 'npm version "$VERSION" --no-git-tag-version', c.path),
+                    // Trusted publishing (OIDC) unless a token secret is mapped; provenance needs the id-token permission.
+                    run('Publish package', toGitHub ? 'npm publish --registry https://npm.pkg.github.com' : 'npm publish --provenance --access public', c.path, Object.keys(auth).length ? auth : undefined),
+                ],
+            };
+        }
+        case 'pypi': {
+            keys(d, ['type', 'component', 'repository', 'secrets'], `publish ${id}`);
+            const c = component();
+            const repository = string(d.repository, `publish ${id} repository`, 'pypi');
+            if (!['pypi', 'testpypi'].includes(repository))
+                throw new Error(`publish ${id}: repository must be pypi or testpypi`);
+            const secrets = secretMap(d.secrets);
+            keys(secrets, ['UV_PUBLISH_TOKEN'], `publish ${id} secrets`);
+            const flags = [...(Object.keys(secrets).length ? [] : ['--trusted-publishing always']), ...(repository === 'testpypi' ? ['--publish-url https://test.pypi.org/legacy/'] : [])];
+            return {
+                permissions: { contents: 'read', 'id-token': 'write' },
+                steps: [
+                    { name: 'Install uv', uses: action('uv') },
+                    run('Set the released version', 'uv version "$VERSION"', c.path),
+                    run('Build distributions', 'uv build', c.path),
+                    run('Publish distributions', ['uv publish', ...flags].join(' '), c.path, Object.keys(secrets).length ? secrets : undefined),
+                ],
+            };
+        }
+        case 'gradle': {
+            keys(d, ['type', 'component', 'tasks', 'registry', 'javaVersion', 'javaVendor', 'secrets'], `publish ${id}`);
+            const c = component(), toGitHub = github(d.registry);
+            const tasks = strings(d.tasks, `publish ${id} tasks`).map(t => { if (!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))
+                throw new Error(`publish ${id}: unsafe Gradle task ${t}`); return t; });
+            const env = { ...secretMap(d.secrets), ...(toGitHub ? { GITHUB_TOKEN: expression('github.token') } : {}) };
+            return {
+                permissions: toGitHub ? { contents: 'read', packages: 'write' } : { contents: 'read' },
+                steps: [
+                    { name: 'Set up Java', uses: action('java'), with: { 'java-version': token(string(d.javaVersion, 'Java version', '21'), 'Java version'), distribution: token(string(d.javaVendor, 'Java vendor', 'temurin'), 'vendor') } },
+                    { name: 'Set up Gradle', uses: action('setup-gradle'), with: { 'cache-disabled': true } },
+                    run('Publish with Gradle', `./gradlew -Pversion="$VERSION" ${tasks.join(' ')}`, c.path, Object.keys(env).length ? env : undefined),
+                ],
+            };
+        }
+        case 'docker': {
+            keys(d, ['type', 'image', 'context', 'file', 'secrets'], `publish ${id}`);
+            const image = string(d.image, `publish ${id} image`);
+            if (!/^[a-z0-9]+(?:[._-][a-z0-9]+)*(?::[0-9]+)?(?:\/[a-z0-9]+(?:[._-][a-z0-9]+)*)+$/.test(image))
+                throw new Error(`publish ${id}: invalid image ${image}; use registry/namespace/name without a tag`);
+            const registry = image.split('/')[0]!;
+            const context = path(d.context, `publish ${id} context`);
+            const file = d.file === undefined ? undefined : path(d.file, `publish ${id} file`);
+            const s = object(d.secrets ?? {}, `publish ${id} secrets`);
+            keys(s, ['username', 'password'], `publish ${id} secrets`);
+            const ghcr = registry === 'ghcr.io' && d.secrets === undefined;
+            if (!ghcr && (s.username === undefined || s.password === undefined))
+                throw new Error(`publish ${id}: docker secrets need username and password (only ghcr.io can use the workflow token)`);
+            const credentials = ghcr ? { REGISTRY_USERNAME: expression('github.actor'), REGISTRY_PASSWORD: expression('github.token') } : secretMap({ REGISTRY_USERNAME: s.username, REGISTRY_PASSWORD: s.password });
+            return {
+                permissions: ghcr ? { contents: 'read', packages: 'write' } : { contents: 'read' },
+                steps: [
+                    run('Log in to the registry', `printf '%s' "$REGISTRY_PASSWORD" | docker login ${registry} --username "$REGISTRY_USERNAME" --password-stdin`, '.', credentials),
+                    run('Build image', `docker build --tag ${image}:"$VERSION" --tag ${image}:latest${file ? ` --file ${file}` : ''} ${context}`, '.'),
+                    run('Push image', `docker push --all-tags ${image}`, '.'),
+                ],
+            };
+        }
+        case 'command': {
+            keys(d, ['type', 'command', 'setup', 'secrets', 'permissions'], `publish ${id}`);
+            const p = object(d.permissions ?? {}, `publish ${id} permissions`);
+            keys(p, ['packages', 'id-token', 'attestations'], `publish ${id} permissions`);
+            const permissions: Record<string, 'write'> = {};
+            for (const [k, v] of Object.entries(p))
+                if (boolean(v, `publish ${id} permission ${k}`))
+                    permissions[k] = 'write';
+            const secrets = secretMap(d.secrets);
+            return { permissions: { contents: 'read', ...permissions }, steps: [...setup(d.setup, `publish ${id} setup`), run('Publish', string(d.command, `publish ${id} command`), '.', Object.keys(secrets).length ? secrets : undefined)] };
+        }
+        default:
+            throw new Error(`publish ${id}: unknown type ${type}; expected npm, pypi, gradle, docker or command`);
+    }
+}
+/**
+ * semantic-release with a generated configuration creates the tag, changelog and GitHub release; each destination
+ * then publishes the tag in its own dispatchable workflow, so destinations fail, notify and retry independently.
+ */
+export function managedRelease(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): ManagedRelease {
+    const r = object(raw, 'release');
+    keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'assets', 'changelog', 'publish', 'nodeVersion'], 'managed release');
+    if (r.provider !== 'semantic-release')
+        throw new Error('A managed release requires provider semantic-release');
+    const runner = runnerList([string(r.runner, 'release runner', 'ubuntu-latest')], 'release runner', [])[0]!;
+    const branches = branchList(r.branches, stable);
+    const known = artifactNames(jobs, action);
+    const assets = strings(r.assets, 'release assets', []);
+    for (const name of assets)
+        if (!known.has(name))
+            throw new Error(`Unknown release asset artifact: ${name}`);
+    const publish = object(r.publish ?? {}, 'release publish');
+    const workflows: Record<string, Workflow> = {};
+    for (const [id, d] of Object.entries(publish)) {
+        if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
+            throw new Error(`publish ${id}: ids are lowercase letters, digits and hyphens`);
+        const { steps, permissions } = destination(id, d, components, action);
+        const file = `publish-${id}.yml`;
+        workflows[file] = {
+            name: `Publish to ${id}`,
+            on: { workflow_dispatch: {} },
+            permissions: {},
+            concurrency: { group: `publish-${id}-${expression('github.ref')}`, 'cancel-in-progress': false },
+            jobs: {
+                publish: {
+                    name: `Publish the release to ${id}`, 'runs-on': runner, permissions: { ...permissions, issues: 'write' }, environment: id,
+                    steps: [requireTag(), checkout(action), { name: 'Read the released version', shell: 'bash', run: version }, ...steps,
+                        { name: 'Report the failure in an issue', if: 'failure()', shell: 'bash', env: { GH_TOKEN: expression('github.token'), DESTINATION: id, RETRY: `gh workflow run ${file} --ref` }, run: notifyScript }],
+                },
+            },
+        };
+    }
+    const download: Step[] = assets.map(name => ({ name: `Download release asset ${name}`, uses: action('download'), with: { name, path: `${assetsDir}/${name}` } }));
+    const dispatch = Object.keys(workflows).map(file => `gh workflow run ${file} --ref "$TAG"`).join('\n');
+    const job: Job = {
+        name: 'Release', 'runs-on': runner, needs: ['ci-gate'], if: publishCondition(branches, boolean(r.manual, 'release manual')),
+        permissions: { contents: 'write', ...(dispatch ? { actions: 'write' } : {}) },
+        concurrency: { group: 'release', 'cancel-in-progress': false },
+        outputs: { version: expression('steps.release.outputs.version'), tag: expression('steps.release.outputs.tag') },
+        steps: [
+            { ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } },
+            { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r.nodeVersion, 'Node release version', '24'), 'Node version') } },
+            ...download,
+            { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release` },
+            ...(dispatch ? [{ name: 'Start publication workflows', if: "steps.release.outputs.tag != ''", shell: 'bash', env: { GH_TOKEN: expression('github.token'), TAG: expression('steps.release.outputs.tag') }, run: dispatch }] : []),
+        ],
+    };
+    return { job, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r.changelog, 'release changelog', true)) } };
+}

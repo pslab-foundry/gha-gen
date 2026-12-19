@@ -233,6 +233,37 @@ Supply `schemaVersion: 1` at repository level. `setup` is a list of steps with e
 
 Absent `release`, nothing is published. Both providers wait for `ci-gate`; only a push to configured exact branches is eligible. `manual: true` additionally permits a manual run on those branches. Pull requests, schedules and merge-queue events cannot publish. Release jobs are isolated, and concurrency prevents simultaneous release execution (GitHub's pending-run semantics still apply).
 
+### Managed semantic-release and publication
+
+`managed: true` (with `provider: semantic-release`) lets gha-gen own the release configuration, so the project needs no `package.json` or semantic-release setup of its own:
+
+```yaml
+release:
+  provider: semantic-release
+  managed: true
+  assets: [lib_jars]          # validated artifacts attached to the GitHub release; omit for a notes-only release
+  changelog: true             # default: commit CHANGELOG.md with each release
+  publish:
+    maven-central: {type: gradle, component: lib, tasks: [publishAllPublicationsToMavenCentralRepository], secrets: {ORG_GRADLE_PROJECT_mavenCentralPassword: MAVEN_CENTRAL_PASSWORD}}
+    npmjs: {type: npm, component: web}
+    pypi: {type: pypi, component: py}
+    dockerhub: {type: docker, image: docker.io/org/app, secrets: {username: DOCKERHUB_USERNAME, password: DOCKERHUB_TOKEN}}
+```
+
+`generate` writes `.releaserc.yaml`: Conventional Commits version bumps (`feat` minor, `fix`/`docs`/`revert` patch, `!` major), release notes, the changelog (committed by `@semantic-release/git` as `chore(release): X.Y.Z [skip ci]`; `changelog: false` skips it), the GitHub release with the downloaded `assets`, and plain version tags (`1.2.3`). After `ci-gate`, the release job runs a pinned semantic-release through `npx` with `contents: write` and, if destinations exist, `actions: write`. It holds no registry secrets. When a release was made, it starts one workflow per destination, `.github/workflows/publish-<id>.yml`, at the new tag. Destinations therefore publish in parallel and independently. A pushed changelog commit must be allowed by branch protection (or set `changelog: false`).
+
+Each publication workflow refuses to run on anything but a tag, checks the tag out, sets the project version from it and publishes. It runs in the GitHub environment named after the destination, where you can keep its secrets and add protection rules. On failure it opens an issue titled `Publication to <id> failed` (or comments on the open one) with the run link and how to retry: re-run the failed job, or `gh workflow run publish-<id>.yml --ref <tag>`, which also republishes older releases.
+
+| `type` | Options | Publishes |
+|---|---|---|
+| `npm` | `component` (npm profile), `registry` (`default` or `github`), `nodeVersion` (`24`), `secrets` | `npm ci`, `npm version <v>`, then `npm publish --provenance --access public` with trusted publishing (OIDC), or a token mapped as `secrets: {NODE_AUTH_TOKEN: NPM_TOKEN}`. `registry: github` publishes to GitHub Packages with the workflow token; the package name must be scoped by the repository owner |
+| `pypi` | `component` (`python-uv`), `repository` (`pypi` or `testpypi`), `secrets` | `uv version <v>`, `uv build`, `uv publish` with trusted publishing, or `secrets: {UV_PUBLISH_TOKEN: PYPI_TOKEN}`. Register the workflow file and environment as a trusted publisher |
+| `gradle` | `component` (Gradle profile), `tasks`, `registry`, `javaVersion` (`21`), `javaVendor` (`temurin`), `secrets` | `./gradlew -Pversion=<v> <tasks>` with `secrets` mapped to environment variables (e.g. `ORG_GRADLE_PROJECT_*` for Maven Central credentials and signing keys). `registry: github` adds `GITHUB_TOKEN` and `packages: write` for GitHub Packages. The build must honour the `version` property |
+| `docker` | `image` (`registry/namespace/name`), `context` (`.`), `file`, `secrets: {username, password}` | `docker build` tagged `<v>` and `latest`, `docker push --all-tags`. `ghcr.io` images without secrets use the workflow token with `packages: write` |
+| `command` | `command`, `setup`, `secrets`, `permissions` (`packages`, `id-token`, `attestations`: `true`) | Any other registry: the command runs with `VERSION` set |
+
+Destination ids are lowercase letters, digits and hyphens. Every publication job has `contents: read` and `issues: write`, plus the permissions in the table. The npm, pypi and Gradle steps run in the component's directory.
+
 ### External semantic-release
 
 ```json

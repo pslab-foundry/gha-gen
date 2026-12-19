@@ -6,11 +6,11 @@ export function branchList(v: unknown, fallback: readonly string[] = ['master', 
     return strings(v, 'stable branches', fallback).map(b => { if (!/^[A-Za-z0-9][A-Za-z0-9_./-]*$/.test(b) || b.includes('..') || b.endsWith('/') || b.endsWith('.lock'))
         throw new Error(`Invalid branch: ${b}`); return b; });
 }
-function publishCondition(branches: readonly string[], manual: boolean): string {
+export function publishCondition(branches: readonly string[], manual: boolean): string {
     const event = manual ? "(github.event_name == 'push' || github.event_name == 'workflow_dispatch')" : "github.event_name == 'push'";
     return expression(`${event} && (${branches.map(b => `github.ref == 'refs/heads/${b}'`).join(' || ')})`);
 }
-function artifactNames(jobs: Readonly<Record<string, Job>>, action: (id: string) => string): Set<string> {
+export function artifactNames(jobs: Readonly<Record<string, Job>>, action: (id: string) => string): Set<string> {
     const seen = new Set<string>();
     for (const job of Object.values(jobs))
         for (const s of job.steps) {
@@ -23,7 +23,7 @@ function artifactNames(jobs: Readonly<Record<string, Job>>, action: (id: string)
         }
     return seen;
 }
-function secretMap(v: unknown): Record<string, string> {
+export function secretMap(v: unknown): Record<string, string> {
     const result = env(v, 'release secrets');
     for (const [k, name] of Object.entries(result)) {
         if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name))
@@ -68,13 +68,13 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
     if (raw === undefined)
         return;
     const r = object(raw, 'release');
-    keys(r, ['provider', 'runner', 'branches', 'manual', 'artifact', 'secrets', 'command', 'setup', 'permissions', 'toolchain', 'nodeVersion', 'javaVersion', 'javaVendor', 'gradleInputs'], 'release');
+    keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'artifact', 'secrets', 'command', 'setup', 'permissions', 'toolchain', 'nodeVersion', 'javaVersion', 'javaVendor', 'gradleInputs'], 'release');
     const provider = choice(r.provider, 'release provider', ['semantic-release', 'timestamp'] as const, 'semantic-release');
     const runner = runnerList([string(r.runner, 'release runner', 'ubuntu-latest')], 'release runner', [])[0]!;
     const condition = publishCondition(branchList(r.branches, stable), boolean(r.manual, 'release manual'));
     const base = { name: 'Release', 'runs-on': runner, needs: ['ci-gate'], if: condition, concurrency: { group: 'release', 'cancel-in-progress': false } };
     if (provider === 'timestamp') {
-        keys(r, ['provider', 'runner', 'branches', 'manual', 'artifact'], 'timestamp release');
+        keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'artifact'], 'timestamp release');
         if (!runner.startsWith('ubuntu'))
             throw new Error('Timestamp release requires Ubuntu');
         const artifacts = typeof r.artifact === 'string' ? [r.artifact] : strings(r.artifact, 'release artifact');

@@ -15,7 +15,7 @@ The compiler is written in strict TypeScript and has no runtime npm dependencies
 - Generic commands and multi-component repositories for other ecosystems.
 - Parallel, by-runtime or compact runner allocation. The requested logical compatibility checks remain identifiable after grouping.
 - Stable validation gate; optional internal change detection that avoids leaving required checks pending.
-- Isolated external semantic-release jobs or immutable timestamp-based GitHub releases; optional documentation build and GitHub Pages deployment.
+- Managed semantic-release (generated configuration, changelog, GitHub release with validated assets) followed by independent, retryable publication workflows for npm, PyPI, Gradle/Maven Central, GitHub Packages, Docker registries or custom commands; external semantic-release or immutable timestamp releases; optional documentation build and GitHub Pages deployment.
 - Deterministic generation, a managed-file lock, conflict detection, previews and drift checks.
 - A programmatic API for custom ecosystem adapters, workflow composition and execution planning.
 

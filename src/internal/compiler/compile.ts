@@ -8,6 +8,8 @@ import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
 import { gradleScript, gradleScriptPath, lowerPlan, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
+import { managedRelease } from './publishing.js';
+import type { ComponentInfo } from './publishing.js';
 import { dispatcher, requireValidation, gateCommand } from './changes.js';
 import { pythonModule } from '../ecosystems/python.js';
 import { gradleModule } from '../ecosystems/gradle.js';
@@ -20,6 +22,10 @@ export interface Compilation {
     readonly workflow: Workflow;
     /** Script files the workflow runs, by repository path. */
     readonly scripts: Readonly<Record<string, string>>;
+    /** Further workflows (e.g. publication), by file name. */
+    readonly workflows: Readonly<Record<string, Workflow>>;
+    /** Further generated YAML files (e.g. `.releaserc.yaml`), by repository path. */
+    readonly files: Readonly<Record<string, unknown>>;
 }
 const jobKeys = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
 const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
@@ -84,6 +90,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (!Object.keys(components).length)
         throw new Error('At least one component required');
     const tasks: LogicalTask[] = [];
+    const infos: Record<string, ComponentInfo> = {};
     for (const [name, raw] of Object.entries(components).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
         id(name, 'component id');
         const c = object(raw, 'component');
@@ -93,6 +100,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         if (mod.length !== 1)
             throw new Error(`Unknown or ambiguous profile: ${profile}`);
         const context: ModuleContext = { id: name, path: path(c.path, 'component path'), profile, options: object(c.options ?? {}, 'options'), action };
+        infos[name] = { profile, path: context.path };
         tasks.push(...mod[0]!.contribute(context));
     }
     if (!tasks.length)
@@ -122,7 +130,12 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
             throw new Error('Documentation validation must not request secrets');
         jobs['docs-build'] = docs.build;
     }
-    const delivery = releaseJob(config.release, stable, jobs, action);
+    const managed = release?.managed === true ? managedRelease(config.release, stable, jobs, infos, action) : undefined;
+    if (release && release.managed !== undefined && typeof release.managed !== 'boolean')
+        throw new Error('release managed: expected boolean');
+    if (!managed && release?.publish !== undefined)
+        throw new Error('release publish requires a managed semantic-release (managed: true)');
+    const delivery = managed ? managed.job : releaseJob(config.release, stable, jobs, action);
     const dispatch = dispatcher(config.changes);
     if (dispatch) {
         for (const [key, job] of Object.entries(jobs))
@@ -159,5 +172,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
     const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs), ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
     validateWorkflow(workflow);
-    return { tasks, plan, workflow, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };
+    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(w.jobs) }]));
+    for (const w of Object.values(workflows))
+        validateWorkflow(w);
+    return { tasks, plan, workflow, workflows, files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };
 }

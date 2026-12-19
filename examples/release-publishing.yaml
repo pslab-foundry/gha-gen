@@ -1,0 +1,50 @@
+# yaml-language-server: $schema=../schemas/config.schema.json
+# Managed semantic-release: the GitHub release first, then one publication workflow per destination.
+schemaVersion: 1
+name: CI/CD
+branches:
+  stable: [main]
+components:
+  lib:
+    profile: kotlin-jvm
+    path: lib
+    options:
+      os: [ubuntu-latest]
+      java: {versions: ['lts>=21']}
+      artifacts: [{name: lib_jars, paths: [build/libs/]}]
+  web:
+    profile: typescript-npm
+    path: web
+    options:
+      os: [ubuntu-latest]
+      versions: ['>=24']
+  py:
+    profile: python-uv
+    path: py
+    options:
+      os: [ubuntu-latest]
+      versions: ['>=3.13']
+release:
+  provider: semantic-release
+  managed: true
+  assets: [lib_jars]
+  publish:
+    maven-central:
+      type: gradle
+      component: lib
+      tasks: [publishAllPublicationsToMavenCentralRepository]
+      secrets:
+        ORG_GRADLE_PROJECT_mavenCentralUsername: MAVEN_CENTRAL_USERNAME
+        ORG_GRADLE_PROJECT_mavenCentralPassword: MAVEN_CENTRAL_PASSWORD
+        ORG_GRADLE_PROJECT_signingInMemoryKey: SIGNING_KEY
+        ORG_GRADLE_PROJECT_signingInMemoryKeyPassword: SIGNING_PASSWORD
+    github-maven: {type: gradle, component: lib, registry: github, tasks: [publishAllPublicationsToGitHubPackagesRepository]}
+    npmjs: {type: npm, component: web}
+    github-npm: {type: npm, component: web, registry: github}
+    pypi: {type: pypi, component: py}
+    testpypi: {type: pypi, component: py, repository: testpypi}
+    dockerhub:
+      type: docker
+      image: docker.io/example/app
+      secrets: {username: DOCKERHUB_USERNAME, password: DOCKERHUB_TOKEN}
+    ghcr: {type: docker, image: ghcr.io/example/app}

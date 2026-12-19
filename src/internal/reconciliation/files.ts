@@ -29,16 +29,25 @@ function renovate(setting: unknown): string | undefined {
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';
 }
+const pinComments = (text: string): string => text.replace(/^(\s*(?:- )?uses: (\S+))$/gm, (line, _, ref: string) => {
+    const version = pinnedVersions.get(ref);
+    return version ? `${line} # ${version}` : line;
+});
 export function generateFiles(config: Configuration, modules?: readonly EcosystemModule[]): Readonly<Record<string, string>> {
     const compilation = compile(config, modules);
-    const { workflow, scripts } = externalize(compilation.workflow, compilation.scripts, actionResolver(config.actions ?? {})('checkout'));
-    const text = emitYaml(workflow).replace(/^(\s*(?:- )?uses: (\S+))$/gm, (line, _, ref: string) => {
-        const version = pinnedVersions.get(ref);
-        return version ? `${line} # ${version}` : line;
-    });
-    const files: Record<string, string> = { '.github/workflows/ci.yml': generatedHeader + text };
-    for (const [path, script] of Object.entries(scripts))
-        files[path] = generatedHeader + script;
+    const checkout = actionResolver(config.actions ?? {})('checkout');
+    const files: Record<string, string> = {};
+    let scripts: Record<string, string> = { ...compilation.scripts };
+    // Scripts are shared across workflows: identical scripts get one file.
+    for (const [file, raw] of Object.entries({ 'ci.yml': compilation.workflow, ...compilation.workflows })) {
+        const result = externalize(raw, scripts, checkout);
+        files[`.github/workflows/${file}`] = generatedHeader + pinComments(emitYaml(result.workflow));
+        scripts = { ...scripts, ...result.scripts };
+        for (const [path, script] of Object.entries(result.scripts))
+            files[path] = generatedHeader + script;
+    }
+    for (const [path, value] of Object.entries(compilation.files))
+        files[path] = headerFor(path) + emitYaml(value);
     const renovateConfig = renovate(config.renovate);
     if (renovateConfig !== undefined)
         files[renovatePath] = renovateConfig;

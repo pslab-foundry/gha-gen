@@ -114,8 +114,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] Timeout estimation
   - [x] Per-job `execution.timeouts`; `gha-gen timeouts` estimates them from past successful runs
   - [ ] Estimation from local timing
-- [ ] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml`
-- [ ] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel jobs with failure notification and manual retry
+- [x] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml` (simulated and linted; not yet run against real registries)
+- [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows with failure issues and manual retry
 - [ ] Acceptance coverage of every built-in profile and option, split over several scratch repositories where needed
 
 ## Prototype acceptance

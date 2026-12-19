@@ -50,3 +50,11 @@ export function resolveRunner(label: string): string {
         throw new Error(`Cannot resolve floating runner label ${label}; use a concrete label (known: ${Object.keys(runnerImages).join(', ')})`);
     return label;
 }
+/** npm packages the managed release runs through npx, pinned like actions. */
+export const releaseTools: readonly string[] = Object.freeze([
+    'semantic-release@26.0.3',
+    '@semantic-release/changelog@8.0.0',
+    '@semantic-release/exec@8.0.1',
+    '@semantic-release/git@12.0.0',
+    'conventional-changelog-conventionalcommits@9.3.1',
+]);
