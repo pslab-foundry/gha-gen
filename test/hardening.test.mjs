@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,writeFileSync,readFileSync,rmSync,chmodSync} from 'node:fs';
+import {mkdtempSync,mkdirSync,writeFileSync,readFileSync,rmSync,chmodSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join} from 'node:path';
 import {spawnSync} from 'node:child_process';
@@ -10,13 +10,14 @@ test('qualified Gradle tasks are accepted, grouped execution continues on failur
  const result=compile(config);const job=Object.values(result.workflow.jobs).find(j=>j.steps.some(s=>s.uses?.includes('build-check-deploy-gradle-action')));const script=job.steps.find(s=>s.uses?.includes('build-check-deploy-gradle-action')).with['check-command'];
  const cwd=mkdtempSync(join(tmpdir(),'gha-gradle-'));t.after(()=>rmSync(cwd,{recursive:true,force:true}));
  writeFileSync(join(cwd,'gradlew'),'#!/usr/bin/env bash\necho "$1" >> calls\n[[ "$1" != ":core:fail" ]]\n');chmodSync(join(cwd,'gradlew'),0o755);
- const summary=join(cwd,'summary');const ran=spawnSync('bash',['-e','-c',script],{cwd,env:{...process.env,GITHUB_STEP_SUMMARY:summary},encoding:'utf8'});
+ for(const [p,text] of Object.entries(result.scripts)){mkdirSync(join(cwd,p,'..'),{recursive:true});writeFileSync(join(cwd,p),text);}
+ const summary=join(cwd,'summary');const ran=spawnSync('bash',['-e','-c',script],{cwd,env:{...process.env,GITHUB_STEP_SUMMARY:summary,GITHUB_WORKSPACE:cwd,RUNNER_TEMP:cwd},encoding:'utf8'});
  assert.equal(ran.status,1);assert.match(readFileSync(join(cwd,'calls'),'utf8'),/:core:fail\n:core:pass/);assert.match(readFileSync(summary,'utf8'),/failure[\s\S]*success/);
 });
 test('custom adapters can add graph tasks; required suite report fails if a step is skipped',()=>{
  const ext={profiles:['custom'],contribute(c){return [{id:c.id+'_custom',name:'custom',runner:'ubuntu-latest',family:'custom',backend:'shell',setupKey:'custom',trust:'validation',permissions:{contents:'read'},needs:[],operations:[{kind:'steps',steps:[{run:'true',if:'false','continue-on-error':true}]}]}]}};
  const r=compile({schemaVersion:1,profile:'custom'},[...builtinModules,ext]);
- const report=r.workflow.jobs.project_custom.steps.find(s=>s.name==='Report project_custom');assert.match(report.run,/exit 1/);
+ const report=r.workflow.jobs.project_custom.steps.find(s=>s.name==='Report project_custom');assert.match(report.run,/report-task\.sh/);assert.match(r.scripts['.github/scripts/report-task.sh'],/exit 1/);
  assert.throws(()=>compile({schemaVersion:1,profile:'custom'},[{...ext,contribute(c){return ext.contribute(c).map(t=>({...t,permissions:{contents:'write'}}));}}]),/read-only/);
 });
 test('multiline commands use literal YAML blocks rather than escaped giant strings',()=>{
