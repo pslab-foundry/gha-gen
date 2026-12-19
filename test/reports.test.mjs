@@ -3,10 +3,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { simulate } from './support/simulator.mjs';
+import { simulate, simulateGenerated } from './support/simulator.mjs';
 
 const python = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.11', '3.12'], coverage: false } };
-const run = (config, options = {}) => simulate(generateFiles(config)['.github/workflows/ci.yml'], { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
+const run = (config, options = {}) => simulateGenerated(generateFiles(config), { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
 
 test('every validation job uploads its task reports, even after failures', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });

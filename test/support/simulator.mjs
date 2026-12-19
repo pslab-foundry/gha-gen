@@ -361,7 +361,9 @@ export function simulate(text, options = {}) {
 function runJob(id, job, { workflow, base, handlers, root, bin, store, log, artifacts, options }) {
   const workspace = join(root, 'jobs', id, 'workspace'), temp = join(root, 'jobs', id, 'temp');
   mkdirSync(workspace, { recursive: true }); mkdirSync(temp, { recursive: true });
-  for (const [file, content] of Object.entries(options.files ?? {})) {
+  // Repository files only reach jobs that check the repository out; `files` stand for the runner's environment.
+  const checkedOut = (job.steps ?? []).some(s => /^actions\/checkout@/.test(s.uses ?? '')) ? options.checkout ?? {} : {};
+  for (const [file, content] of Object.entries({ ...checkedOut, ...(options.files ?? {}) })) {
     mkdirSync(dirname(join(workspace, file)), { recursive: true });
     writeFileSync(join(workspace, file), content);
     if (/(^|\/)gradlew$|\.sh$/.test(file)) chmodSync(join(workspace, file), 0o755);
@@ -426,4 +428,10 @@ function runJob(id, job, { workflow, base, handlers, root, bin, store, log, arti
   const outCtx = { ...base, runner, steps: stepsCtx };
   const outputs = Object.fromEntries(Object.entries(job.outputs ?? {}).map(([k, v]) => [k, interpolate(v, outCtx)]));
   return { result: failed ? 'failure' : 'success', outputs, steps, summary: readFileSync(summaryFile, 'utf8') };
+}
+
+/** Simulate the generated workflow with the other generated files (e.g. scripts) as repository content. */
+export function simulateGenerated(files, options = {}) {
+  const workflow = '.github/workflows/ci.yml';
+  return simulate(files[workflow], { ...options, checkout: Object.fromEntries(Object.entries(files).filter(([p]) => p !== workflow)) });
 }

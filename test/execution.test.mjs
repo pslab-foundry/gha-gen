@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { simulate } from './support/simulator.mjs';
+import { simulate, simulateGenerated } from './support/simulator.mjs';
 
 const base = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'] }, release: { provider: 'semantic-release' } };
 
@@ -27,7 +27,7 @@ test('an optional time budget bounds every validation job', () => {
 
 test('the gate publishes a digest of every required job result', () => {
   const config = { schemaVersion: 1, execution: { strategy: 'parallel' }, components: { a: { profile: 'generic', options: { commands: ['true'] } }, b: { profile: 'generic', options: { commands: ['false'] } } } };
-  const run = simulate(generateFiles(config)['.github/workflows/ci.yml'], { event: 'pull_request' });
+  const run = simulateGenerated(generateFiles(config), { event: 'pull_request' });
   assert.equal(run.jobs['ci-gate'].result, 'failure');
   assert.match(run.jobs['ci-gate'].summary, /\| Job \| Result \|/);
   assert.match(run.jobs['ci-gate'].summary, /\| a_check \| success \|/);

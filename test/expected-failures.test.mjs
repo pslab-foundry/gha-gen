@@ -2,10 +2,10 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { simulate } from './support/simulator.mjs';
+import { simulate, simulateGenerated } from './support/simulator.mjs';
 
 const python = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.11', '3.12'], coverage: false }, execution: { failFast: true, expectedFailures: ['project_test_*_3_11'] } };
-const run = (config, options = {}) => simulate(generateFiles(config)['.github/workflows/ci.yml'], { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
+const run = (config, options = {}) => simulateGenerated(generateFiles(config), { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
 const failing311 = { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' };
 
 test('an expected failure neither fails its job nor stops later tasks, and is reported as such', () => {

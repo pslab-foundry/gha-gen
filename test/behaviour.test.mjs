@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { parse, stringify } from 'yaml';
 import { generateFiles } from '../dist/api/index.js';
-import { simulate } from './support/simulator.mjs';
+import { simulate, simulateGenerated } from './support/simulator.mjs';
 import { referenceConfigs } from './support/configs.mjs';
 
 const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
@@ -34,7 +34,7 @@ function filesFor(config) {
   for (const c of components) for (const a of c.options?.artifacts ?? []) for (const p of a.paths) files[sample(c.path ? `${c.path}/` : '', p)] = 'output';
   return files;
 }
-const simulateConfig = (config, options = {}) => simulate(workflowOf(config), {
+const simulateConfig = (config, options = {}) => simulateGenerated(generateFiles(config), {
   files: filesFor(config), ...options,
   commands: { ...defaultCommands, ...(options.commands ?? {}) },
   actions: { ...latexAction, ...(options.actions ?? {}) },
