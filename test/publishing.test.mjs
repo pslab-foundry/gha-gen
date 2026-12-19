@@ -59,7 +59,7 @@ const commands = {
   npm: logged, uv: logged, gh: logged,
   npx: 'echo "version=1.2.0" >> "$GITHUB_OUTPUT"; echo "tag=1.2.0" >> "$GITHUB_OUTPUT"',
 };
-const repository = { 'web/dist/app.js': 'x', 'jvm/gradlew': '#!/usr/bin/env bash\ntrue\n' };
+const repository = { 'web/dist/app.js': 'x', 'py/pyproject.toml': '', 'jvm/gradlew': '#!/usr/bin/env bash\ntrue\n' };
 
 test('after validation, the release job creates the release and dispatches every destination at its tag', () => {
   const r = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', commands, files: repository });
