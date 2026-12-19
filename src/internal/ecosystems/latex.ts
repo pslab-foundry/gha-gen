@@ -68,7 +68,7 @@ pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' |
 echo '${name}: '"$pages pages (limit ${d.maxPages})" >> "$GITHUB_STEP_SUMMARY"
 [ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`, undefined, `Check ${name} page limit`));
             }
-            return task(c, `compile_${name}`, runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` });
+            return task(c, `compile_${name}`, runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}`, label: `compile ${name}` });
         });
     },
 };

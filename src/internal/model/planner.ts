@@ -65,6 +65,21 @@ export function planTasks(tasks: readonly LogicalTask[], strategy: Strategy = 'b
         else
             groups.set(key, [task]);
     }
+    // Automatic groups are named by their tasks' common id prefix and runner (e.g. `py_ubuntu-latest`).
+    const taken = new Set([...tasks.map(t => t.id), ...names.values()]);
+    for (const [key, group] of groups) {
+        if (names.has(key) || group.length === 1)
+            continue;
+        const parts = group.map(t => t.id.split('_'));
+        const common = parts[0]!.filter((p, i) => parts.every(q => q[i] === p) && parts[0]!.slice(0, i).every((x, k) => parts.every(q => q[k] === x)));
+        const runner = group[0]!.runner.replace(/[^A-Za-z0-9_-]/g, '_');
+        // Ids continue with variant tokens after the runner (e.g. `3_12`), whose shared prefix would mislead.
+        let id = common.includes(runner) ? common.slice(0, common.indexOf(runner) + 1).join('_') : [...common, runner].join('_');
+        if (!validId(id) || taken.has(id))
+            id = group[0]!.id;
+        taken.add(id);
+        names.set(key, id);
+    }
     const owner = new Map<string, string>();
     for (const [key, group] of groups)
         for (const task of group)

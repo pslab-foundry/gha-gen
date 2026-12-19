@@ -4,7 +4,7 @@
   "files": {
     ".github/scripts/ci-gate-all-required-jobs-succeeded.sh": "25efd6878e829a2fc68e715166bee8afd2d63787d4fcee86c72e50bed76e08b2",
     ".github/scripts/report-task.sh": "b569c017952cce077bff0138c9fab9bfc4f4757284cfc9cea9c00b11ad51ba18",
-    ".github/workflows/ci.yml": "a30303d3be418d3e910794014a5363fefc88e97119569deeb903af732dcacf77"
+    ".github/workflows/ci.yml": "997c02d008ae3f65c65b232da959ff4907e4bf576795dbcde424644f9733ab09"
   },
   "actions": {
     ".github/scripts/ci-gate-all-required-jobs-succeeded.sh": {},

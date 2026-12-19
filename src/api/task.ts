@@ -14,7 +14,10 @@ export type Operation = {
 export type Trust = 'validation' | 'release';
 export interface LogicalTask {
     readonly id: string;
+    /** Human-readable `<component>: <label>`. */
     readonly name: string;
+    /** Short description without the component (e.g. `Python 3.12 tests on ubuntu-latest`); defaults to the id. */
+    readonly label?: string;
     readonly runner: string;
     readonly family: string;
     readonly backend: string;

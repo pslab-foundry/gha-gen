@@ -39,7 +39,7 @@ export const gradleModule: EcosystemModule = {
         const results: LogicalTask[] = [];
         const append = (task: LogicalTask) => { results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, ...(backend === 'gradle-direct' ? { setup: task.setup?.map(s => s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': !cache } } : s) } : {}) }); };
         if (build.length + check.length + lint.length) {
-            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend);
+            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend, { label: 'build and checks' });
             append({ ...b, operations: [...b.operations, ...artifacts(c, o.artifacts)] });
         }
         else if (o.artifacts !== undefined)
@@ -52,7 +52,7 @@ export const gradleModule: EcosystemModule = {
                         throw new Error(`Gradle toolchains requires task map entry ${vendor}:${version}`);
                     if (strategy === 'matrix' && Number(version) < 17)
                         throw new Error('Legacy test JVMs require explicit toolchains task map (Gradle runtime >= 17)');
-                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strategy === 'toolchains' ? strings(mapped, 'task map') : tests, strategy === 'toolchains' ? runtime : version, strategy === 'toolchains' ? runtimeVendor : vendor, backend));
+                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strategy === 'toolchains' ? strings(mapped, 'task map') : tests, strategy === 'toolchains' ? runtime : version, strategy === 'toolchains' ? runtimeVendor : vendor, backend, { label: `Java ${version} (${vendor}) tests on ${r}` }));
                 }
         if (j.extra !== undefined) {
             if (!Array.isArray(j.extra))
@@ -69,7 +69,7 @@ export const gradleModule: EcosystemModule = {
                 const properties = object(e.properties ?? {}, 'extra JVM properties');
                 const args = Object.entries(properties).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `-P${token(k, 'property')}=${token(string(v, 'property value'), 'property value')}`).join(' ');
                 for (const r of os)
-                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strings(e.tasks, 'extra JVM tasks'), extraRuntime, extraVendor, backend, {}, args));
+                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strings(e.tasks, 'extra JVM tasks'), extraRuntime, extraVendor, backend, { label: `Java ${version} (${vendor}) tests on ${r}` }, args));
             }
         }
         if (o.js !== undefined) {
@@ -78,13 +78,13 @@ export const gradleModule: EcosystemModule = {
             const property = token(string(js.nodeProperty, 'nodeProperty', 'nodeVersion'), 'nodeProperty');
             for (const r of runnerList(js.os, 'js os', os))
                 for (const v of strings(js.versions, 'Node versions', ['22', '24']).map(v => token(v, 'Node version')))
-                    append(gradle(c, `js_${suffix(r)}_${suffix(v)}`, r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, {}, `-P${property}=${v}`));
+                    append(gradle(c, `js_${suffix(r)}_${suffix(v)}`, r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, { label: `Kotlin/JS (Node ${v}) tests on ${r}` }, `-P${property}=${v}`));
         }
         if (o.native !== undefined) {
             const native = object(o.native, 'native');
             for (const [r, ts] of Object.entries(native)) {
                 runnerList([r], 'native runner', []);
-                append(gradle(c, `native_${suffix(r)}`, r, 'kotlin-native', strings(ts, 'native tasks'), runtime, runtimeVendor, backend));
+                append(gradle(c, `native_${suffix(r)}`, r, 'kotlin-native', strings(ts, 'native tasks'), runtime, runtimeVendor, backend, { label: `Kotlin/Native tests on ${r}` }));
             }
         }
         return results;

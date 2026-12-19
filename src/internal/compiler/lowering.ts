@@ -69,7 +69,8 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
             // Explicit status function avoids implicit success() suppressing independent suites.
             if (failFast && step.if !== '!cancelled()')
                 testCondition.push('success()');
-            result.push({ ...step, id: sid, name: `${task.id}: ${step.name ?? describe(step)}`, if: expression(testCondition.join(' && ')), ...(task.expectedFailure ? { 'continue-on-error': true } : {}) });
+            // Grouped jobs prefix steps with their suite; a single-suite job is named after its suite.
+            result.push({ ...step, id: sid, name: job.tasks.length > 1 ? `${(task.label ?? task.id).replace(` on ${task.runner}`, '')}: ${step.name ?? describe(step)}` : step.name ?? describe(step), if: expression(testCondition.join(' && ')), ...(task.expectedFailure ? { 'continue-on-error': true } : {}) });
             if (step.if !== '!cancelled()')
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }
@@ -114,11 +115,22 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';
 const reportUpload = (job: string, action: (id: string) => string): Step => ({ name: 'Upload task reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
+/** A single suite's name; a group lists its suites (or counts them, if too long) with the shared component and runner. */
+function jobName(tasks: readonly LogicalTask[]): string {
+    const first = tasks[0]!;
+    if (tasks.length === 1)
+        return first.name;
+    const component = (t: LogicalTask) => t.name.split(': ')[0]!;
+    const shared = tasks.every(t => component(t) === component(first)) ? component(first) : undefined;
+    const label = (t: LogicalTask) => (shared ? t.label ?? t.id : t.name).replace(` on ${first.runner}`, '');
+    const listed = `${shared ? shared + ': ' : ''}${tasks.map(label).join(', ')} on ${first.runner}`;
+    return listed.length <= 100 ? listed : `${shared ? shared + ': ' : ''}${tasks.length} suites on ${first.runner}`;
+}
 export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
     for (const j of plan.jobs) {
         const t: LogicalTask = j.tasks[0]!;
-        jobs[j.id] = { name: j.tasks.length === 1 ? t.name : `${t.family} on ${t.runner} (${j.tasks.length} tasks)`, 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast)), reportUpload(j.id, action)] };
+        jobs[j.id] = { name: jobName(j.tasks), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast)), reportUpload(j.id, action)] };
     }
     return jobs;
 }

@@ -5,7 +5,8 @@ import { boolean, id, keys, object, strings } from '../compiler/input.js';
 export const runners = ['ubuntu-latest', 'windows-latest', 'macos-latest'];
 export function suffix(value: string): string { return value.replace(/[^A-Za-z0-9_-]/g, '_'); }
 export function task(c: ModuleContext, suffixId: string, runner: string, family: string, operations: readonly Operation[], other: Partial<LogicalTask> = {}): LogicalTask {
-    return { id: `${c.id}_${suffixId}`, name: `${c.id}: ${suffixId}`, runner, family, backend: 'shell', setupKey: c.path, trust: 'validation', permissions: { contents: 'read' }, needs: [], operations, origin: c.profile, ...other };
+    const label = other.label ?? suffixId;
+    return { id: `${c.id}_${suffixId}`, name: `${c.id}: ${label}`, label, runner, family, backend: 'shell', setupKey: c.path, trust: 'validation', permissions: { contents: 'read' }, needs: [], operations, origin: c.profile, ...other };
 }
 export function command(c: ModuleContext, command: string, env?: Readonly<Record<string, string>>, name?: string): Operation { return { kind: 'command', command, cwd: c.path, ...(env ? { env } : {}), ...(name ? { name } : {}) }; }
 export function artifacts(c: ModuleContext, raw: unknown): Operation[] {

@@ -11,8 +11,8 @@ name: CI/CD
 permissions:
   contents: read
 jobs:
-  project_test_ubuntu-latest_22:
-    name: node on ubuntu-latest (2 tasks)
+  project_test_ubuntu-latest:
+    name: "project: Node 22 tests, Node 24 tests on ubuntu-latest"
     runs-on: ubuntu-26.04
     permissions:
       contents: read
@@ -24,7 +24,7 @@ jobs:
           persist-credentials: false
       - id: setup_0
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - name: "project_test_ubuntu-latest_22: Set up Node 22"
+      - name: "Node 22 tests: Set up Node 22"
         id: task_0_0
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -32,17 +32,17 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      - name: "project_test_ubuntu-latest_22: npm ci"
+      - name: "Node 22 tests: npm ci"
         id: task_0_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
         run: npm ci
         shell: bash
-      - name: "project_test_ubuntu-latest_22: npm run test"
+      - name: "Node 22 tests: npm run test"
         id: task_0_2
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
         run: npm run test
         shell: bash
-      - name: "project_test_ubuntu-latest_22: npm run check"
+      - name: "Node 22 tests: npm run check"
         id: task_0_3
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
         run: npm run check
@@ -53,9 +53,9 @@ jobs:
         shell: bash
         env:
           TASK: project_test_ubuntu-latest_22
-          JOB: project_test_ubuntu-latest_22
+          JOB: project_test_ubuntu-latest
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
-      - name: "project_test_ubuntu-latest_24: Set up Node 24"
+      - name: "Node 24 tests: Set up Node 24"
         id: task_1_0
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -63,17 +63,17 @@ jobs:
           node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
-      - name: "project_test_ubuntu-latest_24: npm ci"
+      - name: "Node 24 tests: npm ci"
         id: task_1_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
         run: npm ci
         shell: bash
-      - name: "project_test_ubuntu-latest_24: npm run test"
+      - name: "Node 24 tests: npm run test"
         id: task_1_2
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}
         run: npm run test
         shell: bash
-      - name: "project_test_ubuntu-latest_24: npm run check"
+      - name: "Node 24 tests: npm run check"
         id: task_1_3
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}
         run: npm run check
@@ -84,14 +84,14 @@ jobs:
         shell: bash
         env:
           TASK: project_test_ubuntu-latest_24
-          JOB: project_test_ubuntu-latest_22
+          JOB: project_test_ubuntu-latest
           PREVIOUS: project_test_ubuntu-latest_22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload task reports
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gha-gen-reports-project_test_ubuntu-latest_22
+          name: gha-gen-reports-project_test_ubuntu-latest
           path: ${{ runner.temp }}/gha-gen-reports
           if-no-files-found: ignore
           retention-days: 7
@@ -99,7 +99,7 @@ jobs:
     name: CI gate
     runs-on: ubuntu-26.04
     needs:
-      - project_test_ubuntu-latest_22
+      - project_test_ubuntu-latest
     if: ${{ always() }}
     permissions:
       contents: read
@@ -123,7 +123,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           REPORTS: ${{ runner.temp }}/gha-gen-reports
-          TASKS: '{"project_test_ubuntu-latest_22":"project_test_ubuntu-latest_22","project_test_ubuntu-latest_24":"project_test_ubuntu-latest_22"}'
+          TASKS: '{"project_test_ubuntu-latest_22":"project_test_ubuntu-latest","project_test_ubuntu-latest_24":"project_test_ubuntu-latest"}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
