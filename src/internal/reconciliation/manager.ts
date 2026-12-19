@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import type { ChangePlan, FileChange } from '../../api/reconciliation.js';
-import { generatedHeader } from './files.js';
+import { headerFor } from './files.js';
 const lockPath = '.github/gha-gen.lock.json';
 const version = (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
     version: string;
@@ -20,7 +20,7 @@ function actionRefs(text: string): Record<string, string> {
     return Object.fromEntries([...seen.keys()].sort().filter(path => seen.get(path)!.size === 1).map(path => [path, [...seen.get(path)!][0]!]));
 }
 function managedPath(path: string): void {
-    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path))
+    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path) && path !== '.github/renovate.json5')
         throw new Error(`Invalid managed path: ${path}`);
 }
 function safeTarget(root: string, relative: string): string {
@@ -105,7 +105,7 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
     const root = realpathSync(resolve(repository));
     for (const [p, text] of Object.entries(files)) {
         managedPath(p);
-        if (!text.startsWith(generatedHeader))
+        if (!text.startsWith(headerFor(p)))
             throw new Error(`Missing generated header for ${p}`);
     }
     const oldLock = read(root, lockPath), { files: old, actions: oldActions } = loadLock(oldLock);

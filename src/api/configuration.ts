@@ -56,6 +56,8 @@ export interface Configuration {
     };
     readonly scheduled?: string;
     readonly actions?: Readonly<Record<string, string>>;
+    /** Managed `.github/renovate.json5`: on by default; an object replaces top-level Renovate settings. */
+    readonly renovate?: boolean | Readonly<Record<string, unknown>>;
 }
 export interface ModuleContext {
     readonly id: string;

@@ -7,6 +7,7 @@ branches:
   # Feature branches are validated through their pull requests only.
   push: [master, develop]
 mergeQueue: true
+renovate: false # this repository keeps its own renovate.json
 options:
   os: [ubuntu-latest]
   versions: ['22', '24']

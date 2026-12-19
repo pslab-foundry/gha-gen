@@ -46,7 +46,7 @@ gha-gen generate
 gha-gen check
 ```
 
-`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml` and `.github/gha-gen.lock.json` to your project. Do not edit the generated workflow directly. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
+`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml`, `.github/renovate.json5` and `.github/gha-gen.lock.json` to your project. Do not edit the generated workflow directly. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
 
 ### Example: Python with uv
 

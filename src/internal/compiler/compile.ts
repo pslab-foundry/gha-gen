@@ -44,7 +44,7 @@ function pushFilters(v: unknown): { source: string; test(branch: string): boolea
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
-    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'scheduled', 'actions', 'changes'], 'configuration');
+    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
     if (config.schemaVersion !== 1)
         throw new Error('Unsupported schemaVersion; expected 1');
     const catalog = object(config.actions ?? {}, 'actions');

@@ -22,6 +22,7 @@
     "scheduled": {"type": "string", "minLength": 1},
     "changes": {"type": "object", "additionalProperties": false, "required": ["ignore"], "properties": {"ignore": {"$ref": "#/$defs/strings"}}},
     "actions": {"type": "object", "additionalProperties": {"type": "string"}},
+    "renovate": {"description": "Generate .github/renovate.json5 (default true); an object replaces top-level Renovate settings.", "oneOf": [{"type": "boolean"}, {"type": "object"}]},
     "release": {"$ref": "#/$defs/release"},
     "documentation": {"$ref": "#/$defs/documentation"}
   },
