@@ -53,7 +53,7 @@ test('generated jobs and steps use a conventional key order, descriptive names a
     }
   }
   const { workflow } = compile({ schemaVersion: 1, profile: 'generic', options: { commands: ['make ci', 'printf "%s\\n" one two\nsecond line'] } });
-  assert.deepEqual(workflow.jobs.project_check.steps.slice(1, 3).map(s => s.name), ['project_check: make ci', 'project_check: printf "%s\\n" one two …']);
+  assert.deepEqual(workflow.jobs.project_check.steps.slice(1, 3).map(s => s.name), ['make ci', 'printf "%s\\n" one two …']);
 });
 test('generated steps never contain empty env or with maps', () => {
   for (const { name, config } of referenceConfigs())
