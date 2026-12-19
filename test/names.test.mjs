@@ -32,3 +32,8 @@ test('grouped jobs list their suites, and steps of single-suite jobs are not pre
   const alone = Object.values(jobs({ ...single, profile: 'generic', options: { commands: ['echo hello'] } }))[0];
   assert.ok(alone.steps.some(s => s.name === 'echo hello'), alone.steps.map(s => s.name).join('\n'));
 });
+
+test('automatic groups are identified by their shared task id prefix and runner', () => {
+  const ids = Object.keys(jobs({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['3.12', '3.13'] } }));
+  assert.ok(ids.includes('project_ubuntu-latest') && ids.includes('project_test_windows-latest'), String(ids));
+});

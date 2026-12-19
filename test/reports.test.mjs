@@ -25,9 +25,9 @@ test('the gate digest lists every logical task with its job and result', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
   const summary = r.jobs['ci-gate'].summary;
   assert.match(summary, /\| Task \| Job \| Result \|/);
-  assert.match(summary, /\| project_check \| project_check \| success \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| project_check \| failure \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| project_check \| success \|/);
+  assert.match(summary, /\| project_check \| project_ubuntu-latest \| success \|/);
+  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| project_ubuntu-latest \| failure \|/);
+  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| project_ubuntu-latest \| success \|/);
   assert.equal(r.jobs['ci-gate'].result, 'failure');
 });
 

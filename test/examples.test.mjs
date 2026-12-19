@@ -25,5 +25,5 @@ test('catalog actions are pinned to full commit SHAs and annotated with their re
  const text=generateFiles({schemaVersion:1,profile:'python-uv',options:{os:['ubuntu-latest'],versions:['3.12']}})['.github/workflows/ci.yml'];
  const uses=[...text.matchAll(/uses: (\S+)(.*)$/gm)];assert.ok(uses.length);
  for(const [,ref,rest] of uses){assert.match(ref,/@[0-9a-f]{40}$/);assert.match(rest,/^ # v?\d+\.\d+\.\d+$/);}
- assert.equal(parseConfiguration(text.split('\n').slice(1).join('\n'),'w.yaml').jobs.project_check.steps[0].uses.includes('#'),false);
+ assert.equal(Object.values(parseConfiguration(text.split('\n').slice(1).join('\n'),'w.yaml').jobs)[0].steps[0].uses.includes('#'),false);
 });
