@@ -117,6 +117,10 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml` (simulated and linted; not yet run against real registries)
 - [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows with failure issues and manual retry
 - [ ] Acceptance coverage of every built-in profile and option, split over several scratch repositories where needed
+  - [ ] `gha-gen-acceptance`: one component per ecosystem on all three OSes, expected failure, version sets, timestamp release, timeouts from history
+  - [ ] Kotlin: kotlin-mpp with JS and host-specific Native, toolchains with legacy JVMs, direct Gradle backend
+  - [ ] LaTeX: paper, presentation and proposal profiles with Make, latexmk (page limits, variants) and DanySK backends
+  - [ ] Delivery: managed semantic-release with GHCR, GitHub Packages (npm, Maven) and TestPyPI publication, failure issues and retry; docs and Pages; change detection and merge queue
 
 ## Prototype acceptance
 - [x] Build/test and package locally; verify a fresh checkout can run the packaged CLI
