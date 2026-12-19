@@ -55,13 +55,18 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
     const execution = object(config.execution ?? {}, 'execution');
-    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'groups', 'expectedFailures'], 'execution');
+    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'timeouts', 'groups', 'expectedFailures'], 'execution');
     const expectedFailures = strings(execution.expectedFailures, 'execution expectedFailures', []);
     const groups = Object.fromEntries(Object.entries(object(execution.groups ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
     const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
     const timeout = execution.timeoutMinutes;
     if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 360))
         throw new Error('timeoutMinutes must be an integer in 1..360');
+    const timeouts = Object.entries(object(execution.timeouts ?? {}, 'execution timeouts')).map(([glob, minutes]) => {
+        if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 360)
+            throw new Error(`execution timeouts ${glob}: expected an integer in 1..360`);
+        return { glob, minutes };
+    });
     const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact'] as const, 'by-runtime');
     const failFast = boolean(execution.failFast, 'failFast');
     const branches = object(config.branches ?? {}, 'branches');
@@ -127,6 +132,14 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (timeout !== undefined)
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = { ...job, 'timeout-minutes': timeout };
+    // Later patterns win, so specific overrides can follow broad ones.
+    for (const { glob, minutes } of timeouts) {
+        const matched = Object.keys(jobs).filter(key => pattern(glob).test(key));
+        if (!matched.length)
+            throw new Error(`execution timeouts: pattern ${glob} matches no job`);
+        for (const key of matched)
+            jobs[key] = { ...jobs[key]!, 'timeout-minutes': minutes };
+    }
     const needs = Object.keys(jobs);
     const gate: Job = { name: 'CI gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
             // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.

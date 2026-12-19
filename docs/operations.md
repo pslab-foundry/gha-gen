@@ -29,6 +29,8 @@ Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text 
 
 `gha-gen explain` reports the number of logical validation tasks, physical validation jobs and total workflow jobs. `gha-gen plan` exposes the full task allocation, including backend options. `gha-gen graph` emits a DOT graph that can be rendered with Graphviz. Use `parallel` as a baseline, then compare `by-runtime` or `compact` for the same coverage configuration. Measure aggregate runner minutes, critical-path duration, cache hit rates and outcome completeness using actual workflow runs. Reduced allocations are not evidence of proportional cost or latency reduction.
 
+Once a few runs have succeeded, `gha-gen timeouts` (with an authenticated GitHub CLI in a clone of the repository) prints an `execution.timeouts` snippet from their job durations. Review it, merge it into the configuration and regenerate.
+
 ## Known operational constraints
 
 - Configurations are YAML or JSON; workflows are YAML. Discovery uses conservative file heuristics: it reads simple `requires-python` bounds (`>=`, `>`, `<`, `<=`, `~=`) to suggest CPython versions, picks `build`, `lint`, `check` and `test` npm scripts that exist, and detects the Kotlin Multiplatform plugin in root build scripts. It does not inspect Gradle tasks, interpret other PEP 440 specifiers or infer complete monorepo layouts.

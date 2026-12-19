@@ -6,7 +6,8 @@ import { stringify } from 'yaml';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
 import type { Configuration } from './api/configuration.js';
-import { applyChanges, builtinModules, compile, emitYaml, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
+import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
+import type { HistoricJob } from './api/index.js';
 import { configurationFiles } from './internal/configuration/reader.js';
 const help = `gha-gen <command> [--root DIR] [--config FILE]
 
@@ -20,12 +21,13 @@ render                Print generated YAML to stdout
 diff                  Preview managed-file changes (no writes)
 check                 Exit 1 if generated files drift or conflict
 generate              Apply safe managed-file changes
+timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
 Configuration is trusted repository YAML or JSON. Generated workflows are committed.
 `;
 function main(): number {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -111,6 +113,30 @@ function main(): number {
                 }
             }
             console.log('Workflow structural validation passed.');
+            return 0;
+        }
+        case 'timeouts': {
+            const count = Number(values.runs ?? '20');
+            if (!Number.isInteger(count) || count < 1 || count > 100)
+                throw new Error('--runs must be an integer in 1..100');
+            // gh fills {owner}/{repo} from the repository's remote.
+            const api = (path: string): unknown => {
+                const r = spawnSync('gh', ['api', path], { cwd: root, encoding: 'utf8' });
+                if (r.error)
+                    throw r.error;
+                if (r.status !== 0)
+                    throw new Error(`gh api ${path} failed: ${r.stderr.trim()}`);
+                return JSON.parse(r.stdout);
+            };
+            const runs = (api(`repos/{owner}/{repo}/actions/workflows/ci.yml/runs?status=success&per_page=${count}`) as { workflow_runs: { id: unknown }[] }).workflow_runs;
+            const history = runs.map(run => {
+                if (!Number.isInteger(run.id))
+                    throw new Error('Unexpected run id from gh');
+                return (api(`repos/{owner}/{repo}/actions/runs/${String(run.id)}/jobs?per_page=100`) as { jobs: HistoricJob[] }).jobs;
+            });
+            const estimates = estimateTimeouts(compilation, history);
+            console.log(`# Estimated from ${runs.length} successful runs; jobs with fewer than 3 successful runs, or renamed since, are omitted.`);
+            process.stdout.write(stringify({ execution: { timeouts: estimates } }));
             return 0;
         }
         case 'generate':

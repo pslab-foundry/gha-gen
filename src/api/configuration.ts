@@ -46,6 +46,8 @@ export interface Configuration {
         readonly failFast?: boolean;
         /** Task id patterns (`*` wildcard) of known-to-fail combinations. */
         readonly expectedFailures?: readonly string[];
+        /** Job id patterns (`*` wildcard) to `timeout-minutes`, overriding `timeoutMinutes`. */
+        readonly timeouts?: Readonly<Record<string, number>>;
     };
     readonly branches?: {
         readonly stable?: readonly string[];

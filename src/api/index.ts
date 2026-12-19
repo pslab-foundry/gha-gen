@@ -13,3 +13,5 @@ export { reconcile, applyChanges } from '../internal/reconciliation/manager.js';
 export { inspectRepository } from '../internal/reconciliation/discovery.js';
 export { parseConfiguration } from '../internal/configuration/reader.js';
 export { selectValidation } from '../internal/compiler/changes.js';
+export type { HistoricJob } from './history.js';
+export { estimateTimeouts } from '../internal/compiler/timeouts.js';

@@ -91,6 +91,7 @@ See the [configuration reference](docs/configuration.md) and [complete examples]
 | `validate [--actionlint] [--zizmor]` | Run structural validation and optional installed external linters |
 | `diff` | Preview managed-file changes |
 | `generate` | Create, update and remove owned files safely |
+| `timeouts [--runs N]` | Suggest per-job `execution.timeouts` from recent successful runs (uses `gh`) |
 | `check` | Return a nonzero exit code when generated files drift or conflict |
 
 All commands accept `--root DIR` and `--config FILE`. Without `--config`, the CLI uses whichever single file among `gha.config.yaml`, `gha.config.yml` and `gha.config.json` exists in the selected root, and refuses to guess when several exist. YAML and JSON are equivalent; the format follows the file extension. Editors can use the [configuration schema](schemas/config.schema.json) for both, e.g. with a `# yaml-language-server: $schema=...` comment.
