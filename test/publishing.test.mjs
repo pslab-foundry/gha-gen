@@ -77,7 +77,7 @@ test('publication workflows set the released version and publish from the tag', 
   const expectations = {
     npmjs: ['npm version 1.2.0 --no-git-tag-version', 'npm publish --provenance --access public'],
     pypi: ['uv version 1.2.0', 'uv build', 'uv publish --trusted-publishing always'],
-    dockerhub: ['docker build --tag docker.io/example/app:1.2.0 --tag docker.io/example/app:latest .', 'docker push --all-tags docker.io/example/app'],
+    dockerhub: ['docker build --label org.opencontainers.image.source=https://github.com/owner/repo --tag docker.io/example/app:1.2.0 --tag docker.io/example/app:latest .', 'docker push --all-tags docker.io/example/app'],
   };
   for (const [id, expected] of Object.entries(expectations)) {
     const r = publish(id);

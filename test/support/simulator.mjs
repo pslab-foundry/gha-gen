@@ -390,7 +390,7 @@ function runJob(id, job, { workflow, base, handlers, root, bin, store, log, arti
       const processEnv = {
         PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}`, HOME: process.env.HOME ?? temp, LANG: 'C.UTF-8', CI: 'true',
         GITHUB_ACTIONS: 'true', GITHUB_EVENT_NAME: base.github.event_name, GITHUB_REF: base.github.ref, GITHUB_SHA: base.github.sha,
-        GITHUB_REPOSITORY: base.github.repository, GITHUB_RUN_ID: base.github.run_id, GITHUB_WORKSPACE: workspace,
+        GITHUB_REPOSITORY: base.github.repository, GITHUB_SERVER_URL: 'https://github.com', GITHUB_RUN_ID: base.github.run_id, GITHUB_WORKSPACE: workspace,
         GITHUB_OUTPUT: outputFile, GITHUB_ENV: envOut, GITHUB_STEP_SUMMARY: summaryFile, RUNNER_TEMP: temp, RUNNER_OS: 'Linux', SIM_LOG: log,
         ...Object.fromEntries(Object.entries(env).map(([k, v]) => [k, toText(v)])),
       };
