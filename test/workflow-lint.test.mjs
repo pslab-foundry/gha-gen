@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { defaultActions } from '../dist/internal/compiler/catalog.js';
+import { defaultActions, runnerImages } from '../dist/internal/compiler/catalog.js';
 import { linter, referenceConfigs } from './support/configs.mjs';
 
 const configs = referenceConfigs();
@@ -16,6 +16,8 @@ function renderAll(t) {
   const dir = mkdtempSync(join(tmpdir(), 'gha-lint-'));
   t.after(() => rmSync(dir, { recursive: true, force: true }));
   mkdirSync(join(dir, '.github/workflows'), { recursive: true });
+  // actionlint releases lag GitHub's runner images; declare the catalog's images so new ones are not flagged.
+  writeFileSync(join(dir, '.github/actionlint.yaml'), `self-hosted-runner:\n  labels: ${JSON.stringify(Object.values(runnerImages))}\n`);
   const files = configs.map(({ name, config }) => {
     const file = join(dir, '.github/workflows', `${name}.yml`);
     writeFileSync(file, generateFiles(config)['.github/workflows/ci.yml']);
