@@ -2,6 +2,7 @@ import type { EcosystemModule, ModuleContext } from '../../api/configuration.js'
 import type { LogicalTask } from '../../api/task.js';
 import type { Step } from '../../api/workflow.js';
 import { choice, keys, object, runnerList, string, strings, token, boolean } from '../compiler/input.js';
+import { expandVersions } from '../compiler/runtimes.js';
 import { artifacts, command, runners, suffix, task } from './common.js';
 function gradle(c: ModuleContext, label: string, runner: string, family: string, tasks: string[], runtime: string, vendor: string, backend: string, extra: Partial<LogicalTask> = {}, property?: string): LogicalTask {
     const cmd = './gradlew ' + tasks.map(t => { if (!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))
@@ -21,7 +22,7 @@ export const gradleModule: EcosystemModule = {
         keys(j, ['runtime', 'runtimeVendor', 'versions', 'vendors', 'strategy', 'taskMap', 'extra'], 'java');
         const runtime = token(string(j.runtime, 'java runtime', '21'), 'java runtime');
         const runtimeVendor = token(string(j.runtimeVendor, 'java runtime vendor', 'temurin'), 'vendor');
-        const versions = strings(j.versions, 'java versions', ['17', '21', '25']).map(v => token(v, 'Java version'));
+        const versions = expandVersions('java', strings(j.versions, 'java versions', ['17', '21', '25']), 'java versions').map(v => token(v, 'Java version'));
         const vendors = strings(j.vendors, 'java vendors', ['temurin']).map(v => token(v, 'Java vendor'));
         const strategy = choice(j.strategy, 'java strategy', ['matrix', 'toolchains'] as const, 'matrix');
         const map = object(j.taskMap ?? {}, 'java task map');

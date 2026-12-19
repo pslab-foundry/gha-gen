@@ -62,6 +62,19 @@ A job contains independent suites with identical prerequisites. No mode promises
 
 Runner options accept GitHub's floating labels. Generation resolves them to the image they currently select, so a generated workflow keeps its image until it is regenerated: `ubuntu-latest` → `ubuntu-26.04`, `windows-latest` → `windows-2025`, `macos-latest` → `macos-26` (arm64), `macos-latest-large` → `macos-26-large` (x64), `macos-latest-xlarge` → `macos-26-xlarge`. Concrete and self-hosted labels pass through unchanged. Other labels containing `latest` are rejected. Job ids and names keep the configured label. The mapping ships with gha-gen releases. actionlint releases may not know the newest images yet; declare them under `self-hosted-runner.labels` in `.github/actionlint.yaml`.
 
+## Runtime version sets
+
+`versions` of the Node and Python profiles and `java.versions` of the Gradle profiles accept exact versions and sets. Sets are expanded when generating, against the supported (not end-of-life) release lines gha-gen knows:
+
+| Entry | Meaning | Example (December 2026) |
+|---|---|---|
+| `"3.12"`, `"24"` | that exact version, as written | `3.12` |
+| `">=22"`, `">=22.x"` | every supported major from 22 up to the latest | Node `22`, `24`, `26` |
+| `">=3.13"`, `">=3.13.x"` | every supported minor from 3.13 up to the latest | Python `3.13`, `3.14`, `3.15` |
+| `"lts>=17"` | every supported LTS line from 17 up to the latest | Java `17`, `21`, `25` |
+
+Known lines: Node 22, 24, 26 (all LTS); Python 3.11–3.15 (no LTS, so `lts>=` is rejected); Java 8, 11, 17, 21, 25 (LTS) and 27. End-of-life lines below a bound are skipped. A set that matches no known line is an error. Entries combine in order without duplicates, and the first resulting version stays the baseline (e.g. for Python coverage). The release lines ship with gha-gen releases, so regenerate after upgrading gha-gen to pick up new lines. Setup actions still resolve each line to its latest patch release at run time.
+
 ## Gradle profiles
 
 `kotlin-jvm`, `gradle-plugin`, `kotlin-mpp` and `kotlin-mpp-native` expect a checked-in Gradle wrapper. `kotlin-mpp-native` is a naming convenience: explicitly declare Native tests to activate them.
