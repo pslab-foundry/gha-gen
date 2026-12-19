@@ -102,6 +102,18 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] kt-mpp metadata adapter, Java/Maven, Rust/Cargo, Go, C/C++, Docker, additional profiles
 - [ ] Weighted scheduling and cross-repository updates via Renovate
 
+## M11 — Adoption feedback (acceptance repository review, December 2026)
+- [ ] Bot-maintainable action pins: keep `@<sha> # <tag>` (Renovate-native; tag refs would leave stale SHA comments and fail zizmor), and let generate/check keep action refs that bots updated in generated workflows
+- [ ] Generated Renovate configuration, enabled by default, tracking generated workflow pins and configuration pins
+- [ ] Runner labels such as `ubuntu-latest` accepted in configuration and resolved to concrete images (`ubuntu-24.04`) at generation time
+- [ ] Runtime version sets resolved at generation time against a versioned catalog: exact versions, all majors from X, all minors from X.Y, all LTS from X; open ranges default to the latest version in range
+- [ ] Known-to-fail OS/runtime combinations: run them, expect failure, and report (without blocking) when they start passing
+- [ ] Readable workflows: multi-line scripts emitted as managed files under `.github/scripts` and referenced from steps; meaningful workflow/job/step names and IDs
+- [ ] Timeout estimation from past CI runs (and optionally local timing), suggesting `timeoutMinutes`
+- [ ] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml`
+- [ ] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel jobs with failure notification and manual retry
+- [ ] Acceptance coverage of every built-in profile and option, split over several scratch repositories where needed
+
 ## Prototype acceptance
 - [x] Build/test and package locally; verify a fresh checkout can run the packaged CLI
 - [x] No changes to remote repositories; Git history included in ZIP
