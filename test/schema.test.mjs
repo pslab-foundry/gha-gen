@@ -23,3 +23,9 @@ test('the configuration schema accepts a Renovate switch or settings object', ()
   for (const renovate of [true, false, { extends: ['config:best-practices'] }]) assert.ok(validate({ ...base, renovate }), JSON.stringify(validate.errors));
   assert.equal(validate({ ...base, renovate: 'yes' }), false);
 });
+
+test('the configuration schema accepts expected failure patterns', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  assert.ok(validate({ ...base, execution: { expectedFailures: ['py_test_windows*'] } }), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, execution: { expectedFailures: 'py_*' } }), false);
+});
