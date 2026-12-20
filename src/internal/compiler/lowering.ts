@@ -114,7 +114,7 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));
     }
     const check = runs.length === 1 ? runs[0]! : failFast ? runs.join(' && ') : `status=0; ${runs.map(r => `${r} || status=1`).join('; ')}; exit "$status"`;
-    return [{ name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': check, 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
+    return [...(first.setup ?? []), { name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': check, 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';
 // Named after the job's first task rather than the job, so matrix cells upload distinct artifacts.

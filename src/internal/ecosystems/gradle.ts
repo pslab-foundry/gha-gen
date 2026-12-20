@@ -1,7 +1,7 @@
 import type { EcosystemModule, ModuleContext } from '../../api/configuration.js';
 import type { LogicalTask } from '../../api/task.js';
 import type { Step } from '../../api/workflow.js';
-import { choice, keys, object, runnerList, string, strings, token, boolean } from '../compiler/input.js';
+import { choice, keys, object, runnerList, setup, string, strings, token, boolean } from '../compiler/input.js';
 import { expandVersions } from '../compiler/runtimes.js';
 import { artifacts, command, runners, task } from './common.js';
 function gradle(c: ModuleContext, stage: 'build' | 'test', runner: string, family: string, tasks: string[], runtime: string, vendor: string, backend: string, extra: Partial<LogicalTask> = {}, property?: string): LogicalTask {
@@ -14,7 +14,8 @@ export const gradleModule: EcosystemModule = {
     profiles: ['kotlin-jvm', 'kotlin-mpp', 'kotlin-mpp-native', 'gradle-plugin'],
     contribute(c) {
         const o = c.options;
-        keys(o, ['os', 'runner', 'backend', 'java', 'tasks', 'js', 'native', 'artifacts', 'retryAttempts', 'cache'], 'Gradle options');
+        keys(o, ['os', 'runner', 'backend', 'java', 'tasks', 'js', 'native', 'artifacts', 'retryAttempts', 'cache', 'setup'], 'Gradle options');
+        const shared = setup(o.setup, 'Gradle setup');
         const backend = choice(o.backend, 'Gradle backend', ['danysk', 'direct'] as const, 'danysk') === 'danysk' ? 'gradle-danysk' : 'gradle-direct';
         const os = runnerList(o.os, 'Gradle os', runners);
         const runner = runnerList([string(o.runner, 'Gradle runner', 'ubuntu-latest')], 'Gradle runner', [])[0]!;
@@ -39,7 +40,10 @@ export const gradleModule: EcosystemModule = {
         keys(t, ['build', 'check', 'lint', 'test'], 'Gradle tasks');
         const build = strings(t.build, 'build', ['assemble'], true), check = strings(t.check, 'check', ['check'], true), lint = strings(t.lint, 'lint', [], true), tests = strings(t.test, 'test', [c.profile.startsWith('kotlin-mpp') ? 'jvmTest' : 'test']);
         const results: LogicalTask[] = [];
-        const append = (task: LogicalTask) => { results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, ...(backend === 'gradle-direct' ? { setup: task.setup?.map(s => s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': !cache } } : s) } : {}) }); };
+        const append = (task: LogicalTask) => {
+            const own = backend === 'gradle-direct' ? task.setup?.map(s => s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': !cache } } : s) : task.setup;
+            results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, setup: [...shared, ...(own ?? [])] });
+        };
         if (build.length + check.length + lint.length) {
             const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend, check.length + lint.length ? { note: 'with checks' } : {});
             append({ ...b, operations: [...b.operations, ...artifacts(c, o.artifacts)] });

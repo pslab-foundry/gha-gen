@@ -115,6 +115,7 @@ Known lines: Node 22, 24, 26 (all LTS); Python 3.11–3.15 (no LTS, so `lts>=` i
 | `java.extra` | Additional explicit suites, described below |
 | `js` | Optional `{os,versions,tasks,nodeProperty}` |
 | `native` | Optional map runner label → list of Gradle test tasks |
+| `setup` | Steps run in every Gradle job before its suites, e.g. tools or native libraries the tests need; same format as the generic profile |
 | `artifacts` | Artifacts from primary build; see common artifact settings |
 
 Build, check and lint lists can be empty, provided some logical validation remains. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
@@ -274,7 +275,7 @@ Each publication workflow checks out the tag (`refs/tags/<tag>`, so only tags ar
 | `pypi` | `component` (`python-uv`), `repository` (`pypi` or `testpypi`), `secrets` | `uv version <v>`, `uv build`, `uv publish` with trusted publishing, or `secrets: {UV_PUBLISH_TOKEN: PYPI_TOKEN}`. Register the workflow file and environment as a trusted publisher |
 | `gradle` | `component` (Gradle profile), `tasks`, `registry`, `javaVersion` (`21`), `javaVendor` (`temurin`), `secrets` | `./gradlew -Pversion=<v> <tasks>` with `secrets` mapped to environment variables (e.g. `ORG_GRADLE_PROJECT_*` for Maven Central credentials and signing keys). `registry: github` adds `GITHUB_TOKEN` and `packages: write` for GitHub Packages. The build must honour the `version` property |
 | `docker` | `image` (`registry/namespace/name`), `context` (`.`), `file`, `secrets: {username, password}` | `docker build` tagged `<v>` and `latest`, labelled `org.opencontainers.image.source` with the repository URL (which lets the workflow token push a new GHCR package), `docker push --all-tags`. `ghcr.io` images without secrets use the workflow token with `packages: write` |
-| `command` | `command`, `setup`, `secrets`, `permissions` (`packages`, `id-token`, `attestations`: `true`) | Any other registry: the command runs with `VERSION` set |
+| `command` | `command`, `runner` (the release runner), `setup`, `secrets`, `permissions` (`contents`, `packages`, `id-token`, `attestations`: `true`) | Any other registry, or files built at the tag: the command runs with `VERSION` set and the workflow token as `GITHUB_TOKEN` and `GH_TOKEN`. `contents: true` lets it attach files to the GitHub release (`gh release upload "$VERSION" …` with plain version tags); `runner` builds them on another host |
 
 `gha-gen secrets` lists the secrets these workflows reference that are not set yet, and can upload them from an env file. Destination ids are lowercase letters, digits and hyphens. Every publication job has `contents: read`, plus the permissions in the table; the calling job grants the same. The npm, pypi and Gradle steps run in the component's directory.
 

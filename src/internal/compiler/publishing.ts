@@ -63,7 +63,7 @@ else {
 console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");
 JS`;
 /** Steps, permissions and environment of one destination. */
-function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions } {
+function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions; runner?: string } {
     const d = object(raw, `publish ${id}`);
     const type = string(d.type, `publish ${id} type`);
     const component = (): ComponentInfo => {
@@ -153,15 +153,17 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
             };
         }
         case 'command': {
-            keys(d, ['type', 'command', 'setup', 'secrets', 'permissions'], `publish ${id}`);
+            keys(d, ['type', 'command', 'runner', 'setup', 'secrets', 'permissions'], `publish ${id}`);
             const p = object(d.permissions ?? {}, `publish ${id} permissions`);
-            keys(p, ['packages', 'id-token', 'attestations'], `publish ${id} permissions`);
+            keys(p, ['contents', 'packages', 'id-token', 'attestations'], `publish ${id} permissions`);
             const permissions: Record<string, 'write'> = {};
             for (const [k, v] of Object.entries(p))
                 if (boolean(v, `publish ${id} permission ${k}`))
                     permissions[k] = 'write';
-            const secrets = secretMap(d.secrets);
-            return { permissions: { contents: 'read', ...permissions }, steps: [...setup(d.setup, `publish ${id} setup`), run('Publish', string(d.command, `publish ${id} command`), '.', Object.keys(secrets).length ? secrets : undefined)] };
+            // The workflow token makes the granted permissions usable, by gh (GH_TOKEN) and by other tools (GITHUB_TOKEN).
+            const env = { ...secretMap(d.secrets), GITHUB_TOKEN: expression('github.token'), GH_TOKEN: expression('github.token') };
+            const runner = d.runner === undefined ? undefined : runnerList([string(d.runner, `publish ${id} runner`)], `publish ${id} runner`, [])[0]!;
+            return { permissions: { contents: 'read', ...permissions }, steps: [...setup(d.setup, `publish ${id} setup`), run('Publish', string(d.command, `publish ${id} command`), '.', env)], ...(runner ? { runner } : {}) };
         }
         default:
             throw new Error(`publish ${id}: unknown type ${type}; expected npm, pypi, gradle, docker or command`);
@@ -191,7 +193,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
     for (const [id, d] of Object.entries(publish)) {
         if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
             throw new Error(`publish ${id}: ids are lowercase letters, digits and hyphens`);
-        const { steps, permissions } = destination(id, d, components, action);
+        const { steps, permissions, runner: own } = destination(id, d, components, action);
         const file = `publish-${id}.yml`;
         // A called workflow reads repository secrets only when passed; environment secrets take precedence.
         const secrets = [...new Set([...JSON.stringify(steps).matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]!))];
@@ -204,7 +206,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
             permissions: {},
             jobs: {
                 publish: {
-                    name: 'Publish', 'runs-on': runner, permissions, environment: id,
+                    name: 'Publish', 'runs-on': own ?? runner, permissions, environment: id,
                     concurrency: { group: `publish-${id}-${expression('inputs.tag')}`, 'cancel-in-progress': false },
                     steps: [{ ...checkout(action), with: { 'persist-credentials': false, ref: `refs/tags/${expression('inputs.tag')}` } },
                         { name: 'Read the released version', shell: 'bash', env: { TAG: expression('inputs.tag') }, run: version }, ...steps],
