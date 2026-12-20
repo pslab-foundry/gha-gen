@@ -129,7 +129,9 @@ test('a failed dispatcher job fails the gate instead of silently skipping valida
 
 test('semantic-release runs only for pushes to release branches or explicit manual dispatch', () => {
   const config = { ...python(), release: { provider: 'semantic-release', manual: true, secrets: { PYPI_TOKEN: 'PYPI_TOKEN' } }, branches: { stable: ['main'] } };
-  const cases = [['push', 'refs/heads/main', 'success'], ['push', 'refs/heads/feature', 'skipped'], ['pull_request', 'refs/pull/1/merge', 'skipped'], ['workflow_dispatch', 'refs/heads/main', 'success'], ['workflow_dispatch', 'refs/heads/feature', 'skipped']];
+  // Feature branch pushes do not trigger the workflow at all; their pull requests validate them.
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature' }).triggered, false);
+  const cases = [['push', 'refs/heads/main', 'success'], ['pull_request', 'refs/pull/1/merge', 'skipped'], ['workflow_dispatch', 'refs/heads/main', 'success'], ['workflow_dispatch', 'refs/heads/feature', 'skipped']];
   for (const [event, ref, expected] of cases) {
     const run = simulateConfig(config, { event, ref, secrets: { PYPI_TOKEN: 'token' } });
     assert.equal(run.jobs.release.result, expected, `${event} ${ref}`);
@@ -174,10 +176,10 @@ test('grouped Gradle suites run through the backend action and report each outco
   assert.equal(run.jobs['ci-gate'].result, 'failure');
 });
 
-test('tag pushes do not re-run validation; branch pushes and pull requests do', () => {
+test('tag pushes do not re-run validation; stable branch pushes and pull requests do', () => {
   const config = python({ release: { provider: 'semantic-release' } });
   assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/tags/v1.2.3' }).triggered, false);
-  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature/a' }).triggered, true);
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/master' }).triggered, true);
   assert.equal(simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/7/merge' }).triggered, true);
 });
 

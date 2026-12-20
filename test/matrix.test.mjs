@@ -6,7 +6,8 @@ import { compile, generateFiles } from '../dist/api/index.js';
 
 const config = strategy => ({
   schemaVersion: 1,
-  execution: { strategy, expectedFailures: ['py_test_windows-latest_3_14'] },
+  // Equal budgets: matrices and other strategies default to different ones.
+  execution: { strategy, timeoutMinutes: 30, expectedFailures: ['py_test_windows-latest_3_14'] },
   components: {
     py: { profile: 'python-uv', path: 'py', options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['3.12', '3.13', '3.14'] } },
     web: { profile: 'node-npm', path: 'web', options: { os: ['ubuntu-latest', 'macos-latest'], versions: ['22', '24'] } },
