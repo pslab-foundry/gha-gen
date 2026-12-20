@@ -122,7 +122,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml` (simulated and linted; not yet run against real registries)
 - [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows ~~with failure issues and manual retry~~
   - [x] Publication workflows called by the CI workflow (reusable workflows): parallel destinations, a red run until all publish, retry by re-running failed jobs or dispatching with a tag, one deployment per destination environment, release summary with every destination's result (simulated and linted)
-  - [ ] Checked on real runners in the acceptance repositories
+  - [x] Checked on real runners (`gha-gen-acceptance-generic`): GHCR and a command destination in parallel, a failed destination failing the run and the summary, "Re-run failed jobs" re-running only that destination with the release's tag, deployments recorded per environment (with the branch as their ref)
 - [ ] Acceptance coverage of every built-in profile and option, in one scratch repository per profile (`pslab-foundry/gha-gen-acceptance-<profile>`) plus the multi-ecosystem `gha-gen-acceptance`
   - [x] `gha-gen-acceptance`: one component per ecosystem on Ubuntu, Windows and macOS, the expected Python 3.13 failure, timestamp release
   - [x] Kotlin: kotlin-jvm (LTS set on Ubuntu and Windows), kotlin-mpp (direct backend, Kotlin/JS on two Node versions, compact allocation), kotlin-mpp-native (Linux, Windows and macOS Native, Java 11 through toolchains), gradle-plugin (TestKit, lint task, parallel allocation)
@@ -138,10 +138,11 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [x] Conflicts ask whether to overwrite or cancel; non-interactive runs fail unless `--overwrite` is given
 - [ ] Stage-first naming: tasks carry stage, component, platform and variant; one convention for task ids (`test.windows.py3.15`), job ids (`test-windows`), job names (`Test · Windows 2025 · Python 3.13–3.15`), step names relative to their job, matrix keys, the gate summary (one grid per stage) and `graph` (one cluster per stage)
   - [x] Generated, simulated and linted; old id patterns answered with the closest current id
-  - [ ] Checked on real runners in the acceptance repositories
+  - [x] Checked on real runners (`gha-gen-acceptance-generic`, sequential profile); other acceptance repositories not yet regenerated
 - [ ] Every branch push validated, only fork pull requests validated by their own run (`pullRequests: external`, default; `all` keeps validating every pull request); team pull request runs skip validation behind a `Gate · on push` gate; outdated runs of pull requests and non-stable branches are cancelled
   - [x] Generated, simulated and linted
-  - [ ] Checked on real runners (gate name expression, required `Gate` satisfied by the push run)
+  - [x] Checked on real runners: the push run validates the branch behind `Gate`, the team pull request run skips validation behind `Gate · on push`
+  - [ ] A ruleset requiring `Gate` on a public acceptance repository (private repositories on this plan offer no rulesets)
 - [ ] Secrets setup (`gha-gen secrets`)
   - [x] Report the secrets the workflows reference that are missing from the repository, organization and job environments; `--stub` writes them to an env file (default `.env`, `--file`) without touching existing values
   - [ ] `--set` uploads the missing ones through `gh secret set` via stdin (verified with a stubbed `gh` only)
