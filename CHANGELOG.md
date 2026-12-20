@@ -1,3 +1,9 @@
+## [2.2.0](https://github.com/pslab-foundry/gha-gen/compare/2.1.0...2.2.0) (2026-12-20)
+
+### Features
+
+* name a single-component stage's jobs without the component; drop "(with checks)" ([d0dd5dd](https://github.com/pslab-foundry/gha-gen/commit/d0dd5dd5db15c20091379559fbfe193c379d2eda))
+
 ## [2.1.0](https://github.com/pslab-foundry/gha-gen/compare/2.0.0...2.1.0) (2026-12-20)
 
 ### Features
