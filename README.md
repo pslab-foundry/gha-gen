@@ -1,5 +1,6 @@
 # gha-gen
 
+[![npm](https://img.shields.io/npm/v/@pslab-foundry/gha-gen.svg)](https://www.npmjs.com/package/@pslab-foundry/gha-gen)
 [![CI](https://github.com/pslab-foundry/gha-gen/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/pslab-foundry/gha-gen/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
@@ -59,12 +60,7 @@ npx gha-gen secrets --stub                  # list the secrets they still need i
 
 Commit the configuration with everything it generates. `gha-gen check` fails when the files drift from the configuration.
 
-Requires Node.js 22 or newer. Releases are currently published to GitHub Packages, which needs the scope mapped and a token with `read:packages`:
-
-```sh
-echo "@pslab-foundry:registry=https://npm.pkg.github.com" >> .npmrc
-echo "//npm.pkg.github.com/:_authToken=\${GITHUB_TOKEN}" >> ~/.npmrc
-```
+Requires Node.js 22 or newer. Releases are published to npm and, as a mirror, to GitHub Packages.
 
 ## Profiles
 
