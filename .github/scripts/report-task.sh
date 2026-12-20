@@ -22,5 +22,5 @@ if [ -n "${JUNIT:-}" ]; then
   done) || true
 fi
 mkdir -p "$reports"
-printf '{"task":"%s","job":"%s","result":"%s"}\n' "$TASK" "$JOB" "$result" > "$reports/$TASK.json"
+printf '{"task":"%s","result":"%s"}\n' "$TASK" "$result" > "$reports/$TASK.json"
 [ "$result" != failure ] || exit 1

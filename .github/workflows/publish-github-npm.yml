@@ -19,7 +19,7 @@ jobs:
       - name: Require a release tag
         run: case "$GITHUB_REF" in refs/tags/*) ;; *) echo "::error::Run this workflow on a release tag"; exit 1;; esac
         shell: bash
-      - name: Checkout exact workflow revision
+      - name: Check out
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:

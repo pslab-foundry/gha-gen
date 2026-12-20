@@ -10,6 +10,7 @@ import type { Configuration } from './api/configuration.js';
 import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
 import type { HistoricJob } from './api/index.js';
 import { configurationFiles } from './internal/configuration/reader.js';
+import { jobParts, namingFor, stageRank } from './internal/compiler/naming.js';
 import { describeUses, parseEnvFile, referencedSecrets, stubEnvFile } from './internal/secrets/secrets.js';
 const help = `gha-gen <command> [--root DIR] [--config FILE]
 
@@ -32,6 +33,28 @@ timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
 Configuration is trusted repository YAML or JSON. Generated workflows are committed.
 `;
+/** DOT graph of the workflow: one cluster per stage, nodes labelled with what their cluster does not say, the gate as a diamond. */
+function graph(c: ReturnType<typeof compile>): string {
+    const q = JSON.stringify;
+    const naming = namingFor(c.tasks);
+    const lines = ['digraph workflow {', '  rankdir=LR;'];
+    const clusters = new Map<string, string[]>();
+    for (const job of [...c.plan.jobs].sort((a, b) => stageRank(a.tasks[0]!) - stageRank(b.tasks[0]!))) {
+        const { stage, parts, note } = jobParts(job.tasks, naming);
+        const label = (parts.length ? parts.join('\\n') : stage) + note;
+        clusters.set(stage, [...clusters.get(stage) ?? [], `    ${q(job.id)} [label=${q(label).replaceAll('\\\\', '\\')}];`]);
+    }
+    for (const [stage, nodes] of clusters)
+        lines.push(`  subgraph ${q('cluster_' + stage.toLowerCase().replace(/[^a-z0-9]+/g, '_'))} {`, `    label=${q(stage)};`, ...nodes, '  }');
+    for (const [id, job] of Object.entries(c.workflow.jobs))
+        if (!c.plan.jobs.some(j => j.id === id))
+            lines.push(`  ${q(id)} [label=${q(job.name ?? id)}${id === 'gate' ? ', shape=diamond' : ''}];`);
+    for (const [id, job] of Object.entries(c.workflow.jobs))
+        for (const n of job.needs ?? [])
+            lines.push(`  ${q(n)} -> ${q(id)};`);
+    return [...lines, '}'].join('\n');
+}
+
 async function main(): Promise<number> {
     const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
@@ -92,13 +115,7 @@ async function main(): Promise<number> {
             return 0;
         }
         case 'graph': {
-            console.log('digraph workflow {');
-            for (const [id, job] of Object.entries(compilation.workflow.jobs)) {
-                console.log(`  ${JSON.stringify(id)};`);
-                for (const n of job.needs ?? [])
-                    console.log(`  ${JSON.stringify(n)} -> ${JSON.stringify(id)};`);
-            }
-            console.log('}');
+            console.log(graph(compilation));
             return 0;
         }
         case 'validate': {

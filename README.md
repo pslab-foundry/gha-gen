@@ -76,7 +76,7 @@ gha-gen check
 }
 ```
 
-This produces twelve logical interpreter/OS tests plus one static-check task. By default, the first Linux interpreter also collects coverage instead of running a redundant ordinary test. The tests and static check are allocated to three OS-specific jobs, plus a stable validation gate. Each interpreter has a separate environment and shares uv's dependency cache.
+This produces twelve logical interpreter/OS tests plus one static-check task. By default, the first Linux interpreter also collects coverage instead of running a redundant ordinary test. The static check gets its own job and the tests one job per OS, plus a stable validation gate. Jobs are named stage first, then platform and runtimes, as in `Test · Windows 2025 · Python 3.11–3.14`, and the gate's summary shows one grid of results per stage. Each interpreter has a separate environment and shares uv's dependency cache.
 
 ## Profiles
 

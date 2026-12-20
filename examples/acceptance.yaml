@@ -6,7 +6,7 @@ branches:
 execution:
   timeoutMinutes: 20
   # The scratch repository's Python 3.13 test fails on purpose.
-  expectedFailures: ['py_test_*_3_13']
+  expectedFailures: ['py.test.*.py3.13']
 changes:
   ignore: [README.md]
 components:

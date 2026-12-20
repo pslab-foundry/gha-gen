@@ -25,8 +25,7 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
     for (const [id, job] of Object.entries(workflow.jobs)) {
         const steps = job.steps.map((step): Step => {
             if (multiline(step.run) && step.shell === 'bash') {
-                // Task steps are named `<task>: <step>`; the job id already identifies the task.
-                const path = file(step.run.trimEnd() + '\n', `${id}-${(step.name ?? step.id ?? 'run').replace(/^[\w-]+: /, '')}`);
+                const path = file(step.run.trimEnd() + '\n', `${id}-${step.name ?? step.id ?? 'run'}`);
                 // Relative paths would resolve against the step's working directory.
                 return { ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
             }

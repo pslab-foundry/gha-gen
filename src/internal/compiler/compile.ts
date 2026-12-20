@@ -4,6 +4,7 @@ import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { pattern, planTasks } from '../model/planner.js';
 import { foldMatrices } from './matrix.js';
+import { gridCell, jobName, namingFor, stageRank } from './naming.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
@@ -49,6 +50,15 @@ function pushFilters(v: unknown, fallback: readonly string[]): { source: string;
         const regex = new RegExp(`^${source.replace(/[.]/g, '\\.').replace(/\*\*|\*/g, m => m === '**' ? '.*' : '[^/]*')}$`);
         return { source, test: (branch: string) => regex.test(branch) };
     });
+}
+/** Suggests the current id for a pattern written for an earlier id scheme, by shared words and numbers. */
+// shortcut: token overlap, not a full mapping of the old ids; enough to point at the renamed task.
+function hint(glob: string, tasks: readonly LogicalTask[]): string {
+    const words = (s: string) => s.toLowerCase().match(/[a-z]+|\d+/g) ?? [];
+    const wanted = new Set(words(glob));
+    const score = (t: LogicalTask) => words(t.id).filter(w => wanted.has(w)).length - words(t.id).filter(w => !wanted.has(w)).length / 10;
+    const best = [...tasks].sort((a, b) => score(b) - score(a))[0];
+    return best && score(best) > 0 ? ` (task ids look like ${best.id}; did you mean it?)` : '';
 }
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
@@ -108,6 +118,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     }
     if (!tasks.length)
         throw new Error('No validation tasks');
+    // A single-component repository leaves the component out of names and ids.
+    if (Object.keys(components).length === 1) {
+        const bare = (id: string) => id.replace(/^[^.]+\.(?=.)/, '');
+        tasks.splice(0, tasks.length, ...tasks.map(t => t.component === undefined ? t : { ...t, id: bare(t.id), component: undefined, needs: t.needs.map(bare) }));
+    }
     for (const t of tasks) {
         if (t.trust !== 'validation' || Object.values(t.permissions).includes('write') || t.condition)
             throw new Error(`Component task ${t.id} must be unconditional and read-only; use isolated deployment modules for privileged operations`);
@@ -118,22 +133,26 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     for (const glob of expectedFailures) {
         const matched = tasks.filter(t => pattern(glob).test(t.id));
         if (!matched.length)
-            throw new Error(`execution expectedFailures: pattern ${glob} matches no task`);
+            throw new Error(`execution expectedFailures: pattern ${glob} matches no task${hint(glob, tasks)}`);
         for (const t of matched)
             tasks[tasks.indexOf(t)] = { ...t, expectedFailure: true };
     }
+    for (const [g, globs] of Object.entries(groups))
+        for (const glob of globs)
+            if (!tasks.some(t => pattern(glob).test(t.id)))
+                throw new Error(`execution groups ${g}: pattern ${glob} matches no task${hint(glob, tasks)}`);
     // Matrices start from one job per task and fold the jobs that differ only in task, runner and runtime.
     const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
     const lowered = lowerPlan(planned, action, failFast);
-    const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast) : { plan: planned, jobs: lowered };
-    const reserved = ['ci-gate', 'docs-build', 'pages-deploy', 'release', 'dispatch'];
+    const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
+    const reserved = ['gate', 'docs', 'pages', 'release', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
     const docs = documentationJobs(config.documentation, stable, action);
     if (docs.build) {
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(docs.build)))
             throw new Error('Documentation validation must not request secrets');
-        jobs['docs-build'] = docs.build;
+        jobs.docs = docs.build;
     }
     const managed = release?.managed === true ? managedRelease(config.release, stable, jobs, infos, action) : undefined;
     if (release && release.managed !== undefined && typeof release.managed !== 'boolean')
@@ -159,16 +178,22 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
             jobs[key] = { ...jobs[key]!, 'timeout-minutes': minutes };
     }
     const needs = Object.keys(jobs);
-    const gate: Job = { name: 'CI gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
+    // Gate grid: each task's job and cell, in stage order.
+    const naming = namingFor(tasks);
+    const owners = plan.jobs.flatMap(j => j.tasks.map(t => ({ t, job: j.id }))).sort((a, b) => stageRank(a.t) - stageRank(b.t));
+    const grid = Object.fromEntries(owners.map(({ t, job }) => [t.id, [job, ...gridCell(t, naming)]]));
+    // Matrix job names hold matrix expressions, which the gate cannot evaluate, so task jobs are named from their tasks.
+    const names = Object.fromEntries(needs.filter(k => k !== 'dispatch').map(k => { const p = plan.jobs.find(j => j.id === k); return [k, p ? jobName(p.tasks, naming) : jobs[k]!.name ?? k]; }));
+    const gate: Job = { name: 'Gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
             // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
             { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
-            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(Object.fromEntries(plan.jobs.flatMap(j => j.tasks.map(t => [t.id, j.id])))) }, run: gateCommand(Boolean(dispatch)) },
+            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(grid), JOBS: JSON.stringify(names) }, run: gateCommand(Boolean(dispatch)) },
         ] };
-    jobs['ci-gate'] = gate;
+    jobs.gate = gate;
     if (delivery)
         jobs.release = dispatch ? requireValidation(delivery) : delivery;
     if (docs.deploy)
-        jobs['pages-deploy'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
+        jobs.pages = dispatch ? requireValidation(docs.deploy) : docs.deploy;
     // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
     const triggers: Record<string, YamlValue> = { push: { branches: push.map(p => p.source) }, pull_request: {}, workflow_dispatch: {} };
     if (boolean(config.mergeQueue, 'mergeQueue'))

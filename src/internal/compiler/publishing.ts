@@ -198,7 +198,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
     const download: Step[] = assets.map(name => ({ name: `Download release asset ${name}`, uses: action('download'), with: { name, path: `${assetsDir}/${name}` } }));
     const dispatch = Object.keys(workflows).map(file => `gh workflow run ${file} --ref "$TAG"`).join('\n');
     const job: Job = {
-        name: 'Release', 'runs-on': runner, needs: ['ci-gate'], if: publishCondition(branches, boolean(r.manual, 'release manual')),
+        name: 'Release', 'runs-on': runner, needs: ['gate'], if: publishCondition(branches, boolean(r.manual, 'release manual')),
         permissions: { contents: 'write', ...(dispatch ? { actions: 'write' } : {}) },
         concurrency: { group: 'release', 'cancel-in-progress': false },
         outputs: { version: expression('steps.release.outputs.version'), tag: expression('steps.release.outputs.tag') },

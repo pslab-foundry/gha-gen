@@ -20,7 +20,7 @@ export const latexModule: EcosystemModule = {
                 throw new Error('DanySK LaTeX discovery scans repository root; use another backend in subdirectories');
             if (o.documents !== undefined || o.command !== undefined || o.apt !== undefined)
                 throw new Error('DanySK LaTeX backend uses automatic discovery, not explicit documents or apt');
-            return [task(c, 'compile', runner, 'latex', [{ kind: 'steps', steps: [{ name: 'Compile LaTeX documents', uses: c.action('latex') }] }, command(c, `set -euo pipefail
+            return [task(c, 'build', runner, 'latex', [{ kind: 'steps', steps: [{ name: 'Compile LaTeX documents', uses: c.action('latex') }] }, command(c, `set -euo pipefail
 output=build/gha-gen-pdfs
 mkdir -p "$output"
 count=0
@@ -41,7 +41,7 @@ done <<< "$LATEX_SUCCESSES"
         if (backend === 'make') {
             if (o.documents !== undefined)
                 throw new Error('Make backend delegates document selection to the command');
-            return [task(c, 'compile', runner, 'latex', [command(c, string(o.command, 'LaTeX command', 'make ci')), ...artifacts(c, o.artifacts ?? [{ name: `${c.id}_pdfs`, paths: ['build/**/*.pdf'] }])], { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` })];
+            return [task(c, 'build', runner, 'latex', [command(c, string(o.command, 'LaTeX command', 'make ci')), ...artifacts(c, o.artifacts ?? [{ name: `${c.id}_pdfs`, paths: ['build/**/*.pdf'] }])], { setup: setupSteps, setupKey: `latex:${c.path}:${backend}` })];
         }
         if (o.command !== undefined)
             throw new Error('Use make or generic profile for custom commands');
@@ -69,7 +69,7 @@ pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' |
 echo '${name}: '"$pages pages (limit ${d.maxPages})" >> "$GITHUB_STEP_SUMMARY"
 [ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`, undefined, `Check ${name} page limit`));
             }
-            return task(c, `compile_${name}`, runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}`, label: `compile ${name}` });
+            return task(c, 'build', runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}`, variant: { family: name, kind: 'doc', slug: name } });
         });
     },
 };

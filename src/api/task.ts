@@ -12,12 +12,34 @@ export type Operation = {
     readonly steps: readonly Step[];
 };
 export type Trust = 'validation' | 'release';
+/** Conceptual CI stage, in pipeline order. */
+export type Stage = 'build' | 'check' | 'test' | 'docs' | 'release' | 'publish';
+export const stages: readonly Stage[] = ['build', 'check', 'test', 'docs', 'release', 'publish'];
+/** What a task specializes beyond its platform: a runtime (`Python 3.12`, `Java 21 (Zulu)`) or a document. */
+export interface Variant {
+    /** Display family, e.g. `Python`, `Java`, `JS on Node`, `Native`, or a document id. */
+    readonly family: string;
+    readonly version?: string;
+    /** Distinguishes variants of one family and version (e.g. a JVM vendor); named only when a workflow uses several. */
+    readonly qualifier?: string;
+    /** Short family slug for ids, e.g. `py`, `java`. */
+    readonly kind: string;
+    /** Id fragment, e.g. `py3.12`, `java21-zulu`. */
+    readonly slug: string;
+    /** Values job matrices may vary, e.g. `{ python: '3.12' }`. */
+    readonly matrix?: Readonly<Record<string, string>>;
+}
 export interface LogicalTask {
     readonly id: string;
-    /** Human-readable `<component>: <label>`. */
-    readonly name: string;
-    /** Short description without the component (e.g. `Python 3.12 tests on ubuntu-latest`); defaults to the id. */
-    readonly label?: string;
+    /** Stage the task belongs to; defaults to `test`. Jobs never mix stages. */
+    readonly stage?: Stage;
+    /** Component id, in repositories with several components. */
+    readonly component?: string;
+    /** Set when the task is one of per-platform replicas: its runner is part of its identity. */
+    readonly platform?: boolean;
+    readonly variant?: Variant;
+    /** A deviation from the task's siblings, shown in parentheses (e.g. `coverage`). */
+    readonly note?: string;
     readonly runner: string;
     readonly family: string;
     readonly backend: string;
@@ -34,8 +56,6 @@ export interface LogicalTask {
     readonly condition?: string;
     /** `find -path` patterns, relative to the workspace and starting with `./`, of JUnit XML files the task writes. */
     readonly junit?: readonly string[];
-    /** Runtime values that distinguish this task from its siblings (e.g. `{ python: '3.12' }`); job matrices vary them. */
-    readonly variant?: Readonly<Record<string, string>>;
     /** Known to fail: run without blocking; a pass is reported as `unexpected-pass` with a warning. */
     readonly expectedFailure?: boolean;
 }

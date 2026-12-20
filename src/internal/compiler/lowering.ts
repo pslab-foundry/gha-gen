@@ -1,8 +1,10 @@
 import type { ExecutionPlan, LogicalTask, PlannedJob, Operation } from '../../api/task.js';
 import type { Job, Step } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
+import { jobName, namingFor, taskPrefix } from './naming.js';
+import type { Naming } from './naming.js';
 export const shQuote = (s: string): string => "'" + s.replaceAll("'", "'\"'\"'") + "'";
-export const checkout = (action: (id: string) => string): Step => ({ name: 'Checkout exact workflow revision', id: 'checkout', uses: action('checkout'), with: { 'persist-credentials': false } });
+export const checkout = (action: (id: string) => string): Step => ({ name: 'Check out', id: 'checkout', uses: action('checkout'), with: { 'persist-credentials': false } });
 /** A short human-readable label: the first command line, or the action. */
 function describe(step: Step): string {
     if (step.run === undefined)
@@ -20,7 +22,7 @@ function asSteps(op: Operation): readonly Step[] {
 export const reportScriptPath = '.github/scripts/report-task.sh';
 /**
  * Records one task: summary line, JUnit files written since the previous task's record (grouped jobs share a
- * workspace), and a JSON record. Inputs: TASK, JOB, TASK_RESULT, optional PREVIOUS, JUNIT (`find -path`
+ * workspace), and a JSON record. Inputs: TASK, TASK_RESULT, optional PREVIOUS, JUNIT (`find -path`
  * patterns, one per line) and EXPECTED_FAILURE. Fails when the task failed and was not expected to.
  * shortcut: mtime attribution; a suite that leaves results up to date (e.g. Gradle cache hits) reports no tests.
  */
@@ -47,20 +49,22 @@ if [ -n "\${JUNIT:-}" ]; then
   done) || true
 fi
 mkdir -p "$reports"
-printf '{"task":"%s","job":"%s","result":"%s"}\\n' "$TASK" "$JOB" "$result" > "$reports/$TASK.json"
+printf '{"task":"%s","result":"%s"}\\n' "$TASK" "$result" > "$reports/$TASK.json"
 [ "$result" != failure ] || exit 1
 `;
 /** Static inputs of the report script for one task (ids are validated identifiers). */
-function reportEnv(task: LogicalTask, job: string, previous: LogicalTask | undefined): Record<string, string> {
-    return { TASK: task.id, JOB: job, ...(previous ? { PREVIOUS: previous.id } : {}), ...(task.junit?.length ? { JUNIT: task.junit.join('\n') } : {}), ...(task.expectedFailure ? { EXPECTED_FAILURE: 'true' } : {}) };
+function reportEnv(task: LogicalTask, previous: LogicalTask | undefined): Record<string, string> {
+    return { TASK: task.id, ...(previous ? { PREVIOUS: previous.id } : {}), ...(task.junit?.length ? { JUNIT: task.junit.join('\n') } : {}), ...(task.expectedFailure ? { EXPECTED_FAILURE: 'true' } : {}) };
 }
-function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
+function ordinarySteps(job: PlannedJob, failFast: boolean, naming: Naming): Step[] {
     const result: Step[] = [];
     const first = job.tasks[0]!;
     const sharedSetup = first.setup ?? [];
     result.push(...sharedSetup.map((s, i) => ({ ...s, id: `setup_${i}` })));
     const setupOk = ['steps.checkout.outcome == \'success\'', ...sharedSetup.map((_, i) => `steps.setup_${i}.outcome == 'success'`)];
     for (const [index, task] of job.tasks.entries()) {
+        // Grouped jobs prefix steps with what tells their task apart (`3.12 › Test`); single-task jobs need no prefix.
+        const named = (name: string) => job.tasks.length > 1 ? `${taskPrefix(task, job.tasks, naming)} › ${name}` : name;
         const previous: string[] = [];
         let n = 0;
         for (const step of task.operations.flatMap(asSteps)) {
@@ -69,13 +73,12 @@ function ordinarySteps(job: PlannedJob, failFast: boolean): Step[] {
             // Explicit status function avoids implicit success() suppressing independent suites.
             if (failFast && step.if !== '!cancelled()')
                 testCondition.push('success()');
-            // Grouped jobs prefix steps with their suite; a single-suite job is named after its suite.
-            result.push({ ...step, id: sid, name: job.tasks.length > 1 ? `${(task.label ?? task.id).replace(` on ${task.runner}`, '')}: ${step.name ?? describe(step)}` : step.name ?? describe(step), if: expression(testCondition.join(' && ')), ...(task.expectedFailure ? { 'continue-on-error': true } : {}) });
+            result.push({ ...step, id: sid, name: named(step.name ?? describe(step)), if: expression(testCondition.join(' && ')), ...(task.expectedFailure ? { 'continue-on-error': true } : {}) });
             if (step.if !== '!cancelled()')
                 previous.push(`steps.${sid}.outcome == 'success'`);
         }
         // Static task IDs only; outcome expression evaluated as env, not shell interpolation.
-        result.push({ name: `Report ${task.id}`, if: '!cancelled()', shell: 'bash', env: { ...reportEnv(task, job.id, job.tasks[index - 1]), TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `bash ${reportScriptPath}` });
+        result.push({ name: named('Report'), if: '!cancelled()', shell: 'bash', env: { ...reportEnv(task, job.tasks[index - 1]), TASK_RESULT: expression(`${[...setupOk, ...previous].join(' && ')} && 'success' || 'failed-or-skipped'`) }, run: `bash ${reportScriptPath}` });
     }
     return result;
 }
@@ -106,7 +109,7 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
             throw new Error(`Gradle task ${task.id} requires a command`);
         const script = commands.map(op => op.kind === 'command' ? op.command : '').join(' && ');
         // Known-to-fail suites run once.
-        const env = { ...reportEnv(task, job.id, job.tasks[index - 1]), ATTEMPTS: String(task.expectedFailure ? 1 : attempts) };
+        const env = { ...reportEnv(task, job.tasks[index - 1]), ATTEMPTS: String(task.expectedFailure ? 1 : attempts) };
         runs.push(`${Object.entries(env).map(([k, v]) => `${k}=${shQuote(v)}`).join(' ')} bash "$GITHUB_WORKSPACE/${gradleScriptPath}" ${shQuote(script)}`);
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));
     }
@@ -114,23 +117,14 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
     return [{ name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': check, 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';
-const reportUpload = (job: string, action: (id: string) => string): Step => ({ name: 'Upload task reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
-/** A single suite's name; a group lists its suites (or counts them, if too long) with the shared component and runner. */
-function jobName(tasks: readonly LogicalTask[]): string {
-    const first = tasks[0]!;
-    if (tasks.length === 1)
-        return first.name;
-    const component = (t: LogicalTask) => t.name.split(': ')[0]!;
-    const shared = tasks.every(t => component(t) === component(first)) ? component(first) : undefined;
-    const label = (t: LogicalTask) => (shared ? t.label ?? t.id : t.name).replace(` on ${first.runner}`, '');
-    const listed = `${shared ? shared + ': ' : ''}${tasks.map(label).join(', ')} on ${first.runner}`;
-    return listed.length <= 100 ? listed : `${shared ? shared + ': ' : ''}${tasks.length} suites on ${first.runner}`;
-}
+// Named after the job's first task rather than the job, so matrix cells upload distinct artifacts.
+const reportUpload = (job: PlannedJob, action: (id: string) => string): Step => ({ name: 'Upload reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job.tasks[0]!.id, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
 export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
+    const naming = namingFor(plan.jobs.flatMap(j => j.tasks));
     for (const j of plan.jobs) {
         const t: LogicalTask = j.tasks[0]!;
-        jobs[j.id] = { name: jobName(j.tasks), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast)), reportUpload(j.id, action)] };
+        jobs[j.id] = { name: jobName(j.tasks, naming), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast, naming)), reportUpload(j, action)] };
     }
     return jobs;
 }

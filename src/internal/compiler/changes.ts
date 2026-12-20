@@ -10,13 +10,28 @@ export function selectValidation(files: unknown, ignore: readonly string[]): boo
     }
     return files.some(f => typeof f !== 'object' || f === null || !ignored(f.filename) || (f.status === 'renamed' && typeof f.previous_filename !== 'string') || (f.previous_filename !== undefined && !ignored(f.previous_filename)));
 }
-// Writes a Markdown digest of the required job results to the job summary and the log.
-// When task records were downloaded, it adds a task-level table covering every planned task.
-const digest = `const digest=jobs=>{const fs=require("node:fs"); const out=[]; const rows=Object.entries(jobs).map(([id,j])=>"| "+id+" | "+j.result+" |"); out.push("| Job | Result |","|---|---|",...rows);
+// Writes a Markdown digest to the job summary and the log: a heading with the outcome, then one grid per stage
+// (rows: component and platform; columns: variant) from the downloaded task records, and the jobs without tasks.
+// TASKS maps task ids to [job, stage, row, column]; JOBS maps job ids to names.
+const digest = `const digest=jobs=>{const fs=require("node:fs"); const out=[]; const grid=JSON.parse(process.env.TASKS), names=JSON.parse(process.env.JOBS);
 const results={}; try { for (const f of fs.readdirSync(process.env.REPORTS)) if (f.endsWith(".json")) { const r=JSON.parse(fs.readFileSync(process.env.REPORTS+"/"+f,"utf8")); results[r.task]=r.result; } } catch {}
 const count=(x,tag)=>x.split("<"+tag).length-1;
-const tests=task=>{ const dir=process.env.REPORTS+"/"+task+".junit"; if (!fs.existsSync(dir)) return ""; let t=0,f=0,s=0; for (const n of fs.readdirSync(dir)) { const x=fs.readFileSync(dir+"/"+n,"utf8"); t+=count(x,"testcase"); f+=count(x,"failure")+count(x,"error"); s+=count(x,"skipped"); } return (t-f-s)+" passed, "+f+" failed, "+s+" skipped"; };
-if (Object.keys(results).length) { out.push("","| Task | Job | Result | Tests |","|---|---|---|---|"); for (const [task,job] of Object.entries(JSON.parse(process.env.TASKS))) out.push("| "+task+" | "+job+" | "+(results[task]??"not reported")+" | "+tests(task)+" |"); }
+const tests=task=>{ const dir=process.env.REPORTS+"/"+task+".junit"; if (!fs.existsSync(dir)) return ""; let t=0,f=0,s=0; for (const n of fs.readdirSync(dir)) { const x=fs.readFileSync(dir+"/"+n,"utf8"); t+=count(x,"testcase"); f+=count(x,"failure")+count(x,"error"); s+=count(x,"skipped"); } return " "+(t-f-s)+"/"+(t-s); };
+const icons={success:"✅",failure:"❌","expected-failure":"⚠️ expected failure","unexpected-pass":"⚠️ unexpected pass",skipped:"⏭ skipped",cancelled:"🚫 cancelled"};
+const show=r=>icons[r]??r??"–";
+const failed=Object.values(jobs).filter(j=>!["success","skipped"].includes(j.result)).length;
+out.push("## CI "+(failed?"❌ "+failed+" failed job"+(failed>1?"s":""):"✅"),"");
+const stages={}; if (Object.keys(results).length) for (const [task,[job,stage,row,col]] of Object.entries(grid)) (stages[stage]??=[]).push({task,row,col});
+for (const [stage,list] of Object.entries(stages)) {
+  const cell=x=>x?show(results[x.task]??"not reported")+tests(x.task):"";
+  const rows=[...new Set(list.map(x=>x.row))], cols=[...new Set(list.map(x=>x.col))];
+  if (list.length===1 && !rows[0] && !cols[0]) { out.push("**"+stage+"** "+cell(list[0]),""); continue; }
+  out.push("**"+stage+"**","","| "+[" ",...cols.map(c=>c||"Result")].join(" | ")+" |","|"+"---|".repeat(cols.length+1));
+  for (const r of rows) out.push("| "+[r,...cols.map(c=>cell(list.find(x=>x.row===r&&x.col===c)))].join(" | ")+" |");
+  out.push("");
+}
+const covered=new Set(Object.keys(stages).length?Object.values(grid).map(g=>g[0]):[]);
+for (const [id,j] of Object.entries(jobs)) if (!covered.has(id)) out.push("**"+(names[id]??id)+"** "+show(j.result),"");
 console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");};`;
 const gateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); const dispatcher=jobs.dispatch; delete jobs.dispatch; digest(jobs);
 const run=dispatcher?.outputs?.run; if(dispatcher?.result!=="success" || !["true","false"].includes(run)) process.exit(1);

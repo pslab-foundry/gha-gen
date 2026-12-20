@@ -1,13 +1,14 @@
 import type { ExecutionPlan, LogicalTask, Strategy } from '../../api/task.js';
 import { topologicalOrder } from './graph.js';
 import { validId } from './validation.js';
+import { jobIds } from './naming.js';
 export interface PlanOptions {
     /** Manual allocation: job id -> task id patterns (`*` matches any characters). */
     readonly groups?: Readonly<Record<string, readonly string[]>>;
 }
-/** Fields that must be equal for tasks to share a job; `family` only matters for by-runtime grouping. */
+/** Fields that must be equal for tasks to share a job (stages never mix); `family` only matters for by-runtime grouping. */
 const compatibility = (task: LogicalTask, family: string): string => JSON.stringify([
-    task.runner, family, task.backend, task.setupKey, Object.entries(task.backendOptions ?? {}).sort(), task.trust,
+    task.stage ?? '', task.runner, family, task.backend, task.setupKey, Object.entries(task.backendOptions ?? {}).sort(), task.trust,
     Object.entries(task.permissions).sort(), [...new Set(task.needs)].sort(), task.condition ?? '', task.setup ?? [],
 ]);
 export const pattern = (glob: string): RegExp => new RegExp(`^${glob.split('*').map(s => s.replace(/[.+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`);
@@ -41,7 +42,7 @@ export function planTasks(tasks: readonly LogicalTask[], strategy: Strategy = 'b
     const groups = new Map<string, LogicalTask[]>();
     const names = new Map<string, string>();
     for (const task of ordered) {
-        if (!validId(task.id))
+        if (!/^[A-Za-z_][A-Za-z0-9_.-]*$/.test(task.id))
             throw new Error(`Invalid task id: ${task.id}`);
         if (!task.operations.length)
             throw new Error(`Task ${task.id} has no operations`);
@@ -65,25 +66,13 @@ export function planTasks(tasks: readonly LogicalTask[], strategy: Strategy = 'b
         else
             groups.set(key, [task]);
     }
-    // Automatic groups are named by their tasks' common id prefix and runner (e.g. `py_ubuntu-latest`).
-    const taken = new Set([...tasks.map(t => t.id), ...names.values()]);
-    for (const [key, group] of groups) {
-        if (names.has(key) || group.length === 1)
-            continue;
-        const parts = group.map(t => t.id.split('_'));
-        const common = parts[0]!.filter((p, i) => parts.every(q => q[i] === p) && parts[0]!.slice(0, i).every((x, k) => parts.every(q => q[k] === x)));
-        const runner = group[0]!.runner.replace(/[^A-Za-z0-9_-]/g, '_');
-        // Ids continue with variant tokens after the runner (e.g. `3_12`), whose shared prefix would mislead.
-        let id = common.includes(runner) ? common.slice(0, common.indexOf(runner) + 1).join('_') : [...common, runner].join('_');
-        if (!validId(id) || taken.has(id))
-            id = group[0]!.id;
-        taken.add(id);
-        names.set(key, id);
-    }
+    // Automatic groups get the shortest stage/component/platform/variant id that tells them apart.
+    const ids = jobIds([...groups.values()], [...groups.keys()].map(k => names.get(k)));
+    [...groups.keys()].forEach((key, i) => names.set(key, ids[i]!));
     const owner = new Map<string, string>();
     for (const [key, group] of groups)
         for (const task of group)
-            owner.set(task.id, names.get(key) ?? group[0]!.id);
-    const jobs = [...groups].map(([key, group]) => ({ id: names.get(key) ?? group[0]!.id, tasks: group, needs: [...new Set(group.flatMap(t => t.needs.map(d => owner.get(d)!)))].sort() }));
+            owner.set(task.id, names.get(key)!);
+    const jobs = [...groups].map(([key, group]) => ({ id: names.get(key)!, tasks: group, needs: [...new Set(group.flatMap(t => t.needs.map(d => owner.get(d)!)))].sort() }));
     return { strategy, jobs: topologicalOrder(jobs, j => j.id, j => j.needs) };
 }

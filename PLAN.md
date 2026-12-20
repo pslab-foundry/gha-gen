@@ -115,7 +115,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Known-to-fail OS/runtime combinations: run them, expect failure, and report (without blocking) when they start passing
 - [x] Readable workflows
   - [x] Multi-line scripts emitted as managed files under `.github/scripts`, shared where identical or parameterised
-  - [x] Descriptive job and step names; automatic groups identified by shared task id prefix and runner
+  - [x] ~~Descriptive job and step names; automatic groups identified by shared task id prefix and runner~~ (superseded by stage-first naming)
 - [ ] Timeout estimation
   - [x] Per-job `execution.timeouts`; `gha-gen timeouts` estimates them from past successful runs
   - [ ] Estimation from local timing
@@ -134,6 +134,9 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] Regeneration keeps user edits of generated files
   - [x] Three-way merge of the previous generated output (kept in the lock), the edited file and the new output: action versions, commands, added steps and jobs survive
   - [x] Conflicts ask whether to overwrite or cancel; non-interactive runs fail unless `--overwrite` is given
+- [ ] Stage-first naming: tasks carry stage, component, platform and variant; one convention for task ids (`test.windows.py3.15`), job ids (`test-windows`), job names (`Test · Windows 2025 · Python 3.13–3.15`), step names relative to their job, matrix keys, the gate summary (one grid per stage) and `graph` (one cluster per stage)
+  - [x] Generated, simulated and linted; old id patterns answered with the closest current id
+  - [ ] Checked on real runners in the acceptance repositories
 - [ ] Secrets setup (`gha-gen secrets`)
   - [x] Report the secrets the workflows reference that are missing from the repository, organization and job environments; `--stub` writes them to an env file (default `.env`, `--file`) without touching existing values
   - [ ] `--set` uploads the missing ones through `gh secret set` via stdin (verified with a stubbed `gh` only)

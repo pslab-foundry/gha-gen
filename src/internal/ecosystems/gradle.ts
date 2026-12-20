@@ -3,12 +3,12 @@ import type { LogicalTask } from '../../api/task.js';
 import type { Step } from '../../api/workflow.js';
 import { choice, keys, object, runnerList, string, strings, token, boolean } from '../compiler/input.js';
 import { expandVersions } from '../compiler/runtimes.js';
-import { artifacts, command, runners, suffix, task } from './common.js';
-function gradle(c: ModuleContext, label: string, runner: string, family: string, tasks: string[], runtime: string, vendor: string, backend: string, extra: Partial<LogicalTask> = {}, property?: string): LogicalTask {
+import { artifacts, command, runners, task } from './common.js';
+function gradle(c: ModuleContext, stage: 'build' | 'test', runner: string, family: string, tasks: string[], runtime: string, vendor: string, backend: string, extra: Partial<LogicalTask> = {}, property?: string): LogicalTask {
     const cmd = './gradlew ' + tasks.map(t => { if (!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))
         throw new Error(`Unsafe Gradle task: ${t}`); return t; }).join(' ') + ' --parallel --continue' + (property ? ' ' + property : '');
     const setup: Step[] = backend === 'gradle-direct' ? [{ name: 'Set up Java', uses: c.action('java'), with: { 'java-version': runtime, distribution: vendor } }, { name: 'Set up Gradle', uses: c.action('setup-gradle') }] : [];
-    return task(c, label, runner, family, [command(c, cmd)], { backend, setup, setupKey: `gradle:${c.path}:${runtime}:${vendor}`, backendOptions: { 'java-version': runtime, 'java-distribution': vendor, 'working-directory': c.path }, junit: [`./${c.path === '.' ? '' : c.path + '/'}*build/test-results/*.xml`], ...extra });
+    return task(c, stage, runner, family, [command(c, cmd)], { backend, setup, setupKey: `gradle:${c.path}:${runtime}:${vendor}`, backendOptions: { 'java-version': runtime, 'java-distribution': vendor, 'working-directory': c.path }, junit: [`./${c.path === '.' ? '' : c.path + '/'}*build/test-results/*.xml`], ...extra });
 }
 export const gradleModule: EcosystemModule = {
     profiles: ['kotlin-jvm', 'kotlin-mpp', 'kotlin-mpp-native', 'gradle-plugin'],
@@ -24,6 +24,8 @@ export const gradleModule: EcosystemModule = {
         const runtimeVendor = token(string(j.runtimeVendor, 'java runtime vendor', 'temurin'), 'vendor');
         const versions = expandVersions('java', strings(j.versions, 'java versions', ['17', '21', '25']), 'java versions').map(v => token(v, 'Java version'));
         const vendors = strings(j.vendors, 'java vendors', ['temurin']).map(v => token(v, 'Java vendor'));
+        // The first vendor is the default; others qualify the id (`java21-zulu`).
+        const java = (version: string, vendor: string) => ({ family: 'Java', version, qualifier: vendor, kind: 'java', slug: `java${version}${vendor === vendors[0] ? '' : '-' + vendor}`, matrix: { java: version, vendor } });
         const strategy = choice(j.strategy, 'java strategy', ['matrix', 'toolchains'] as const, 'matrix');
         const map = object(j.taskMap ?? {}, 'java task map');
         const retry = o.retryAttempts ?? 2;
@@ -39,7 +41,7 @@ export const gradleModule: EcosystemModule = {
         const results: LogicalTask[] = [];
         const append = (task: LogicalTask) => { results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, ...(backend === 'gradle-direct' ? { setup: task.setup?.map(s => s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': !cache } } : s) } : {}) }); };
         if (build.length + check.length + lint.length) {
-            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend, { label: 'build and checks' });
+            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend, check.length + lint.length ? { note: 'with checks' } : {});
             append({ ...b, operations: [...b.operations, ...artifacts(c, o.artifacts)] });
         }
         else if (o.artifacts !== undefined)
@@ -52,7 +54,7 @@ export const gradleModule: EcosystemModule = {
                         throw new Error(`Gradle toolchains requires task map entry ${vendor}:${version}`);
                     if (strategy === 'matrix' && Number(version) < 17)
                         throw new Error('Legacy test JVMs require explicit toolchains task map (Gradle runtime >= 17)');
-                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strategy === 'toolchains' ? strings(mapped, 'task map') : tests, strategy === 'toolchains' ? runtime : version, strategy === 'toolchains' ? runtimeVendor : vendor, backend, { label: `Java ${version} (${vendor}) tests on ${r}`, variant: { java: version, vendor } }));
+                    append(gradle(c, 'test', r, 'jvm', strategy === 'toolchains' ? strings(mapped, 'task map') : tests, strategy === 'toolchains' ? runtime : version, strategy === 'toolchains' ? runtimeVendor : vendor, backend, { platform: true, variant: java(version, vendor) }));
                 }
         if (j.extra !== undefined) {
             if (!Array.isArray(j.extra))
@@ -69,7 +71,7 @@ export const gradleModule: EcosystemModule = {
                 const properties = object(e.properties ?? {}, 'extra JVM properties');
                 const args = Object.entries(properties).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0).map(([k, v]) => `-P${token(k, 'property')}=${token(string(v, 'property value'), 'property value')}`).join(' ');
                 for (const r of os)
-                    append(gradle(c, `jvm_${suffix(r)}_${suffix(vendor)}_${suffix(version)}`, r, 'jvm', strings(e.tasks, 'extra JVM tasks'), extraRuntime, extraVendor, backend, { label: `Java ${version} (${vendor}) tests on ${r}`, variant: { java: version, vendor } }, args));
+                    append(gradle(c, 'test', r, 'jvm', strings(e.tasks, 'extra JVM tasks'), extraRuntime, extraVendor, backend, { platform: true, variant: java(version, vendor) }, args));
             }
         }
         if (o.js !== undefined) {
@@ -78,13 +80,13 @@ export const gradleModule: EcosystemModule = {
             const property = token(string(js.nodeProperty, 'nodeProperty', 'nodeVersion'), 'nodeProperty');
             for (const r of runnerList(js.os, 'js os', os))
                 for (const v of strings(js.versions, 'Node versions', ['22', '24']).map(v => token(v, 'Node version')))
-                    append(gradle(c, `js_${suffix(r)}_${suffix(v)}`, r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, { label: `Kotlin/JS (Node ${v}) tests on ${r}`, variant: { node: v } }, `-P${property}=${v}`));
+                    append(gradle(c, 'test', r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, { platform: true, variant: { family: 'JS on Node', version: v, kind: 'js', slug: `js${v}`, matrix: { node: v } } }, `-P${property}=${v}`));
         }
         if (o.native !== undefined) {
             const native = object(o.native, 'native');
             for (const [r, ts] of Object.entries(native)) {
                 runnerList([r], 'native runner', []);
-                append(gradle(c, `native_${suffix(r)}`, r, 'kotlin-native', strings(ts, 'native tasks'), runtime, runtimeVendor, backend, { label: `Kotlin/Native tests on ${r}` }));
+                append(gradle(c, 'test', r, 'kotlin-native', strings(ts, 'native tasks'), runtime, runtimeVendor, backend, { platform: true, variant: { family: 'Native', kind: 'native', slug: 'native' } }));
             }
         }
         return results;

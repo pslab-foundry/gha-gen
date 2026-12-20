@@ -76,7 +76,7 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
     const provider = choice(r.provider, 'release provider', ['semantic-release', 'timestamp'] as const, 'semantic-release');
     const runner = runnerList([string(r.runner, 'release runner', 'ubuntu-latest')], 'release runner', [])[0]!;
     const condition = publishCondition(branchList(r.branches, stable), boolean(r.manual, 'release manual'));
-    const base = { name: 'Release', 'runs-on': runner, needs: ['ci-gate'], if: condition, concurrency: { group: 'release', 'cancel-in-progress': false } };
+    const base = { name: 'Release', 'runs-on': runner, needs: ['gate'], if: condition, concurrency: { group: 'release', 'cancel-in-progress': false } };
     if (provider === 'timestamp') {
         keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'artifact'], 'timestamp release');
         if (!runner.startsWith('ubuntu'))
@@ -132,8 +132,8 @@ export function documentationJobs(raw: unknown, stable: readonly string[], actio
     const steps: Step[] = [checkout(action), ...setup(d.setup, 'docs setup'), { name: 'Build documentation', shell: 'bash', run: string(d.command, 'docs command'), 'working-directory': path(d.cwd, 'docs cwd') }, { name: 'Upload site preview', uses: action('upload'), with: { name: 'documentation-site', path: output, 'if-no-files-found': 'error' } }];
     if (pages)
         steps.push({ name: 'Upload Pages artifact', if: condition, uses: action('pages-upload'), with: { path: output } });
-    const build: Job = { name: 'Documentation validation', 'runs-on': runner, permissions: { contents: 'read' }, steps };
+    const build: Job = { name: 'Docs', 'runs-on': runner, permissions: { contents: 'read' }, steps };
     if (!pages)
         return { build };
-    return { build, deploy: { name: 'Deploy GitHub Pages', 'runs-on': 'ubuntu-latest', needs: ['ci-gate'], if: condition, permissions: { contents: 'read', pages: 'write', 'id-token': 'write' }, environment: 'github-pages', concurrency: { group: 'pages', 'cancel-in-progress': false }, steps: [{ name: 'Deploy site', uses: action('pages-deploy') }] } };
+    return { build, deploy: { name: 'Deploy GitHub Pages', 'runs-on': 'ubuntu-latest', needs: ['gate'], if: condition, permissions: { contents: 'read', pages: 'write', 'id-token': 'write' }, environment: 'github-pages', concurrency: { group: 'pages', 'cancel-in-progress': false }, steps: [{ name: 'Deploy site', uses: action('pages-deploy') }] } };
 }
