@@ -138,7 +138,7 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [x] Conflicts ask whether to overwrite or cancel; non-interactive runs fail unless `--overwrite` is given
 - [ ] Stage-first naming: tasks carry stage, component, platform and variant; one convention for task ids (`test.windows.py3.15`), job ids (`test-windows`), job names (`Test · Windows 2025 · Python 3.13–3.15`), step names relative to their job, matrix keys, the gate summary (one grid per stage) and `graph` (one cluster per stage)
   - [x] Generated, simulated and linted; old id patterns answered with the closest current id
-  - [x] Checked on real runners (`gha-gen-acceptance-generic`, sequential profile); other acceptance repositories not yet regenerated
+  - [x] Checked on real runners: every acceptance repository regenerated with 1.0.0 and green
 - [ ] Every branch push validated, only fork pull requests validated by their own run (`pullRequests: external`, default; `all` keeps validating every pull request); team pull request runs skip validation behind a `Gate · on push` gate; outdated runs of pull requests and non-stable branches are cancelled
   - [x] Generated, simulated and linted
   - [x] Checked on real runners: the push run validates the branch behind `Gate`, the team pull request run skips validation behind `Gate · on push`
