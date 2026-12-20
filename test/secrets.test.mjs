@@ -50,7 +50,10 @@ esac`);
   return { root, run, log: () => existsSync(log) ? readFileSync(log, 'utf8') : '' };
 }
 
-test('reports the referenced secrets set nowhere they can be read from', t => {
+// The gh stub is a bash script, which Windows cannot run as a command; the code under test is platform-neutral.
+const ghStub = { skip: process.platform === 'win32' && 'gh is stubbed with a bash script' };
+
+test('reports the referenced secrets set nowhere they can be read from', ghStub, t => {
   const { run } = repository(t);
   const r = run();
   assert.equal(r.status, 1, r.stderr);
@@ -62,7 +65,7 @@ test('reports the referenced secrets set nowhere they can be read from', t => {
   assert.doesNotMatch(r.stdout, /GITHUB_TOKEN/);
 });
 
-test('jobs that only pass secrets to a called workflow do not need them themselves', t => {
+test('jobs that only pass secrets to a called workflow do not need them themselves', ghStub, t => {
   const { root, run } = repository(t);
   // The called job reads SET_IN_ENV from its environment, which takes precedence over the passed value.
   writeFileSync(join(root, '.github/workflows/ci.yml'), `on: push
@@ -77,7 +80,7 @@ jobs:
   assert.doesNotMatch(r.stdout, /ci\.yml/);
 });
 
-test('--stub adds the missing secrets to the env file without touching existing entries', t => {
+test('--stub adds the missing secrets to the env file without touching existing entries', ghStub, t => {
   const { root, run } = repository(t);
   writeFileSync(join(root, '.env'), '# mine\nUNRELATED=keep\nMISSING_A=already-there\n');
   const r = run('--stub');
@@ -90,14 +93,14 @@ test('--stub adds the missing secrets to the env file without touching existing 
   assert.doesNotMatch(r.stdout + r.stderr, /already-there/);
 });
 
-test('--stub creates the file named by --file', t => {
+test('--stub creates the file named by --file', ghStub, t => {
   const { root, run } = repository(t);
   assert.equal(run('--stub', '--file', 'ci.env').status, 0);
   assert.match(readFileSync(join(root, 'ci.env'), 'utf8'), /^MISSING_A=\nMISSING_B=|^MISSING_A=$/m);
   assert.equal(existsSync(join(root, '.env')), false);
 });
 
-test('--set uploads the missing secrets that have values through stdin, never echoing them', t => {
+test('--set uploads the missing secrets that have values through stdin, never echoing them', ghStub, t => {
   const { root, run, log } = repository(t);
   writeFileSync(join(root, '.env'), 'MISSING_A=secret-a\nexport MISSING_B="line one\\nline two"\nSET_IN_REPO=not-uploaded\n');
   const r = run('--set');
@@ -111,7 +114,7 @@ test('--set uploads the missing secrets that have values through stdin, never ec
   assert.match(r.stdout, /MISSING_A/);
 });
 
-test('--set keeps reporting secrets left empty in the env file', t => {
+test('--set keeps reporting secrets left empty in the env file', ghStub, t => {
   const { root, run, log } = repository(t);
   writeFileSync(join(root, '.env'), 'MISSING_A=secret-a\nMISSING_B=\n');
   const r = run('--set');
@@ -120,7 +123,7 @@ test('--set keeps reporting secrets left empty in the env file', t => {
   assert.doesNotMatch(log(), /VALUE MISSING_B/);
 });
 
-test('--set refuses an env file tracked by Git', t => {
+test('--set refuses an env file tracked by Git', ghStub, t => {
   const { root, run, log } = repository(t);
   writeFileSync(join(root, '.env'), 'MISSING_A=secret-a\n');
   for (const args of [['init', '-q'], ['add', '.env']]) spawnSync('git', args, { cwd: root });

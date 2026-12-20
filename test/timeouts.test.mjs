@@ -12,6 +12,9 @@ const config = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu
 const at = minutes => new Date(Date.UTC(2026, 11, 1, 0, minutes)).toISOString();
 const job = (name, minutes, conclusion = 'success') => ({ name, started_at: at(0), completed_at: at(minutes), conclusion });
 
+// The gh stub is a bash script, which Windows cannot run as a command; the code under test is platform-neutral.
+const ghStub = { skip: process.platform === 'win32' && 'gh is stubbed with a bash script' };
+
 test('execution.timeouts sets per-job budgets by job id pattern over timeoutMinutes', () => {
   const jobs = compile({ ...config, execution: { ...config.execution, timeoutMinutes: 20, timeouts: { 'test-windows*': 40 } } }).workflow.jobs;
   assert.equal(jobs['test-windows']['timeout-minutes'], 40);
@@ -34,7 +37,7 @@ test('estimates allow half again the slowest successful run, at least five minut
   assert.deepEqual(estimateTimeouts(compilation, history), { check: 11, 'test-ubuntu': 60 });
 });
 
-test('the timeouts command reads recent runs with gh and prints a configuration snippet', t => {
+test('the timeouts command reads recent runs with gh and prints a configuration snippet', ghStub, t => {
   const root = mkdtempSync(join(tmpdir(), 'gha-timeouts-'));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'gha.config.json'), JSON.stringify(config));

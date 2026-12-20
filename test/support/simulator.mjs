@@ -192,6 +192,7 @@ function bash(script, { cwd, env, strict = true }) {
   return { status: r.status ?? 1, log: (r.stdout ?? '') + (r.stderr ?? '') };
 }
 
+const posix = p => p.replaceAll('\\', '/');
 function patternRoot(patterns) {
   const prefixes = patterns.map(p => {
     const parts = p.split('/');
@@ -222,12 +223,13 @@ export const builtinActions = {
     if (Object.hasOwn(step.artifacts, name)) throw new Error(`Artifact ${name} already exists`);
     const patterns = String(step.with.path ?? '').split('\n').map(s => s.trim()).filter(Boolean);
     if (patterns.some(p => p.startsWith('!'))) throw new Error('Exclusion patterns are not simulated');
-    const absolute = p => (isAbsolute(p) ? p : join(step.workspace, p));
+    // Forward slashes throughout, so pattern roots and stored names are the same on Windows.
+    const absolute = p => posix(isAbsolute(p) ? p : join(step.workspace, p));
     const isDir = p => existsSync(p) && statSync(p).isDirectory();
     const files = new Set();
     for (const pattern of patterns)
-      for (const match of globSync(absolute(pattern))) {
-        if (isDir(match)) for (const inner of globSync('**/*', { cwd: match })) { if (statSync(join(match, inner)).isFile()) files.add(join(match, inner)); }
+      for (const match of globSync(absolute(pattern)).map(posix)) {
+        if (isDir(match)) for (const inner of globSync('**/*', { cwd: match })) { if (statSync(join(match, inner)).isFile()) files.add(posix(join(match, inner))); }
         else files.add(match);
       }
     if (!files.size) {
@@ -237,7 +239,7 @@ export const builtinActions = {
     // A plain directory path uploads its contents; otherwise the least common ancestor of the patterns is the root.
     const root = patternRoot(patterns.map(p => absolute(p)).map(p => (!/[*?[{]/.test(p) && isDir(p) ? `${p.replace(/\/$/, '')}/*` : p)));
     const target = join(step.store, name);
-    const stored = [...files].sort().map(f => relative(root || '/', f));
+    const stored = [...files].sort().map(f => posix(relative(root || '/', f)));
     for (const [k, file] of [...files].sort().entries()) {
       mkdirSync(dirname(join(target, stored[k])), { recursive: true });
       cpSync(file, join(target, stored[k]));
