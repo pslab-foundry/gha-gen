@@ -24,7 +24,7 @@ diff                  Preview managed-file changes (no writes)
 check                 Exit 1 if generated files drift or conflict
 generate [--overwrite] Apply managed-file changes, keeping edits of generated files; on conflicting
                       edits, ask whether to overwrite them or cancel (--overwrite: overwrite without asking)
-secrets [--env-file F] [--stub] [--set]
+secrets [--file F] [--stub] [--set]
                       Report secrets the workflows use that the repository lacks (needs an authenticated gh);
                       --stub adds them to the env file (default .env), --set uploads the missing ones from it
 timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
@@ -33,7 +33,7 @@ timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of 
 Configuration is trusted repository YAML or JSON. Generated workflows are committed.
 `;
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, 'env-file': { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -49,7 +49,7 @@ async function main(): Promise<number> {
     const cmd = positionals[0], root = resolve(values.root!);
     const existing = configurationFiles.filter(f => existsSync(join(root, f)));
     if (cmd === 'secrets')
-        return secrets(root, resolve(root, values['env-file']!), { stub: values.stub === true, set: values.set === true });
+        return secrets(root, resolve(root, values.file!), { stub: values.stub === true, set: values.set === true });
     if (cmd === 'inspect') {
         console.log(JSON.stringify(inspectRepository(root), null, 2));
         return 0;

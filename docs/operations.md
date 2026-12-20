@@ -25,6 +25,14 @@ Keep generated text files in LF line endings (`*.yml text eol=lf`, `*.json text 
 - `CI gate` covers validation, not delivery. Failed publication is visible in the workflow run but is not part of that pre-publication branch-protection check. Configure additional operational monitoring as needed.
 - Pages must be configured to deploy through GitHub Actions. Documentation is generated from the validated revision rather than a newly computed semantic-release version.
 
+## Secrets
+
+Publication and release workflows read secrets (registry tokens, signing keys). `gha-gen secrets` scans every workflow under `.github/workflows`, generated, edited or your own, for `secrets.NAME` references in expressions, except `GITHUB_TOKEN`. Through an authenticated `gh` it reports each secret as set (on the repository, available from the organization, or in the deployment environment of every job using it) or missing, with the workflows and jobs that use it, and exits 1 while any is missing.
+
+1. `gha-gen secrets --stub` appends an empty `NAME=` entry, commented with where it is used, for each missing secret to `.env` (another file with `--file`). Existing entries are never changed. It warns when Git does not ignore the file: add it to `.gitignore`.
+2. Fill in the values. Lines follow the dotenv format: `NAME=value`, optional `export`, `#` comments, and single- or double-quoted values that may span lines (for example PEM keys; double quotes accept `\n`, `\"` and `\\` escapes).
+3. `gha-gen secrets --set` uploads the missing secrets that have a value as repository secrets with `gh secret set`, passing each value on standard input only; values never appear in arguments or output. Secrets already set anywhere are left alone, and it refuses to read a file tracked by Git. Secrets meant for one environment only, or for the organization, are set with `gh secret set --env` or `--org` instead.
+
 ## Inspect runner allocation
 
 `gha-gen explain` reports the number of logical validation tasks, physical validation jobs and total workflow jobs. `gha-gen plan` exposes the full task allocation, including backend options. `gha-gen graph` emits a DOT graph that can be rendered with Graphviz. Use `parallel` as a baseline, then compare `by-runtime` or `compact` for the same coverage configuration. Measure aggregate runner minutes, critical-path duration, cache hit rates and outcome completeness using actual workflow runs. Reduced allocations are not evidence of proportional cost or latency reduction.

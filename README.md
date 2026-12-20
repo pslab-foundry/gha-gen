@@ -91,6 +91,7 @@ See the [configuration reference](docs/configuration.md) and [complete examples]
 | `validate [--actionlint] [--zizmor]` | Run structural validation and optional installed external linters |
 | `diff` | Preview managed-file changes |
 | `generate` | Create, update and remove owned files safely, keeping edits; `--overwrite` replaces conflicting edits without asking |
+| `secrets` | Report the secrets the workflows use but the repository lacks; `--stub` lists them in `.env` (or `--file`), `--set` uploads them from it |
 | `timeouts [--runs N]` | Suggest per-job `execution.timeouts` from recent successful runs (uses `gh`) |
 | `check` | Return a nonzero exit code when generated files drift or conflict |
 
