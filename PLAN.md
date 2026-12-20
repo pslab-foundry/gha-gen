@@ -125,11 +125,13 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [ ] Merge queue, Pages deployment and TestPyPI publication on real runners
   - [ ] Timeouts estimated from run history of the acceptance repositories
 
-- [ ] Job matrices as an option (`execution.strategy: matrix`): jobs that differ only in task, runner and runtime version fold into one `strategy.matrix` job; differing cells (coverage, expected failures) stay separate; `by-runtime` remains the default
-- [ ] Regeneration keeps user edits of generated files
-  - [ ] Three-way merge of the previous generated output (kept in the lock), the edited file and the new output: action versions, commands, added steps and jobs survive
-  - [ ] Conflicts ask whether to overwrite or cancel; non-interactive runs fail unless `--overwrite` is given
-- [ ] Secrets setup (`gha-gen secrets`): find the secrets the repository's workflows reference and report those missing from the repository, organization and job environments; `--stub` writes them to an env file (default `.env`) without touching existing values; `--set` uploads the missing ones from that file through `gh`, never echoing values
+- [x] Job matrices as an option (`execution.strategy: matrix`): jobs that differ only in task, runner and runtime version fold into one `strategy.matrix` job; differing cells (coverage, expected failures) stay separate; `by-runtime` remains the default
+- [x] Regeneration keeps user edits of generated files
+  - [x] Three-way merge of the previous generated output (kept in the lock), the edited file and the new output: action versions, commands, added steps and jobs survive
+  - [x] Conflicts ask whether to overwrite or cancel; non-interactive runs fail unless `--overwrite` is given
+- [ ] Secrets setup (`gha-gen secrets`)
+  - [x] Report the secrets the workflows reference that are missing from the repository, organization and job environments; `--stub` writes them to an env file (default `.env`, `--file`) without touching existing values
+  - [ ] `--set` uploads the missing ones through `gh secret set` via stdin (verified with a stubbed `gh` only)
 
 ## Prototype acceptance
 - [x] Build/test and package locally; verify a fresh checkout can run the packaged CLI
