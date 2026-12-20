@@ -1,3 +1,23 @@
+## [1.0.0](https://github.com/pslab-foundry/gha-gen/compare/0.2.0...1.0.0) (2026-12-20)
+
+### ⚠ BREAKING CHANGES
+
+* branch pushes are validated on every branch by default;
+  an explicit branches.push without ** requires pullRequests: all.
+* publication workflows are no longer dispatched at the
+  tag ref; dispatch them with -f tag=<tag>. Failed publications fail the
+  CI run instead of opening an issue. Destination secrets are passed from
+  repository or organization secrets; environment secrets still win.
+* task and job ids changed: update execution.groups,
+  execution.expectedFailures and execution.timeouts patterns (unmatched
+  patterns name the closest current id). The gate job is now gate, named
+
+### Features
+
+* call publication workflows from CI and summarize the release ([866f22a](https://github.com/pslab-foundry/gha-gen/commit/866f22a34da97824d6b21e5110c04cd71b5c8eb2))
+* name tasks, jobs, steps, summaries and graphs by stage, component, platform and variant ([512130f](https://github.com/pslab-foundry/gha-gen/commit/512130fdf0bab2bcd3785513182d3cfa355237b9))
+* validate every branch push and only external pull requests ([ce7292a](https://github.com/pslab-foundry/gha-gen/commit/ce7292a65943cfed601792b1362593de41fe2a25))
+
 ## [0.2.0](https://github.com/pslab-foundry/gha-gen/compare/0.1.0...0.2.0) (2026-12-20)
 
 ### Features
