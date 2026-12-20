@@ -1,128 +1,106 @@
 # gha-gen
 
-**Composable GitHub Actions workflow generation for heterogeneous repositories.**
+[![CI](https://github.com/pslab-foundry/gha-gen/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/pslab-foundry/gha-gen/actions/workflows/ci.yml)
+[![License](https://img.shields.io/badge/license-Apache--2.0-blue.svg)](LICENSE)
 
-`gha-gen` compiles a high-level repository configuration into a readable, deterministic GitHub Actions workflow. Describe the build, testing and delivery capabilities of a project; choose how to allocate them to runners. Keep the generated YAML in Git and regenerate it when the configuration changes.
+**Describe your project in a dozen lines. Get GitHub Actions workflows you can read, review and trust.**
 
-The compiler is written in strict TypeScript; its only runtime dependency is the `yaml` package. It runs on Node.js 22 or newer and does not need to execute your Gradle, Python or LaTeX build to generate a workflow.
+`gha-gen` compiles a short configuration into complete CI/CD: test matrices, a single required check, semantic releases and parallel publication. Runtime versions and runner images are resolved when you generate, actions are pinned to commit SHAs, and the output is plain YAML that you commit, read and may edit.
 
-## Features
+## In a nutshell
 
-- Kotlin/JVM and Kotlin Multiplatform: Gradle build, lint and test tasks; Java version/vendor matrices; explicit multi-toolchain tasks, legacy JVM tests, Kotlin/JS and host-specific Native tasks. DanySK's build-check-deploy action is the default backend.
-- Python: uv, locked dependency environments, Poe, compatibility tests and coverage artifacts.
-- JavaScript/TypeScript: npm lockfiles, Node version compatibility and configurable scripts.
-- LaTeX: latexmk, Make or DanySK's document discovery action; document variants, preprocessing and PDF artifacts.
-- Generic commands and multi-component repositories for other ecosystems.
-- Parallel, by-runtime, compact or GitHub job-matrix runner allocation. The requested logical compatibility checks remain identifiable after grouping, and per-task reports (with JUnit test counts) are summarised by the gate.
-- Runtime version sets (`>=3.12`, `lts>=22`) and floating runner labels (`ubuntu-latest`) resolved to concrete versions and images at generation time; declared known-to-fail combinations that are flagged once they start passing.
-- Readable workflows: names built stage first from component, platform and runtime (`Test · Windows 2025 · Python 3.12–3.14`, steps like `3.13 › Test`), one-line commands with multi-line scripts in `.github/scripts/`, default time budgets.
-- Every branch push is validated, and pull requests from forks by their own run, behind one required `Gate` check; team pull requests defer to their branch push instead of validating twice. Optional change detection skips documentation-only pushes without leaving required checks pending.
-- Managed semantic-release (generated configuration, changelog, GitHub release with validated assets) followed by parallel, independently retryable publication workflows, called by CI and recorded as deployments, for npm, PyPI, Gradle/Maven Central, GitHub Packages, Docker registries or custom commands; external semantic-release or immutable timestamp releases; optional documentation build and GitHub Pages deployment.
-- Deterministic generation, previews and drift checks. Generated files stay editable: regeneration merges your edits with the new output and asks before overwriting conflicting ones.
-- A generated Renovate configuration, a `secrets` command that reports, stubs and uploads the secrets workflows need, and job time budgets suggested from past runs.
-- A programmatic API for custom ecosystem adapters, workflow composition and execution planning.
+```yaml
+# gha.config.yaml
+schemaVersion: 1
+profile: python-uv
+options:
+  versions: ['>=3.12']
+  os: [ubuntu-latest, windows-latest, macos-latest]
+release:
+  provider: semantic-release
+  managed: true
+  publish:
+    pypi: {type: pypi, component: project}
+```
 
-## Quick start
+`gha-gen generate` turns this into:
 
-### Install from GitHub Packages
+```text
+Check
+Test · Ubuntu 26.04 · Python 3.12–3.15
+Test · Windows 2025 · Python 3.12–3.15
+Test · macOS 26 · Python 3.12–3.15
+Gate                      ← the one check to require
+Release                   ← stable branches only, after the gate
+Publish · pypi            ← its own workflow: re-run it alone, recorded as a deployment
+Release summary
+```
 
-Releases are published to the GitHub Packages npm registry. Point the `@pslab-foundry` scope at it, with a token that can read packages (for example `gh auth token` after `gh auth refresh -s read:packages`):
+plus the semantic-release and Renovate configurations and a lock file. Twelve interpreter/OS combinations run in three jobs, and the gate summarizes them in one grid.
+
+## Why gha-gen
+
+- **One required check.** Every job reports to `Gate`, whose summary shows a pass/fail grid per stage.
+- **Validated once.** Every branch push is validated. Pull requests from forks get their own run; pull requests from the team rely on their branch's run instead of validating twice.
+- **Releases that wait for green.** semantic-release runs on stable branches once the gate passes. Each registry is published by its own workflow, in parallel, and can be re-run on its own.
+- **Current, never floating.** `>=3.12`, `lts>=22` and `ubuntu-latest` become concrete versions and images when you generate; new ones arrive when you regenerate.
+- **Readable and yours.** Names say what runs, long scripts live in `.github/scripts/`, and your edits to generated files are merged into the next regeneration.
+- **Secure by default.** Actions pinned to verified SHAs, explicit least-privilege permissions, output clean under actionlint and zizmor.
+
+## Get started
+
+```sh
+npm install --save-dev @pslab-foundry/gha-gen
+npx gha-gen init --config gha.config.yaml   # detect the profile, write a starting configuration
+npx gha-gen diff                            # preview the generated files
+npx gha-gen generate                        # write them
+npx gha-gen secrets --stub                  # list the secrets they still need in .env
+```
+
+Commit the configuration with everything it generates. `gha-gen check` fails when the files drift from the configuration.
+
+Requires Node.js 22 or newer. Releases are currently published to GitHub Packages, which needs the scope mapped and a token with `read:packages`:
 
 ```sh
 echo "@pslab-foundry:registry=https://npm.pkg.github.com" >> .npmrc
 echo "//npm.pkg.github.com/:_authToken=\${GITHUB_TOKEN}" >> ~/.npmrc
-npm install --save-dev @pslab-foundry/gha-gen
-npx gha-gen --help
 ```
-
-### Run from source
-
-```sh
-git clone https://github.com/pslab-foundry/gha-gen.git
-cd gha-gen
-npm ci
-npm test
-npm link
-```
-
-`npm link` makes the `gha-gen` command available locally.
-
-### Generate a workflow
-
-In a project repository:
-
-```sh
-gha-gen inspect
-gha-gen init --profile python-uv
-gha-gen explain
-gha-gen diff
-gha-gen generate
-gha-gen check
-```
-
-`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration and every generated file to your project: the workflows under `.github/workflows/`, the scripts under `.github/scripts/`, `.github/renovate.json5`, `.releaserc.yaml` for managed releases, and `.github/gha-gen.lock.json`. You may edit the generated files: regeneration keeps your edits (action versions, commands, added steps and jobs) by merging them with the new output, and asks whether to overwrite them or cancel when they overlap the generator's changes. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
-
-### Example: Python with uv
-
-```json
-{
-  "schemaVersion": 1,
-  "profile": "python-uv",
-  "options": {
-    "versions": ["3.11", "3.12", "3.13", "3.14"],
-    "os": ["ubuntu-latest", "windows-latest", "macos-latest"]
-  },
-  "execution": { "strategy": "by-runtime" }
-}
-```
-
-This produces twelve logical interpreter/OS tests plus one static-check task. By default, the first Linux interpreter also collects coverage instead of running a redundant ordinary test. The static check gets its own job and the tests one job per OS, plus a stable validation gate. Jobs are named stage first, then platform and runtimes, as in `Test · Windows 2025 · Python 3.11–3.14`, and the gate's summary shows one grid of results per stage. Each interpreter has a separate environment and shares uv's dependency cache.
 
 ## Profiles
 
-| Profile | Build or test contract |
+| Profile | Builds and tests with |
 |---|---|
-| `kotlin-jvm`, `gradle-plugin` | Gradle `assemble`, `check`, `test` by default |
-| `kotlin-mpp`, `kotlin-mpp-native` | Gradle `assemble`, `check`, `jvmTest`; opt-in JS and Native suites |
-| `python-uv` | `uv sync --locked`, Poe `static-checks`, `test`, coverage tasks |
-| `typescript-npm`, `node-npm` | `npm ci`, `npm run test` (or selected scripts) |
-| `latex-paper`, `latex-presentation` | latexmk by default; optional Make or DanySK backend |
-| `latex-proposal` | Make, `make ci` by default |
-| `generic` | Explicit setup and command sequence |
+| `python-uv` | uv, Poe tasks, coverage |
+| `typescript-npm`, `node-npm` | npm scripts |
+| `kotlin-jvm`, `gradle-plugin` | Gradle, Java version and vendor matrices |
+| `kotlin-mpp`, `kotlin-mpp-native` | Gradle, with JS and host-specific Native targets |
+| `latex-paper`, `latex-presentation`, `latex-proposal` | latexmk, Make or DanySK's document action |
+| `generic` | Your own commands |
 
-See the [configuration reference](docs/configuration.md) and [complete examples](examples/). Components can combine profiles in a single workflow.
+Components combine profiles in one workflow. Publication targets npm, PyPI, Maven Central, GitHub Packages, Docker registries and custom commands. See the [examples](examples/).
 
 ## Commands
 
-| Command | Description |
+| Command | Purpose |
 |---|---|
-| `inspect` | Show candidate profiles, detection evidence and suggested options |
-| `init [--profile NAME]` | Create a configuration (JSON, or YAML with `--config gha.config.yaml`) without overwriting existing files |
-| `plan` | Print the logical-to-physical allocation in JSON |
-| `explain` | Explain grouping and dependency allocation |
-| `graph` | Export a DOT graph of the physical workflow |
-| `render` | Print generated YAML without changing files |
-| `validate [--actionlint] [--zizmor]` | Run structural validation and optional installed external linters |
-| `diff` | Preview managed-file changes |
-| `generate` | Create, update and remove owned files safely, keeping edits; `--overwrite` replaces conflicting edits without asking |
-| `secrets` | Report the secrets the workflows use but the repository lacks; `--stub` lists them in `.env` (or `--file`), `--set` uploads them from it |
-| `timeouts [--runs N]` | Suggest per-job `execution.timeouts` from recent successful runs (uses `gh`) |
-| `check` | Return a nonzero exit code when generated files drift or conflict |
+| `inspect`, `init` | Detect the profile and write a starting configuration |
+| `explain`, `plan`, `graph`, `render` | Show how tasks map to jobs, as text, JSON, DOT or YAML |
+| `diff`, `generate`, `check` | Preview, write or verify the generated files |
+| `validate` | Structural checks, optionally with actionlint and zizmor |
+| `secrets` | Report missing secrets, stub them in `.env`, upload them with `gh` |
+| `timeouts` | Suggest job time budgets from recent runs |
 
-All commands accept `--root DIR` and `--config FILE`. Without `--config`, the CLI uses whichever single file among `gha.config.yaml`, `gha.config.yml` and `gha.config.json` exists in the selected root, and refuses to guess when several exist. YAML and JSON are equivalent; the format follows the file extension. Editors can use the [configuration schema](schemas/config.schema.json) for both, e.g. with a `# yaml-language-server: $schema=...` comment.
+Every command takes `--root DIR` and `--config FILE`. The [configuration schema](schemas/config.schema.json) gives editor completion for YAML and JSON alike.
 
-## Documentation
+## Learn more
 
-- [Configuration reference](docs/configuration.md): every supported profile and option.
-- [Architecture and public API](docs/architecture.md): logical tasks, physical plans, extensibility and security boundaries.
-- [Operation and adoption](docs/operations.md): release settings, migration, maintenance and verification.
-- [Reference repositories](docs/reference-projects.md): examples and their provenance.
-- [Development](docs/development.md): build, testing and packaging.
+- [Configuration reference](docs/configuration.md): every profile and option
+- [Operations](docs/operations.md): adoption, release settings and maintenance
+- [Architecture](docs/architecture.md): the compiler and its API for custom ecosystems
+- [Development](docs/development.md): building and testing gha-gen
 
-## Current limitations
-
-gha-gen does not infer a full Gradle project model, provision Gradle test toolchains automatically, memoize successful test results or perform cost-based optimisation; it provides deterministic grouping heuristics, build-tool caching and history-based timeout suggestions. It adopts an existing external semantic-release setup as is, or generates its own (`managed: true`); it does not edit other release configuration. Built-in actions are pinned to verified commit SHAs; actions inside composite actions are not re-pinned. Every built-in profile has run on GitHub-hosted runners in scratch acceptance repositories, and publication to GitHub Packages (npm, Maven) and GHCR has been exercised; Maven Central, npmjs, PyPI and Docker Hub publication and Pages deployment have not, and the reference projects have not been migrated. Review task names, runner labels, toolchain availability and release credentials before enabling delivery.
+Every profile runs on GitHub-hosted runners in gha-gen's acceptance repositories, including publication to GitHub Packages and GHCR. Publication to Maven Central, npmjs, PyPI and Docker Hub, and Pages deployment, are not yet exercised there: review credentials before enabling them.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+[Apache License 2.0](LICENSE)

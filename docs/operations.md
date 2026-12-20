@@ -47,3 +47,7 @@ Once a few runs have succeeded, `gha-gen timeouts` (with an authenticated GitHub
 - Test-result memoization, live check-run updates, historical coverage baselines and automated version-catalog refresh are not included. Existing dependency caches are used where the selected setup action supports them.
 - Built-in toolchains need hosted runner capabilities and correctly configured project tasks. Gradle legacy/JS/Native suites require the project to implement the declared task/property contract. A successful command can still be a no-op inside the build tool; configure the project to fail unexpected skips.
 - This is not a general workflow importer. `inspect` suggests profiles and never rewrites existing YAML. Migration is explicit and conservative.
+
+## Limitations
+
+gha-gen does not infer a full Gradle project model, provision Gradle test toolchains automatically, memoize successful test results or perform cost-based optimisation; it provides deterministic grouping heuristics, build-tool caching and history-based timeout suggestions. It adopts an existing external semantic-release setup as is, or generates its own (`managed: true`); it does not edit other release configuration. Built-in actions are pinned to verified commit SHAs; actions inside composite actions are not re-pinned. Review task names, runner labels, toolchain availability and release credentials before enabling delivery.
