@@ -35,3 +35,9 @@ test('the configuration schema accepts per-job timeouts', () => {
   assert.ok(validate({ ...base, execution: { timeouts: { 'py_*': 30 } } }), JSON.stringify(validate.errors));
   assert.equal(validate({ ...base, execution: { timeouts: { 'py_*': 0 } } }), false);
 });
+
+test('the configuration schema accepts which pull requests to validate', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  for (const pullRequests of ['external', 'all']) assert.ok(validate({ ...base, pullRequests }), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, pullRequests: 'forks' }), false);
+});

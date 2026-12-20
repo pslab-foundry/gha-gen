@@ -130,8 +130,8 @@ test('a failed dispatcher job fails the gate instead of silently skipping valida
 
 test('semantic-release runs only for pushes to release branches or explicit manual dispatch', () => {
   const config = { ...python(), release: { provider: 'semantic-release', manual: true, secrets: { PYPI_TOKEN: 'PYPI_TOKEN' } }, branches: { stable: ['main'] } };
-  // Feature branch pushes do not trigger the workflow at all; their pull requests validate them.
-  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature' }).triggered, false);
+  // Feature branch pushes are validated but never released.
+  assert.equal(simulateConfig(config, { event: 'push', ref: 'refs/heads/feature' }).jobs.release.result, 'skipped');
   const cases = [['push', 'refs/heads/main', 'success'], ['pull_request', 'refs/pull/1/merge', 'skipped'], ['workflow_dispatch', 'refs/heads/main', 'success'], ['workflow_dispatch', 'refs/heads/feature', 'skipped']];
   for (const [event, ref, expected] of cases) {
     const run = simulateConfig(config, { event, ref, secrets: { PYPI_TOKEN: 'token' } });

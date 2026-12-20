@@ -394,6 +394,8 @@ function runWorkflow(workflow, shared, scope, results) {
     const result = cells.some(c => c.result === 'failure') ? 'failure' : cells.some(c => c.result === 'cancelled') ? 'cancelled' : 'success';
     results[id] = { result, outputs: {}, steps: cells.flatMap(c => c.steps), summary: cells.map(c => c.summary).join(''), cells };
   }
+  // Names may be expressions of the run (e.g. the event), as GitHub shows them in the checks list.
+  for (const id of order) results[id].name = interpolate(toText(workflow.jobs[id].name ?? id), { github, inputs: scope.inputs, secrets: scope.secrets, vars: {}, env: {} });
 }
 
 function runJob(id, job, { workflow, base, handlers, root, bin, store, log, artifacts, options }) {
