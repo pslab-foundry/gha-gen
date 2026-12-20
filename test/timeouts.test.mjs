@@ -18,7 +18,7 @@ test('execution.timeouts sets per-job budgets by job id pattern over timeoutMinu
   assert.equal(jobs['project_test_ubuntu-latest_3_12']['timeout-minutes'], 20);
   const only = compile({ ...config, execution: { ...config.execution, timeouts: { project_check: 7 } } }).workflow.jobs;
   assert.equal(only.project_check['timeout-minutes'], 7);
-  assert.equal(only['project_test_ubuntu-latest_3_12']['timeout-minutes'], undefined);
+  assert.equal(only['project_test_ubuntu-latest_3_12']['timeout-minutes'], 60);
   for (const timeouts of [{ 'nothing*': 5 }, { project_check: 0 }, { project_check: '5' }])
     assert.throws(() => compile({ ...config, execution: { ...config.execution, timeouts } }), /timeouts/);
 });

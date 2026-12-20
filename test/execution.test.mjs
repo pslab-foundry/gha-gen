@@ -15,13 +15,17 @@ test('superseded pull request runs are cancelled, while branch pushes always com
   assert.throws(() => compile({ ...base, execution: { cancelSuperseded: 'yes' } }), /cancelSuperseded/);
 });
 
-test('an optional time budget bounds every validation job', () => {
+test('a time budget bounds every validation job: 1 hour by default, 30 minutes with matrices', () => {
   const { workflow } = compile({ ...base, execution: { timeoutMinutes: 30 } });
   for (const [id, job] of Object.entries(workflow.jobs)) {
     if (id === 'release') assert.equal(job['timeout-minutes'], undefined);
     else if (id !== 'ci-gate') assert.equal(job['timeout-minutes'], 30, id);
   }
-  assert.equal(compile(base).workflow.jobs.project_check['timeout-minutes'], undefined);
+  assert.equal(compile(base).workflow.jobs.project_check['timeout-minutes'], 60);
+  const matrix = compile({ ...base, execution: { strategy: 'matrix' } }).workflow.jobs;
+  for (const [id, job] of Object.entries(matrix))
+    if (id !== 'release' && id !== 'ci-gate') assert.equal(job['timeout-minutes'], 30, id);
+  assert.equal(compile({ ...base, execution: { strategy: 'matrix', timeoutMinutes: 45 } }).workflow.jobs.project_check['timeout-minutes'], 45);
   for (const bad of [0, 1.5, 361, '30']) assert.throws(() => compile({ ...base, execution: { timeoutMinutes: bad } }), /timeoutMinutes/);
 });
 
