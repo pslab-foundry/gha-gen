@@ -20,7 +20,7 @@ test('job names say which stage, platform and runtime a suite uses', () => {
   assert.ok(names({ profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.12'] } }).includes('Build'));
   assert.ok(names({ profile: 'node-npm', options: { os: ['macos-latest'], versions: ['24'] } }).includes('Test · macOS 26 · Node 24'));
   const gradle = names({ profile: 'kotlin-jvm', options: { os: ['windows-latest'], java: { versions: ['21'] } } });
-  assert.ok(gradle.includes('Build (with checks)'), String(gradle));
+  assert.ok(gradle.includes('Build'), String(gradle));
   assert.ok(gradle.includes('Test · Windows 2025 · Java 21'), String(gradle));
   assert.ok(names({ profile: 'latex-paper', options: { backend: 'latexmk', documents: [{ id: 'main', root: 'main.tex' }] } }).includes('Build · main'));
 });

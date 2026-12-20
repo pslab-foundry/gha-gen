@@ -87,7 +87,7 @@ test('multi-component repositories name the component after the stage', () => {
     },
   }), 'gha.config.yaml');
   assert.deepEqual(names(jobsOf(config)), {
-    'build-jvm': 'Build · jvm (with checks)',
+    'build-jvm': 'Build · jvm',
     'build-paper': 'Build · paper · main',
     'build-py': 'Build · py',
     'test-jvm-ubuntu': 'Test · jvm · Ubuntu 26.04 · Java 21',
@@ -108,7 +108,7 @@ test('Kotlin variants: JS on Node, Native, and vendors only when several are use
     options: { os: ['ubuntu-latest'], java: { versions: ['17', '21'], ...(vendors ? { vendors } : {}) }, js: { versions: ['22', '24'] }, native: { 'ubuntu-latest': ['linuxX64Test'] } },
   });
   const jobs = names(jobsOf(kotlin()));
-  for (const name of ['Build (with checks)', 'Test · Ubuntu 26.04 · Java 17', 'Test · Ubuntu 26.04 · Java 21', 'Test · Ubuntu 26.04 · JS on Node 22, 24', 'Test · Ubuntu 26.04 · Native'])
+  for (const name of ['Build', 'Test · Ubuntu 26.04 · Java 17', 'Test · Ubuntu 26.04 · Java 21', 'Test · Ubuntu 26.04 · JS on Node 22, 24', 'Test · Ubuntu 26.04 · Native'])
     assert.ok(Object.values(jobs).includes(name), `${name} in ${JSON.stringify(jobs)}`);
   assert.ok(Object.values(names(jobsOf(kotlin(['temurin', 'zulu'])))).includes('Test · Ubuntu 26.04 · Java 17 (Zulu)'));
   assert.deepEqual(compile(kotlin(['temurin', 'zulu'])).tasks.map(t => t.id).filter(id => id.includes('java')), ['test.ubuntu.java17', 'test.ubuntu.java17-zulu', 'test.ubuntu.java21', 'test.ubuntu.java21-zulu']);
@@ -150,4 +150,14 @@ test('graph clusters jobs by stage and labels them with what the cluster does no
 test('patterns written for the previous task ids get a hint at the new ones', () => {
   assert.throws(() => compile({ ...python(), execution: { expectedFailures: ['project_test_windows-latest_3_15'] } }),
     e => /matches no task/.test(e.message) && /test\.windows\.py3\.15/.test(e.message));
+});
+
+test('a stage with a single component leaves the component out of its job names', () => {
+  const { workflow } = compile({ schemaVersion: 1, components: {
+    lib: { profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], java: { versions: ['21'] }, tasks: { lint: ['ktlintCheck'] } } },
+    e2e: { profile: 'generic', options: { commands: ['make e2e'] } },
+  } });
+  assert.equal(workflow.jobs['build-lib'].name, 'Build');
+  assert.equal(workflow.jobs['test-lib-ubuntu'].name, 'Test · lib · Ubuntu 26.04 · Java 21');
+  assert.equal(workflow.jobs['test-e2e'].name, 'Test · e2e');
 });
