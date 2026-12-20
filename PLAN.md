@@ -139,6 +139,9 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [ ] Stage-first naming: tasks carry stage, component, platform and variant; one convention for task ids (`test.windows.py3.15`), job ids (`test-windows`), job names (`Test · Windows 2025 · Python 3.13–3.15`), step names relative to their job, matrix keys, the gate summary (one grid per stage) and `graph` (one cluster per stage)
   - [x] Generated, simulated and linted; old id patterns answered with the closest current id
   - [ ] Checked on real runners in the acceptance repositories
+- [ ] Every branch push validated, only fork pull requests validated by their own run (`pullRequests: external`, default; `all` keeps validating every pull request); team pull request runs skip validation behind a `Gate · on push` gate; outdated runs of pull requests and non-stable branches are cancelled
+  - [x] Generated, simulated and linted
+  - [ ] Checked on real runners (gate name expression, required `Gate` satisfied by the push run)
 - [ ] Secrets setup (`gha-gen secrets`)
   - [x] Report the secrets the workflows reference that are missing from the repository, organization and job environments; `--stub` writes them to an env file (default `.env`, `--file`) without touching existing values
   - [ ] `--set` uploads the missing ones through `gh secret set` via stdin (verified with a stubbed `gh` only)

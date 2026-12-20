@@ -12,7 +12,7 @@ import { gradleScript, gradleScriptPath, lowerPlan, reportArtifactPrefix, report
 import { branchList, documentationJobs, releaseJob } from './delivery.js';
 import { managedRelease } from './publishing.js';
 import type { ComponentInfo } from './publishing.js';
-import { dispatcher, requireValidation, gateCommand } from './changes.js';
+import { dispatcher, requireValidation, gateCommand, teamPullRequest } from './changes.js';
 import { pythonModule } from '../ecosystems/python.js';
 import { gradleModule } from '../ecosystems/gradle.js';
 import { nodeModule } from '../ecosystems/node.js';
@@ -63,7 +63,7 @@ function hint(glob: string, tasks: readonly LogicalTask[]): string {
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
-    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
+    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
     if (config.schemaVersion !== 1)
         throw new Error('Unsupported schemaVersion; expected 1');
     const catalog = object(config.actions ?? {}, 'actions');
@@ -92,7 +92,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const release = config.release === undefined ? undefined : object(config.release, 'release');
     const releaseBranches = release?.branches === undefined ? [] : branchList(release.branches);
     // Other branches are validated by their pull requests; validating their pushes too would run everything twice.
-    const push = pushFilters(branches.push, [...new Set([...stable, ...releaseBranches])]);
+    // Validating every branch push and only external pull requests runs each change once; `all` validates every pull request, so pushes default to the branches that deliver.
+    const external = choice(config.pullRequests, 'pullRequests', ['external', 'all'] as const, 'external') === 'external';
+    const push = pushFilters(branches.push, external ? ['**'] : [...new Set([...stable, ...releaseBranches])]);
+    if (external && !push.some(p => p.source === '**'))
+        throw new Error('branches.push must include "**" when pullRequests is external: a pull request from an unlisted branch would be validated by neither run. Set pullRequests: all to validate pull requests instead');
     for (const [kind, list] of [['stable', stable], ['release', releaseBranches]] as const)
         for (const b of list)
             if (!push.some(p => p.test(b)))
@@ -164,11 +168,19 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         if (Object.hasOwn(jobs, key))
             throw new Error(`Job ${key} collides with a publication job`);
     const dispatch = dispatcher(config.changes);
+    // Team pull requests skip validation; with a dispatcher, skipping it skips every job that requires it.
+    const unlessTeam = (job: Job): Job => {
+        const condition = job.if?.startsWith('${{ ') ? job.if.slice(4, -3).trim() : job.if;
+        return { ...job, if: expression(`!(${teamPullRequest})${condition ? ` && (${condition})` : ''}`) };
+    };
     if (dispatch) {
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = requireValidation(job);
-        jobs.dispatch = dispatch;
+        jobs.dispatch = external ? unlessTeam(dispatch) : dispatch;
     }
+    else if (external)
+        for (const [key, job] of Object.entries(jobs))
+            jobs[key] = unlessTeam(job);
     // Matrix cells each run one suite, so they need a smaller budget than jobs running several in sequence.
     for (const [key, job] of Object.entries(jobs))
         jobs[key] = { ...job, 'timeout-minutes': timeout ?? (strategy === 'matrix' ? 30 : 60) };
@@ -187,10 +199,10 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const grid = Object.fromEntries(owners.map(({ t, job }) => [t.id, [job, ...gridCell(t, naming)]]));
     // Matrix job names hold matrix expressions, which the gate cannot evaluate, so task jobs are named from their tasks.
     const names = Object.fromEntries(needs.filter(k => k !== 'dispatch').map(k => { const p = plan.jobs.find(j => j.id === k); return [k, p ? jobName(p.tasks, naming) : jobs[k]!.name ?? k]; }));
-    const gate: Job = { name: 'Gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
+    const gate: Job = { name: external ? expression(`(${teamPullRequest}) && 'Gate · on push' || 'Gate'`) : 'Gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
             // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
             { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
-            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(grid), JOBS: JSON.stringify(names) }, run: gateCommand(Boolean(dispatch)) },
+            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(grid), JOBS: JSON.stringify(names), ...(external ? { TEAM: expression(teamPullRequest) } : {}) }, run: gateCommand(Boolean(dispatch), external) },
         ] };
     jobs.gate = gate;
     if (delivery)
@@ -203,7 +215,10 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.merge_group = {};
     if (config.scheduled !== undefined)
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(jobs), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
+    // A newer commit supersedes a pull request or a non-stable branch; runs of branches that deliver always finish.
+    const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
+    const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
+    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(jobs), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
     const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(w.jobs as Record<string, Job>) }]));
     for (const w of Object.values(workflows))

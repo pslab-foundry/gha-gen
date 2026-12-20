@@ -61,11 +61,15 @@ JS
   fi
 fi
 printf 'run=%s\\n' "$run" >> "$GITHUB_OUTPUT"`;
-    return { name: 'Select validation', 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, outputs: { run: expression('steps.changes.outputs.run') }, steps: [{ name: 'Detect ignored-only push', id: 'changes', shell: 'bash', env: { GH_TOKEN: expression('github.token'), BEFORE: expression('github.event.before'), IGNORE: JSON.stringify(ignore) }, run: script }] };
+    return { name: 'Select', 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, outputs: { run: expression('steps.changes.outputs.run') }, steps: [{ name: 'Detect ignored-only push', id: 'changes', shell: 'bash', env: { GH_TOKEN: expression('github.token'), BEFORE: expression('github.event.before'), IGNORE: JSON.stringify(ignore) }, run: script }] };
 }
 export function requireValidation(job: Job): Job {
     const condition = job.if?.startsWith('${{ ') ? job.if.slice(4, -3).trim() : job.if;
     return { ...job, needs: [...new Set(['dispatch', ...(job.needs ?? [])])], if: expression(`needs.dispatch.outputs.run == 'true'${condition ? ` && (${condition})` : ''}`) };
 }
 /** Node reads the script from a quoted heredoc, so it stays readable in the generated script file. */
-export const gateCommand = (withDispatcher: boolean): string => `node - <<'JS'\n${withDispatcher ? gateScript : ordinaryGateScript}\nJS`;
+// A team pull request's run defers to the run of its branch push, which validates the same commits.
+const deferred = `if (process.env.TEAM==="true") { const out="## CI ⏭ validated on push\\n\\nThis pull request comes from a branch of this repository: the branch push run validates it."; console.log(out); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,out+"\\n"); process.exit(0); }`;
+export const gateCommand = (withDispatcher: boolean, deferrable = false): string => `node - <<'JS'\n${deferrable ? deferred + '\n' : ''}${withDispatcher ? gateScript : ordinaryGateScript}\nJS`;
+/** True in a run started by a pull request from a branch of the repository itself (not a fork). */
+export const teamPullRequest = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";

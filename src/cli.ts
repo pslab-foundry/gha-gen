@@ -48,7 +48,7 @@ function graph(c: ReturnType<typeof compile>): string {
         lines.push(`  subgraph ${q('cluster_' + stage.toLowerCase().replace(/[^a-z0-9]+/g, '_'))} {`, `    label=${q(stage)};`, ...nodes, '  }');
     for (const [id, job] of Object.entries(c.workflow.jobs))
         if (!c.plan.jobs.some(j => j.id === id))
-            lines.push(`  ${q(id)} [label=${q(job.name ?? id)}${id === 'gate' ? ', shape=diamond' : ''}];`);
+            lines.push(`  ${q(id)} [label=${q(id === 'gate' ? 'Gate' : job.name ?? id)}${id === 'gate' ? ', shape=diamond' : ''}];`);
     for (const [id, job] of Object.entries(c.workflow.jobs))
         for (const n of job.needs ?? [])
             lines.push(`  ${q(n)} -> ${q(id)};`);

@@ -3,8 +3,7 @@ name: CI/CD
 "on":
   push:
     branches:
-      - master
-      - develop
+      - "**"
   pull_request: {}
   workflow_dispatch: {}
   merge_group: {}
@@ -14,6 +13,7 @@ jobs:
   test-ubuntu:
     name: Test · Ubuntu 26.04 · Node 22, 24
     runs-on: ubuntu-26.04
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       contents: read
     timeout-minutes: 60
@@ -95,7 +95,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   gate:
-    name: Gate
+    name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'Gate · on push' || 'Gate' }}
     runs-on: ubuntu-26.04
     needs:
       - test-ubuntu
@@ -124,6 +124,7 @@ jobs:
           REPORTS: ${{ runner.temp }}/gha-gen-reports
           TASKS: '{"test.ubuntu.node22":["test-ubuntu","Test","Ubuntu 26.04","Node 22"],"test.ubuntu.node24":["test-ubuntu","Test","Ubuntu 26.04","Node 24"]}'
           JOBS: '{"test-ubuntu":"Test · Ubuntu 26.04 · Node 22, 24"}'
+          TEAM: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
   release:
     name: Release
     runs-on: ubuntu-26.04
@@ -191,4 +192,4 @@ jobs:
           DESTINATIONS: '{"publish-github-npm":["github-npm","publish-github-npm.yml"]}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('["master"]'), github.ref_name)) }}
