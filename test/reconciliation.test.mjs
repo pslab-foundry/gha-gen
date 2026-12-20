@@ -16,11 +16,11 @@ test('safe deterministic generation and updating preserves unmanaged workflows',
  const next=generateFiles({...config,options:{commands:['echo changed']}}); applyChanges(reconcile(dir,next));
  assert.match(readFileSync(join(dir,workflow),'utf8'),/echo changed/); assert.equal(readFileSync(join(dir,'.github/workflows/custom.yml'),'utf8'),'custom');
 });
-test('rejects unmanaged collisions and manual edits before writing any file',t=>{
+test('rejects unmanaged collisions, and refuses to apply conflicting manual edits',t=>{
  const dir=root(t);mkdirSync(join(dir,'.github/workflows'),{recursive:true});writeFileSync(join(dir,workflow),'unmanaged');
  assert.throws(()=>reconcile(dir,generateFiles(config)),/unmanaged/i); assert.equal(existsSync(join(dir,'.github/gha-gen.lock.json')),false);
  rmSync(join(dir,workflow)); applyChanges(reconcile(dir,generateFiles(config)));writeFileSync(join(dir,workflow),'edited');
- const lock=readFileSync(join(dir,'.github/gha-gen.lock.json'),'utf8'); assert.throws(()=>reconcile(dir,generateFiles({...config,name:'New'})),/modified/i);assert.equal(readFileSync(join(dir,'.github/gha-gen.lock.json'),'utf8'),lock);
+ const lock=readFileSync(join(dir,'.github/gha-gen.lock.json'),'utf8'); const plan=reconcile(dir,generateFiles({...config,name:'New'}));assert.deepEqual(plan.conflicts,[workflow]);assert.throws(()=>applyChanges(plan),/conflict/i);assert.equal(readFileSync(join(dir,'.github/gha-gen.lock.json'),'utf8'),lock);
 });
 test('preflight rejects symlink parents and unsafe managed paths',t=>{
  const dir=root(t),outside=root(t);symlinkSync(outside,join(dir,'.github'),'dir');
@@ -48,5 +48,5 @@ test('action refs updated by bots in generated workflows survive check and regen
  const kept=readFileSync(join(dir,workflow),'utf8');assert.match(kept,/echo changed/);assert.match(kept,new RegExp(`actions/checkout@${'a'.repeat(40)} # v99\\.0\\.0$`,'m'));assert.doesNotMatch(kept,new RegExp(pin[1]));
  applyChanges(reconcile(dir,generateFiles({...config,actions:{checkout:`actions/checkout@${'b'.repeat(40)}`}})));
  const overridden=readFileSync(join(dir,workflow),'utf8');assert.match(overridden,new RegExp(`actions/checkout@${'b'.repeat(40)}$`,'m'));assert.doesNotMatch(overridden,/a{40}/);
- writeFileSync(join(dir,workflow),overridden.replace('echo hello','echo tampered'));assert.throws(()=>reconcile(dir,generateFiles(config)),/modified/i);
+ writeFileSync(join(dir,workflow),overridden.replace('echo hello','echo tampered'));applyChanges(reconcile(dir,generateFiles(config)));assert.match(readFileSync(join(dir,workflow),'utf8'),/echo tampered/);
 });
