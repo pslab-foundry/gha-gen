@@ -63,9 +63,14 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [x] UTC run-timestamp version plus run ID; exact validated SHA; immutable asset delivery
   - [x] Multiple release artifacts with a cross-artifact file name check
   - [ ] Separate Git tag/SHA/document-version/custom versioning providers
-- [ ] Managed semantic-release configurations, destination-specific retries/recovery, structured release outputs
-- [ ] Maven Central/GitHub, npm/GitHub, PyPI/TestPyPI, plugin portal and Docker publishing modules
-- [ ] OIDC and per-destination policies, exact released revision/version propagation
+- [x] ~~Managed semantic-release configurations, destination-specific retries/recovery, structured release outputs~~ (done in M11: managed `.releaserc.yaml`, per-destination publication workflows with failure issues and manual retry, `version`/`tag` outputs)
+- [ ] ~~Maven Central/GitHub, npm/GitHub, PyPI/TestPyPI, plugin portal and Docker publishing modules~~
+  - [x] GitHub Packages (Maven, npm) and GHCR, verified on real runners
+  - [ ] Maven Central, npmjs, PyPI/TestPyPI and Docker Hub: generated, not yet run against the registries
+  - [ ] Gradle plugin portal
+- [ ] ~~OIDC and per-destination policies, exact released revision/version propagation~~
+  - [x] Released version propagation: publications run from the release tag and derive the version from it
+  - [ ] OIDC (npm provenance, PyPI trusted publishing) verified against the registries; per-destination policies
 
 ## M7 — Docs and reporting
 - [x] Generic site generation and optional GitHub Pages deployment
@@ -146,11 +151,12 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] `npm pack` installs into an empty project; the installed CLI generates from YAML and the public API works.
 - [x] Timestamp-release script under the simulator on bash ≥ 4, locally and in CI.
 - [x] Execute hosted workflows on Linux, Windows and macOS for one small project per ecosystem (Gradle via the DanySK action, uv/Poe, npm, latexmk).
-- [ ] Hosted runs of Kotlin Multiplatform/JS/Native, legacy JVM, semantic-release, Pages and DanySK LaTeX discovery.
+- [x] ~~Hosted runs of Kotlin Multiplatform/JS/Native, legacy JVM, semantic-release, Pages and DanySK LaTeX discovery.~~ Done by the per-profile acceptance repositories, except Pages.
+- [ ] Hosted Pages deployment.
 - [ ] Measure runner-minutes and makespan against the original CI pipelines.
 
 ## Review findings (open)
 
-- Branch pushes with an open same-repository pull request validate twice (push and pull_request) unless `branches.push` is restricted. Tag pushes never trigger validation.
-- Validation jobs have no default time budget (`execution.timeoutMinutes` is opt-in).
+- ~~Branch pushes with an open same-repository pull request validate twice (push and pull_request) unless `branches.push` is restricted.~~ Fixed: pushes trigger only stable and release branches by default. Tag pushes never trigger validation.
+- ~~Validation jobs have no default time budget (`execution.timeoutMinutes` is opt-in).~~ Fixed: 60 minutes by default, 30 with job matrices.
 - The simulator models GitHub semantics only as far as documented in `docs/development.md`; real-runner acceptance remains necessary.
