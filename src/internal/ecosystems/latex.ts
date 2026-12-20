@@ -66,7 +66,7 @@ done <<< "$LATEX_SUCCESSES"
                 ops.push(command(c, `log=${shQuote(log)}
 pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
 [ -n "$pages" ] || { echo "::error::${name}: page count not found in $log"; exit 1; }
-echo '${name}: '"$pages pages (limit ${d.maxPages})" >> "$GITHUB_STEP_SUMMARY"
+echo "::notice::${name}: $pages pages (limit ${d.maxPages})"
 [ "$pages" -le ${d.maxPages} ] || { echo "::error::${name} has $pages pages; the limit is ${d.maxPages}"; exit 1; }`, undefined, `Check ${name} page limit`));
             }
             return task(c, 'build', runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}`, variant: { family: name, kind: 'doc', slug: name } });

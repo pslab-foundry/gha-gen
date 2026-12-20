@@ -61,6 +61,11 @@ function hint(glob: string, tasks: readonly LogicalTask[]): string {
     return best && score(best) > 0 ? ` (task ids look like ${best.id}; did you mean it?)` : '';
 }
 export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonModule, nodeModule, latexModule, genericModule];
+/** One summary per phase (the gate's, the release's): setup-gradle adds none unless a step asks for one. */
+function quiet(jobs: Record<string, Job>): Record<string, Job> {
+    const step = (s: Step): Step => s.uses?.startsWith('gradle/actions/setup-gradle@') ? { ...s, with: { 'add-job-summary': 'never', ...s.with } } : s;
+    return Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, j.steps ? { ...j, steps: j.steps.map(step) } : j]));
+}
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
     keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
@@ -224,9 +229,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     // A newer commit supersedes a pull request or a non-stable branch; runs of branches that deliver always finish.
     const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
     const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(jobs), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
+    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(jobs)), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
-    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(w.jobs as Record<string, Job>) }]));
+    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet(w.jobs as Record<string, Job>)) }]));
     for (const w of Object.values(workflows))
         validateWorkflow(w);
     return { tasks, plan, workflow, workflows, files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };

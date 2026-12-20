@@ -21,7 +21,7 @@ function asSteps(op: Operation): readonly Step[] {
 /** Path of the shared per-task report script, written next to the workflow. */
 export const reportScriptPath = '.github/scripts/report-task.sh';
 /**
- * Records one task: summary line, JUnit files written since the previous task's record (grouped jobs share a
+ * Records one task: a log line, JUnit files written since the previous task's record (grouped jobs share a
  * workspace), and a JSON record. Inputs: TASK, TASK_RESULT, optional PREVIOUS, JUNIT (`find -path`
  * patterns, one per line) and EXPECTED_FAILURE. Fails when the task failed and was not expected to.
  * shortcut: mtime attribution; a suite that leaves results up to date (e.g. Gradle cache hits) reports no tests.
@@ -38,7 +38,7 @@ if [ "\${EXPECTED_FAILURE:-}" = true ]; then
   fi
   shown="$result"
 fi
-printf '%s | %s\\n' "$TASK" "$shown" >> "$GITHUB_STEP_SUMMARY"
+echo "$TASK: $shown"
 if [ -n "\${JUNIT:-}" ]; then
   paths=()
   while IFS= read -r p; do [ -n "$p" ] && paths+=(-o -path "$p"); done <<< "$JUNIT"
