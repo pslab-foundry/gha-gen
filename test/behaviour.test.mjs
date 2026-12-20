@@ -46,7 +46,8 @@ test('every reference workflow succeeds on a stable-branch push when all tools s
   for (const { name, config } of referenceConfigs()) {
     const run = simulateConfig(config, {
       event: 'push', ref: `refs/heads/${config.branches?.stable?.[0] ?? 'master'}`,
-      commands: { gh: 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; esac', date: 'echo 2026.12.04-10-00-00' },
+      // semantic-release reports a new version, so managed publications run as well.
+      commands: { gh: 'case "$*" in *runs/*) echo 2026-12-04T10:00:00Z;; "release view"*|*git/ref/tags*) exit 1;; esac', date: 'echo 2026.12.04-10-00-00', npx: 'case "$*" in *semantic-release*) echo "tag=1.0.0" >> "$GITHUB_OUTPUT";; esac', docker: 'exit 0' },
     });
     for (const [job, result] of Object.entries(results(run))) {
       if (job === 'release' && config.release?.provider === 'timestamp' && bashMajor < 4) continue; // needs bash >= 4
@@ -55,13 +56,13 @@ test('every reference workflow succeeds on a stable-branch push when all tools s
   }
 });
 
-test('on pull requests every validation job runs, while release and Pages deployment are skipped', () => {
+test('on pull requests every validation job runs, while release, publication and Pages deployment are skipped', () => {
   for (const { name, config } of referenceConfigs()) {
     const run = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
     const r = results(run);
     assert.equal(r['gate'], 'success', `${name}\n${failureLog(run)}`);
-    for (const privileged of ['release', 'pages']) if (r[privileged]) assert.equal(r[privileged], 'skipped', `${name}: ${privileged}`);
-    for (const [job, result] of Object.entries(r)) if (!['release', 'pages'].includes(job)) assert.equal(result, 'success', `${name}: ${job}`);
+    const privileged = job => ['release', 'release-summary', 'pages'].includes(job) || job.startsWith('publish-');
+    for (const [job, result] of Object.entries(r)) assert.equal(result, privileged(job) ? 'skipped' : 'success', `${name}: ${job}`);
   }
 });
 

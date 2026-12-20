@@ -11,7 +11,7 @@ for(const file of files)test(`reference example ${file} compiles deterministical
  const cfg=load(file);const result=compile(cfg);
  assert.equal(emitYaml(result.workflow),emitYaml(compile(cfg).workflow));
  assert.ok(result.tasks.length);assert.equal(result.plan.jobs.flatMap(j=>j.tasks).length,result.tasks.length);
- assert.ok(result.workflow.jobs['gate']);assert.ok(Object.values(result.workflow.jobs).every(j=>j.steps.length));
+ assert.ok(result.workflow.jobs['gate']);assert.ok(Object.values(result.workflow.jobs).every(j=>j.uses||j.steps.length));
 });
 test('kt-math retains 30 logical compatibility checks, Python retains 12',()=>{
  const m=compile(read('kt-math'));assert.equal(m.tasks.filter(t=>['jvm','kotlin-js','kotlin-native'].includes(t.family)).length,30);

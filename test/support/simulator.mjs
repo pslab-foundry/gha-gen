@@ -157,7 +157,7 @@ export function condition(source, ctx) {
 
 // ---------------------------------------------------------------- execution
 
-const unsupportedJobKeys = ['services', 'container', 'uses'];
+const unsupportedJobKeys = ['services', 'container'];
 /** A matrix job's cells: the job with `${{ matrix.KEY }}` replaced by each `include` entry's values. */
 const cellsOf = job => job.strategy.matrix.include.map(cell => { const { strategy, ...rest } = job; return JSON.parse(JSON.stringify(rest).replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (m, k) => cell[k] ?? m)); });
 
@@ -334,37 +334,65 @@ export function simulate(text, options = {}) {
   github.ref_name = github.ref.replace(/^refs\/(heads|tags)\//, '');
   const artifacts = {}, results = {};
   try {
-    const order = topological(workflow.jobs);
-    const ancestors = id => { const seen = new Set(); const walk = j => needsOf(workflow.jobs[j]).forEach(n => { if (!seen.has(n)) { seen.add(n); walk(n); } }); walk(id); return [...seen]; };
-    for (const id of order) {
-      const job = workflow.jobs[id];
-      for (const key of unsupportedJobKeys) if (job[key] !== undefined) throw new Error(`Job ${id}: ${key} is not simulated`);
-      const needs = Object.fromEntries(needsOf(job).map(n => [n, { result: results[n].result, outputs: results[n].outputs }]));
-      const all = ancestors(id).map(a => results[a].result);
-      const jobStatus = {
-        success: () => needsOf(job).every(n => results[n].result === 'success') && !all.some(r => r === 'failure' || r === 'cancelled'),
-        failure: () => all.includes('failure'),
-        always: () => true,
-        cancelled: () => false,
-      };
-      const base = { github, needs, secrets: options.secrets ?? {}, vars: {}, inputs: {}, env: { ...(workflow.env ?? {}) } };
-      if (!condition(job.if, { ...base, __status: jobStatus })) {
-        results[id] = { result: 'skipped', outputs: {}, steps: [], summary: '' };
-        continue;
-      }
-      const context = { workflow, base, handlers, root, bin, store, log, artifacts, options };
-      if (!job.strategy) { results[id] = runJob(id, job, context); continue; }
-      // Like GitHub: any failed cell fails the job; with fail-fast, later cells are cancelled.
-      const cells = [];
-      for (const [n, cell] of cellsOf(job).entries())
-        cells.push(job.strategy['fail-fast'] && cells.some(c => c.result === 'failure') ? { result: 'cancelled', outputs: {}, steps: [], summary: '' } : runJob(`${id}-${n}`, cell, context));
-      const result = cells.some(c => c.result === 'failure') ? 'failure' : cells.some(c => c.result === 'cancelled') ? 'cancelled' : 'success';
-      results[id] = { result, outputs: {}, steps: cells.flatMap(c => c.steps), summary: cells.map(c => c.summary).join(''), cells };
-    }
+    runWorkflow(workflow, { github, handlers, root, bin, store, log, artifacts, options }, { inputs: options.inputs ?? {}, secrets: options.secrets ?? {}, prefix: '' }, results);
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
     return { triggered: true, jobs: results, artifacts, calls, root };
   } finally {
     if (!options.keep) rmSync(root, { recursive: true, force: true });
+  }
+}
+
+/**
+ * Run a workflow's jobs in dependency order into `results`. A job calling a local reusable workflow runs the called
+ * workflow's jobs with its `with` inputs and passed secrets (only declared ones are accepted, like GitHub); it fails
+ * if any of them fails, and exposes them as `jobs`.
+ */
+function runWorkflow(workflow, shared, scope, results) {
+  const { github, options } = shared;
+  const order = topological(workflow.jobs);
+  const ancestors = id => { const seen = new Set(); const walk = j => needsOf(workflow.jobs[j]).forEach(n => { if (!seen.has(n)) { seen.add(n); walk(n); } }); walk(id); return [...seen]; };
+  for (const id of order) {
+    const job = workflow.jobs[id];
+    for (const key of unsupportedJobKeys) if (job[key] !== undefined) throw new Error(`Job ${id}: ${key} is not simulated`);
+    const needs = Object.fromEntries(needsOf(job).map(n => [n, { result: results[n].result, outputs: results[n].outputs }]));
+    const all = ancestors(id).map(a => results[a].result);
+    const jobStatus = {
+      success: () => needsOf(job).every(n => results[n].result === 'success') && !all.some(r => r === 'failure' || r === 'cancelled'),
+      failure: () => all.includes('failure'),
+      always: () => true,
+      cancelled: () => false,
+    };
+    const base = { github, needs, secrets: scope.secrets, vars: {}, inputs: scope.inputs, env: { ...(workflow.env ?? {}) } };
+    if (!condition(job.if, { ...base, __status: jobStatus })) {
+      results[id] = { result: 'skipped', outputs: {}, steps: [], summary: '' };
+      continue;
+    }
+    if (typeof job.uses === 'string') {
+      const file = job.uses.replace(/^\.\//, '');
+      const text = options.checkout?.[file];
+      if (!/^\.\/\.github\/workflows\//.test(job.uses) || text === undefined) throw new Error(`Job ${id}: reusable workflow ${job.uses} not found`);
+      const called = parse(text);
+      const declared = called.on?.workflow_call ?? (() => { throw new Error(`${file} is not callable`); })();
+      const value = v => interpolate(toText(v), base);
+      const inputs = Object.fromEntries(Object.entries(job.with ?? {}).map(([k, v]) => [k, value(v)]));
+      for (const [k, spec] of Object.entries(declared.inputs ?? {})) if (spec.required && inputs[k] === undefined) throw new Error(`Job ${id}: input ${k} required by ${file}`);
+      for (const k of Object.keys(inputs)) if (!Object.hasOwn(declared.inputs ?? {}, k)) throw new Error(`Job ${id}: ${file} declares no input ${k}`);
+      for (const k of Object.keys(job.secrets ?? {})) if (!Object.hasOwn(declared.secrets ?? {}, k)) throw new Error(`Job ${id}: ${file} declares no secret ${k}`);
+      const secrets = Object.fromEntries(Object.entries(job.secrets ?? {}).map(([k, v]) => [k, value(v)]));
+      const sub = {};
+      runWorkflow(called, shared, { inputs, secrets, prefix: `${scope.prefix}${id}/` }, sub);
+      const list = Object.values(sub);
+      results[id] = { result: list.some(j => j.result === 'failure') ? 'failure' : 'success', outputs: {}, steps: list.flatMap(j => j.steps), summary: list.map(j => j.summary).join(''), jobs: sub };
+      continue;
+    }
+    const context = { workflow, base, ...shared };
+    if (!job.strategy) { results[id] = runJob(scope.prefix + id, job, context); continue; }
+    // Like GitHub: any failed cell fails the job; with fail-fast, later cells are cancelled.
+    const cells = [];
+    for (const [n, cell] of cellsOf(job).entries())
+      cells.push(job.strategy['fail-fast'] && cells.some(c => c.result === 'failure') ? { result: 'cancelled', outputs: {}, steps: [], summary: '' } : runJob(`${scope.prefix}${id}-${n}`, cell, context));
+    const result = cells.some(c => c.result === 'failure') ? 'failure' : cells.some(c => c.result === 'cancelled') ? 'cancelled' : 'success';
+    results[id] = { result, outputs: {}, steps: cells.flatMap(c => c.steps), summary: cells.map(c => c.summary).join(''), cells };
   }
 }
 

@@ -41,7 +41,7 @@ test('every catalog action has recorded metadata for its exact pinned reference'
 test('generated steps pass only declared inputs and all required inputs to catalog actions', () => {
   for (const { name, config } of configs) {
     for (const [jobId, job] of Object.entries(compile(config).workflow.jobs)) {
-      for (const step of job.steps.filter(s => s.uses && metadata[s.uses])) {
+      for (const step of (job.steps ?? []).filter(s => s.uses && metadata[s.uses])) {
         const contract = metadata[step.uses];
         const given = Object.keys(step.with ?? {});
         for (const input of given) assert.ok(contract.inputs.includes(input), `${name}/${jobId}: ${step.uses} has no input ${input}`);

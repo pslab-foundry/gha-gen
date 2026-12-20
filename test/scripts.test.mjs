@@ -15,7 +15,7 @@ test('generated workflows contain only one-line commands', () => {
   for (const { name, config } of referenceConfigs()) {
     const jobs = parse(generateFiles(config)[workflow]).jobs;
     for (const [id, job] of Object.entries(jobs))
-      for (const step of job.steps)
+      for (const step of job.steps ?? [])
         for (const text of [step.run, step.with?.['check-command']].filter(t => typeof t === 'string'))
           assert.doesNotMatch(text.trim(), /\n/, `${name}/${id}/${step.name}`);
   }
@@ -33,7 +33,7 @@ test('every extracted script is referenced, distinct, headed and checked out bef
     }
     assert.equal(new Set(scripts.map(p => files[p])).size, scripts.length, `${name}: duplicate scripts`);
     for (const [id, job] of Object.entries(parse(files[workflow]).jobs)) {
-      const first = job.steps.findIndex(s => JSON.stringify(s).includes('.github/scripts/'));
+      const first = (job.steps ?? []).findIndex(s => JSON.stringify(s).includes('.github/scripts/'));
       if (first < 0) continue;
       const checkout = job.steps.findIndex(s => /^actions\/checkout@/.test(s.uses ?? ''));
       assert.ok(checkout >= 0 && checkout < first, `${name}/${id}: scripts used before checkout`);
