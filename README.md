@@ -95,7 +95,7 @@ Every command takes `--root DIR` and `--config FILE`. The [configuration schema]
 - [Architecture](docs/architecture.md): the compiler and its API for custom ecosystems
 - [Development](docs/development.md): building and testing gha-gen
 
-Every profile runs on GitHub-hosted runners in gha-gen's acceptance repositories, including publication to GitHub Packages and GHCR. Publication to Maven Central, npmjs, PyPI and Docker Hub, and Pages deployment, are not yet exercised there: review credentials before enabling them.
+Every profile runs on GitHub-hosted runners in gha-gen's acceptance repositories, including publication to GitHub Packages and GHCR; gha-gen itself is published to npm with trusted publishing. Publication to Maven Central, PyPI and Docker Hub, and Pages deployment, are not yet exercised there: review credentials before enabling them.
 
 ## License
 

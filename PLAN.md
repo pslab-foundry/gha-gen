@@ -66,7 +66,8 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 - [x] ~~Managed semantic-release configurations, destination-specific retries/recovery, structured release outputs~~ (done in M11: managed `.releaserc.yaml`, per-destination publication workflows with failure issues and manual retry, `version`/`tag` outputs)
 - [ ] ~~Maven Central/GitHub, npm/GitHub, PyPI/TestPyPI, plugin portal and Docker publishing modules~~
   - [x] GitHub Packages (Maven, npm) and GHCR, verified on real runners
-  - [ ] Maven Central, npmjs, PyPI/TestPyPI and Docker Hub: generated, not yet run against the registries
+  - [x] npmjs with trusted publishing and provenance, verified by gha-gen's own releases (from 1.0.2)
+  - [ ] Maven Central, PyPI/TestPyPI and Docker Hub: generated, not yet run against the registries
   - [ ] Gradle plugin portal
 - [ ] ~~OIDC and per-destination policies, exact released revision/version propagation~~
   - [x] Released version propagation: publications run from the release tag and derive the version from it
