@@ -157,7 +157,9 @@ export function condition(source, ctx) {
 
 // ---------------------------------------------------------------- execution
 
-const unsupportedJobKeys = ['strategy', 'services', 'container', 'uses'];
+const unsupportedJobKeys = ['services', 'container', 'uses'];
+/** A matrix job's cells: the job with `${{ matrix.KEY }}` replaced by each `include` entry's values. */
+const cellsOf = job => job.strategy.matrix.include.map(cell => { const { strategy, ...rest } = job; return JSON.parse(JSON.stringify(rest).replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (m, k) => cell[k] ?? m)); });
 
 function readKeyValueFile(file) {
   const result = {};
@@ -350,7 +352,14 @@ export function simulate(text, options = {}) {
         results[id] = { result: 'skipped', outputs: {}, steps: [], summary: '' };
         continue;
       }
-      results[id] = runJob(id, job, { workflow, base, handlers, root, bin, store, log, artifacts, options });
+      const context = { workflow, base, handlers, root, bin, store, log, artifacts, options };
+      if (!job.strategy) { results[id] = runJob(id, job, context); continue; }
+      // Like GitHub: any failed cell fails the job; with fail-fast, later cells are cancelled.
+      const cells = [];
+      for (const [n, cell] of cellsOf(job).entries())
+        cells.push(job.strategy['fail-fast'] && cells.some(c => c.result === 'failure') ? { result: 'cancelled', outputs: {}, steps: [], summary: '' } : runJob(`${id}-${n}`, cell, context));
+      const result = cells.some(c => c.result === 'failure') ? 'failure' : cells.some(c => c.result === 'cancelled') ? 'cancelled' : 'success';
+      results[id] = { result, outputs: {}, steps: cells.flatMap(c => c.steps), summary: cells.map(c => c.summary).join(''), cells };
     }
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
     return { triggered: true, jobs: results, artifacts, calls, root };

@@ -40,7 +40,7 @@ test('every generated reference workflow round-trips through YAML 1.1 and 1.2 pa
 });
 test('generated jobs and steps use a conventional key order, descriptive names and no redundant defaults', () => {
   const stepOrder = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
-  const jobOrder = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
+  const jobOrder = ['name', 'runs-on', 'needs', 'if', 'strategy', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
   const ordered = (keys, order) => keys.every((k, i) => i === 0 || order.indexOf(keys[i - 1]) < order.indexOf(k));
   for (const { name, config } of referenceConfigs()) {
     for (const [id, job] of Object.entries(compile(config).workflow.jobs)) {
