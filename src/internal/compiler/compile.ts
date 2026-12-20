@@ -42,8 +42,8 @@ function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> 
     return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, 'runs-on': resolveRunner(job['runs-on']), steps: job.steps.map(step) }, jobKeys)]));
 }
 /** Branch glob filters for push triggers (`*` within a path segment, `**` across segments); `source` keeps the glob. */
-function pushFilters(v: unknown): { source: string; test(branch: string): boolean }[] {
-    return strings(v, 'branches.push', ['**']).map(source => {
+function pushFilters(v: unknown, fallback: readonly string[]): { source: string; test(branch: string): boolean }[] {
+    return strings(v, 'branches.push', [...fallback]).map(source => {
         if (!/^[A-Za-z0-9_.*][A-Za-z0-9_./*-]*$/.test(source) || source.includes('..'))
             throw new Error(`branches.push: unsupported pattern ${source}`);
         const regex = new RegExp(`^${source.replace(/[.]/g, '\\.').replace(/\*\*|\*/g, m => m === '**' ? '.*' : '[^/]*')}$`);
@@ -79,9 +79,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const branches = object(config.branches ?? {}, 'branches');
     keys(branches, ['stable', 'push'], 'branches');
     const stable = branchList(branches.stable);
-    const push = pushFilters(branches.push);
     const release = config.release === undefined ? undefined : object(config.release, 'release');
-    for (const [kind, list] of [['stable', stable], ['release', release?.branches === undefined ? [] : branchList(release.branches)]] as const)
+    const releaseBranches = release?.branches === undefined ? [] : branchList(release.branches);
+    // Other branches are validated by their pull requests; validating their pushes too would run everything twice.
+    const push = pushFilters(branches.push, [...new Set([...stable, ...releaseBranches])]);
+    for (const [kind, list] of [['stable', stable], ['release', releaseBranches]] as const)
         for (const b of list)
             if (!push.some(p => p.test(b)))
                 throw new Error(`${kind} branch ${b} is not matched by branches.push, so it could never be delivered`);
@@ -145,9 +147,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
             jobs[key] = requireValidation(job);
         jobs.dispatch = dispatch;
     }
-    if (timeout !== undefined)
-        for (const [key, job] of Object.entries(jobs))
-            jobs[key] = { ...job, 'timeout-minutes': timeout };
+    // Matrix cells each run one suite, so they need a smaller budget than jobs running several in sequence.
+    for (const [key, job] of Object.entries(jobs))
+        jobs[key] = { ...job, 'timeout-minutes': timeout ?? (strategy === 'matrix' ? 30 : 60) };
     // Later patterns win, so specific overrides can follow broad ones.
     for (const { glob, minutes } of timeouts) {
         const matched = Object.keys(jobs).filter(key => pattern(glob).test(key));

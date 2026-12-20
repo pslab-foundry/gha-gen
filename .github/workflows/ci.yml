@@ -16,6 +16,7 @@ jobs:
     runs-on: ubuntu-26.04
     permissions:
       contents: read
+    timeout-minutes: 60
     steps:
       - name: Checkout exact workflow revision
         id: checkout
