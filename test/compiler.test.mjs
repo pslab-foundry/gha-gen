@@ -4,16 +4,16 @@ import { compile, emitYaml } from '../dist/api/index.js';
 const base={schemaVersion:1};
 const jobsFor=(r,f)=>r.plan.jobs.filter(j=>j.tasks.some(t=>t.family===f));
 const stepsFor=(r,f)=>jobsFor(r,f).flatMap(j=>r.workflow.jobs[j.id].steps);
-test('Python tests 12 combinations in 3 jobs with per-version environments and locked uv',()=>{
+test('Python tests 12 combinations in 3 jobs besides static checks with per-version environments and locked uv',()=>{
  const r=compile({...base,profile:'python-uv',options:{versions:['3.10','3.11','3.12','3.13'],coverage:false}});
- assert.equal(jobsFor(r,'python').length,3);
- assert.equal(r.tasks.filter(t=>t.id.includes('_test_')).length,12);
+ assert.equal(jobsFor(r,'python').length,4);
+ assert.equal(r.tasks.filter(t=>t.stage==='test').length,12);
  const s=stepsFor(r,'python');
  assert.ok(s.some(x=>x.run?.includes('uv sync --locked --python 3.10')));
  assert.ok(s.some(x=>x.env?.UV_PROJECT_ENVIRONMENT==='.venv-ci-3.13'));
- assert.equal(s.filter(x=>x.uses?.includes('setup-uv')).length,3);
- assert.equal(r.workflow.jobs['ci-gate'].needs.length,3);
- assert.ok(r.workflow.jobs['ci-gate'].if.includes('always()'));
+ assert.equal(s.filter(x=>x.uses?.includes('setup-uv')).length,4);
+ assert.equal(r.workflow.jobs['gate'].needs.length,4);
+ assert.ok(r.workflow.jobs['gate'].if.includes('always()'));
  const p=compile({...base,profile:'python-uv',execution:{strategy:'parallel'},options:{versions:['3.10','3.11','3.12','3.13'],coverage:false}});
  assert.equal(p.tasks.length,r.tasks.length); assert.equal(jobsFor(p,'python').length,13);
 });
@@ -34,9 +34,9 @@ test('Gradle matrix does not merge incompatible Gradle JVMs',()=>{
 test('mixed components preserve working directories and generate stable workflows',()=>{
  const config={...base,components:{backend:{profile:'python-uv',path:'backend',options:{os:['ubuntu-latest'],versions:['3.11'],coverage:false}},frontend:{profile:'typescript-npm',path:'frontend',options:{os:['ubuntu-latest'],versions:['22','24']}},paper:{profile:'latex-paper',path:'paper',options:{backend:'make',command:'make ci',artifacts:[{name:'paper-pdfs',paths:['build/*.pdf']}]}}}};
  const r=compile(config);
- assert.ok(r.tasks.some(t=>t.id.startsWith('backend_')));
- assert.ok(r.tasks.some(t=>t.id.startsWith('frontend_')));
- assert.ok(r.tasks.some(t=>t.id.startsWith('paper_')));
+ assert.ok(r.tasks.some(t=>t.id.startsWith('backend.')));
+ assert.ok(r.tasks.some(t=>t.id.startsWith('frontend.')));
+ assert.ok(r.tasks.some(t=>t.id.startsWith('paper.')));
  assert.ok(Object.values(r.workflow.jobs).flatMap(j=>j.steps).some(s=>s['working-directory']==='paper'));
  assert.equal(emitYaml(r.workflow),emitYaml(compile(config).workflow));
 });
@@ -57,5 +57,5 @@ test('npm profile accepts shared setup steps before installing dependencies',()=
 });
 test('Python defaults cover the supported CPython releases 3.11 to 3.14',()=>{
  const r=compile({...base,profile:'python-uv',options:{os:['ubuntu-latest'],coverage:false}});
- assert.deepEqual(r.tasks.filter(t=>t.id.includes('_test_')).map(t=>t.id.split('_').slice(-2).join('.')),['3.11','3.12','3.13','3.14']);
+ assert.deepEqual(r.tasks.filter(t=>t.stage==='test').map(t=>t.variant.version),['3.11','3.12','3.13','3.14']);
 });

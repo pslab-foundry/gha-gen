@@ -10,40 +10,40 @@ const run = (config, options = {}) => simulateGenerated(generateFiles(config), {
 
 test('every validation job uploads its task reports, even after failures', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
-  const job = Object.keys(r.jobs).find(id => id.startsWith('project_'));
-  assert.equal(r.jobs[job].result, 'failure');
-  const records = r.artifacts[`gha-gen-reports-${job}`];
-  assert.deepEqual(records.sort(), ['project_check.json', 'project_test_ubuntu-latest_3_11.json', 'project_test_ubuntu-latest_3_12.json']);
+  assert.equal(r.jobs['test-ubuntu'].result, 'failure');
+  // Named after the job's first task, so matrix cells upload distinct artifacts.
+  const records = r.artifacts['gha-gen-reports-test.ubuntu.py3.11'];
+  assert.deepEqual(records.sort(), ['test.ubuntu.py3.11.json', 'test.ubuntu.py3.12.json']);
+  assert.deepEqual(r.artifacts['gha-gen-reports-check'], ['check.json']);
   for (const [id, j] of Object.entries(compile(python).workflow.jobs)) {
-    const upload = j.steps.find(s => s.name === 'Upload task reports');
-    if (id.startsWith('project_')) assert.equal(upload?.if, '!cancelled()', id);
+    const upload = j.steps.find(s => s.name === 'Upload reports');
+    if (id !== 'gate') assert.equal(upload?.if, '!cancelled()', id);
     else assert.equal(upload, undefined, id);
   }
 });
 
-test('the gate digest lists every logical task with its job and result', () => {
+test('the gate digest shows every logical task in its stage grid', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
-  const summary = r.jobs['ci-gate'].summary;
-  assert.match(summary, /\| Task \| Job \| Result \|/);
-  assert.match(summary, /\| project_check \| project_ubuntu-latest \| success \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| project_ubuntu-latest \| failure \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| project_ubuntu-latest \| success \|/);
-  assert.equal(r.jobs['ci-gate'].result, 'failure');
+  const summary = r.jobs['gate'].summary;
+  assert.match(summary, /^\*\*Check\*\* ✅$/m);
+  assert.match(summary, /^\| +\| Python 3\.11 \| Python 3\.12 \|$/m);
+  assert.match(summary, /^\| Ubuntu 26\.04 \| ❌ \| ✅ \|$/m);
+  assert.equal(r.jobs['gate'].result, 'failure');
 });
 
 test('grouped Gradle suites report each task individually', () => {
   const config = { schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], retryAttempts: 1, java: { versions: ['17', '21'], strategy: 'toolchains', taskMap: { 'temurin:17': ['test17'], 'temurin:21': ['test21'] } }, tasks: { build: [], check: [], lint: [] } } };
-  const summary = run(config).jobs['ci-gate'].summary;
-  assert.match(summary, /\| project_jvm_ubuntu-latest_temurin_17 \| \S+ \| failure \|/);
-  assert.match(summary, /\| project_jvm_ubuntu-latest_temurin_21 \| \S+ \| success \|/);
+  const summary = run(config).jobs['gate'].summary;
+  assert.match(summary, /^\| +\| Java 17 \| Java 21 \|$/m);
+  assert.match(summary, /^\| Ubuntu 26\.04 \| ❌ \| ✅ \|$/m);
 });
 
 test('a run without task reports (ignored-only push) still passes the gate', () => {
   const config = { ...python, changes: { ignore: ['README.md'] } };
   const compare = `echo '${JSON.stringify({ status: 'ahead', files: [{ filename: 'README.md' }] })}'`;
   const r = run(config, { event: 'push', commands: { gh: compare } });
-  assert.equal(r.jobs['ci-gate'].result, 'success');
-  assert.doesNotMatch(r.jobs['ci-gate'].summary, /\| Task \|/);
+  assert.equal(r.jobs['gate'].result, 'success');
+  assert.doesNotMatch(r.jobs['gate'].summary, /^\|/m, 'no task grid without task records');
 });
 
 // A pytest stand-in: writes a JUnit file where PYTEST_ADDOPTS asks for one; 3.12 has one failing case.
@@ -57,16 +57,14 @@ exit $code`;
 
 test('JUnit results are collected per task, uploaded with the reports and counted in the gate digest', () => {
   const r = run(python, { commands: { uv: pytest } });
-  const job = Object.keys(r.jobs).find(id => id.startsWith('project_'));
-  const files = r.artifacts[`gha-gen-reports-${job}`].sort();
-  assert.ok(files.some(f => /^project_test_ubuntu-latest_3_11\.junit\/.+\.xml$/.test(f)), files.join());
-  assert.ok(files.some(f => /^project_test_ubuntu-latest_3_12\.junit\/.+\.xml$/.test(f)), files.join());
-  assert.ok(!files.some(f => f.startsWith('project_check.junit/')), 'static checks report no tests');
-  const summary = r.jobs['ci-gate'].summary;
-  assert.match(summary, /\| Task \| Job \| Result \| Tests \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| \S+ \| success \| 2 passed, 0 failed, 1 skipped \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| \S+ \| failure \| 1 passed, 1 failed, 1 skipped \|/);
-  assert.match(summary, /\| project_check \| \S+ \| success \|  \|/);
+  const files = Object.entries(r.artifacts).filter(([k]) => k.startsWith('gha-gen-reports-')).flatMap(([, v]) => v);
+  assert.ok(files.some(f => /^test\.ubuntu\.py3\.11\.junit\/.+\.xml$/.test(f)), files.join());
+  assert.ok(files.some(f => /^test\.ubuntu\.py3\.12\.junit\/.+\.xml$/.test(f)), files.join());
+  assert.ok(!files.some(f => f.startsWith('check.junit/')), 'static checks report no tests');
+  const summary = r.jobs['gate'].summary;
+  // Cells count passed tests out of those run (skipped tests are left out).
+  assert.match(summary, /^\| Ubuntu 26\.04 \| ✅ 2\/2 \| ❌ 1\/2 \|$/m);
+  assert.match(summary, /^\*\*Check\*\* ✅$/m);
 });
 
 test('grouped Gradle suites attribute JUnit files to the task that wrote them', () => {
@@ -76,7 +74,7 @@ for t in "$@"; do case "$t" in test17|test21) mkdir -p "build/test-results/$t" &
   const r = run(config, { files: { gradlew } });
   const files = Object.entries(r.artifacts).filter(([k]) => k.startsWith('gha-gen-reports-')).flatMap(([, v]) => v);
   assert.equal(files.filter(f => f.endsWith('.xml')).length, 2, files.join());
-  assert.ok(files.some(f => f.startsWith('project_jvm_ubuntu-latest_temurin_17.junit/')), files.join());
-  assert.ok(files.some(f => f.startsWith('project_jvm_ubuntu-latest_temurin_21.junit/')), files.join());
-  assert.match(r.jobs['ci-gate'].summary, /temurin_21 \| \S+ \| success \| 1 passed, 0 failed, 0 skipped \|/);
+  assert.ok(files.some(f => f.startsWith('test.ubuntu.java17.junit/')), files.join());
+  assert.ok(files.some(f => f.startsWith('test.ubuntu.java21.junit/')), files.join());
+  assert.match(r.jobs['gate'].summary, /^\| Ubuntu 26\.04 \| ✅ 1\/1 \| ✅ 1\/1 \|$/m);
 });

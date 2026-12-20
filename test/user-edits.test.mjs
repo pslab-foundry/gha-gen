@@ -52,7 +52,7 @@ test('edits to generated scripts are kept as well', t => {
   const dir = root(t);
   const multiline = { ...config, options: { commands: ['echo one\necho two'] } };
   generated(dir, multiline);
-  const script = Object.keys(generateFiles(multiline)).find(p => p.startsWith('.github/scripts/project-check'));
+  const script = Object.keys(generateFiles(multiline)).find(p => p.startsWith('.github/scripts/check-'));
   writeFileSync(join(dir, script), read(dir, script).replace('echo two', 'echo two; echo three'));
   applyChanges(reconcile(dir, generateFiles({ ...multiline, name: 'Renamed' })));
   assert.match(read(dir, script), /echo two; echo three/);

@@ -10,14 +10,14 @@ name: CI/CD
 permissions:
   contents: read
 jobs:
-  project_check:
-    name: "project: check"
+  check:
+    name: Check
     runs-on: ubuntu-26.04
     permissions:
       contents: read
     timeout-minutes: 60
     steps:
-      - name: Checkout exact workflow revision
+      - name: Check out
         id: checkout
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -27,27 +27,26 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' }}
         run: echo hello
         shell: bash
-      - name: Report project_check
+      - name: Report
         if: "!cancelled()"
         run: bash .github/scripts/report-task.sh
         shell: bash
         env:
-          TASK: project_check
-          JOB: project_check
+          TASK: check
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && 'success' || 'failed-or-skipped' }}
-      - name: Upload task reports
+      - name: Upload reports
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gha-gen-reports-project_check
+          name: gha-gen-reports-check
           path: ${{ runner.temp }}/gha-gen-reports
           if-no-files-found: ignore
           retention-days: 7
-  ci-gate:
-    name: CI gate
+  gate:
+    name: Gate
     runs-on: ubuntu-26.04
     needs:
-      - project_check
+      - check
     if: ${{ always() }}
     permissions:
       contents: read
@@ -66,12 +65,13 @@ jobs:
           path: ${{ runner.temp }}/gha-gen-reports
         continue-on-error: true
       - name: All required jobs succeeded
-        run: bash .github/scripts/ci-gate-all-required-jobs-succeeded.sh
+        run: bash .github/scripts/gate-all-required-jobs-succeeded.sh
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
           REPORTS: ${{ runner.temp }}/gha-gen-reports
-          TASKS: '{"project_check":"project_check"}'
+          TASKS: '{"check":["check","Check","",""]}'
+          JOBS: '{"check":"Check"}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

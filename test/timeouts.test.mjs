@@ -13,13 +13,13 @@ const at = minutes => new Date(Date.UTC(2026, 11, 1, 0, minutes)).toISOString();
 const job = (name, minutes, conclusion = 'success') => ({ name, started_at: at(0), completed_at: at(minutes), conclusion });
 
 test('execution.timeouts sets per-job budgets by job id pattern over timeoutMinutes', () => {
-  const jobs = compile({ ...config, execution: { ...config.execution, timeoutMinutes: 20, timeouts: { 'project_test_windows-*': 40 } } }).workflow.jobs;
-  assert.equal(jobs['project_test_windows-latest_3_12']['timeout-minutes'], 40);
-  assert.equal(jobs['project_test_ubuntu-latest_3_12']['timeout-minutes'], 20);
-  const only = compile({ ...config, execution: { ...config.execution, timeouts: { project_check: 7 } } }).workflow.jobs;
-  assert.equal(only.project_check['timeout-minutes'], 7);
-  assert.equal(only['project_test_ubuntu-latest_3_12']['timeout-minutes'], 60);
-  for (const timeouts of [{ 'nothing*': 5 }, { project_check: 0 }, { project_check: '5' }])
+  const jobs = compile({ ...config, execution: { ...config.execution, timeoutMinutes: 20, timeouts: { 'test-windows*': 40 } } }).workflow.jobs;
+  assert.equal(jobs['test-windows']['timeout-minutes'], 40);
+  assert.equal(jobs['test-ubuntu']['timeout-minutes'], 20);
+  const only = compile({ ...config, execution: { ...config.execution, timeouts: { check: 7 } } }).workflow.jobs;
+  assert.equal(only.check['timeout-minutes'], 7);
+  assert.equal(only['test-ubuntu']['timeout-minutes'], 60);
+  for (const timeouts of [{ 'nothing*': 5 }, { check: 0 }, { check: '5' }])
     assert.throws(() => compile({ ...config, execution: { ...config.execution, timeouts } }), /timeouts/);
 });
 
@@ -27,11 +27,11 @@ test('estimates allow half again the slowest successful run, at least five minut
   const compilation = compile(config);
   const names = Object.fromEntries(Object.entries(compilation.workflow.jobs).map(([id, j]) => [id, j.name]));
   const history = [
-    [job(names.project_check, 4), job(names['project_test_ubuntu-latest_3_12'], 30), job(names['project_test_windows-latest_3_12'], 9)],
-    [job(names.project_check, 6), job(names['project_test_ubuntu-latest_3_12'], 40), job(names['project_test_windows-latest_3_12'], 9)],
-    [job(names.project_check, 5), job(names['project_test_ubuntu-latest_3_12'], 20), job(names['project_test_windows-latest_3_12'], 90, 'failure'), job('Renamed job', 3)],
+    [job(names.check, 4), job(names['test-ubuntu'], 30), job(names['test-windows'], 9)],
+    [job(names.check, 6), job(names['test-ubuntu'], 40), job(names['test-windows'], 9)],
+    [job(names.check, 5), job(names['test-ubuntu'], 20), job(names['test-windows'], 90, 'failure'), job('Renamed job', 3)],
   ];
-  assert.deepEqual(estimateTimeouts(compilation, history), { project_check: 11, 'project_test_ubuntu-latest_3_12': 60 });
+  assert.deepEqual(estimateTimeouts(compilation, history), { check: 11, 'test-ubuntu': 60 });
 });
 
 test('the timeouts command reads recent runs with gh and prints a configuration snippet', t => {
@@ -39,7 +39,7 @@ test('the timeouts command reads recent runs with gh and prints a configuration 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'gha.config.json'), JSON.stringify(config));
   const names = Object.fromEntries(Object.entries(compile(config).workflow.jobs).map(([id, j]) => [id, j.name]));
-  const jobs = { jobs: [job(names.project_check, 4), job(names['project_test_ubuntu-latest_3_12'], 12)] };
+  const jobs = { jobs: [job(names.check, 4), job(names['test-ubuntu'], 12)] };
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
@@ -52,6 +52,6 @@ esac`);
   const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
   const r = spawnSync(process.execPath, [cli, 'timeouts', '--root', root], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}` } });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /execution:\n  timeouts:\n    project_check: 9\n    project_test_ubuntu-latest_3_12: 18\n/);
+  assert.match(r.stdout, /execution:\n  timeouts:\n    check: 9\n    test-ubuntu: 18\n/);
   assert.match(r.stdout, /3 successful runs/);
 });

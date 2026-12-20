@@ -59,9 +59,9 @@ test('on pull requests every validation job runs, while release and Pages deploy
   for (const { name, config } of referenceConfigs()) {
     const run = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
     const r = results(run);
-    assert.equal(r['ci-gate'], 'success', `${name}\n${failureLog(run)}`);
-    for (const privileged of ['release', 'pages-deploy']) if (r[privileged]) assert.equal(r[privileged], 'skipped', `${name}: ${privileged}`);
-    for (const [job, result] of Object.entries(r)) if (!['release', 'pages-deploy'].includes(job)) assert.equal(result, 'success', `${name}: ${job}`);
+    assert.equal(r['gate'], 'success', `${name}\n${failureLog(run)}`);
+    for (const privileged of ['release', 'pages']) if (r[privileged]) assert.equal(r[privileged], 'skipped', `${name}: ${privileged}`);
+    for (const [job, result] of Object.entries(r)) if (!['release', 'pages'].includes(job)) assert.equal(result, 'success', `${name}: ${job}`);
   }
 });
 
@@ -70,33 +70,33 @@ const failOn310 = { uv: 'case "$*" in *"--python 3.10 poe test"*) exit 1;; esac'
 
 test('a failing suite fails its grouped job and the gate, but independent suites still run and report', () => {
   const run = simulateConfig(python({ release: { provider: 'semantic-release' } }), { commands: failOn310 });
-  const grouped = Object.values(run.jobs).find(j => j.summary.includes('test_ubuntu-latest_3_11'));
+  const grouped = Object.values(run.jobs).find(j => j.summary.includes('test.ubuntu.py3.11'));
   assert.equal(grouped.result, 'failure');
-  assert.match(grouped.summary, /project_test_ubuntu-latest_3_10 \| failed-or-skipped/);
-  assert.match(grouped.summary, /project_test_ubuntu-latest_3_11 \| success/);
-  assert.match(grouped.summary, /project_test_ubuntu-latest_3_12 \| success/);
+  assert.match(grouped.summary, /test\.ubuntu\.py3\.10 \| failed-or-skipped/);
+  assert.match(grouped.summary, /test\.ubuntu\.py3\.11 \| success/);
+  assert.match(grouped.summary, /test\.ubuntu\.py3\.12 \| success/);
   assert.ok(run.calls.includes('uv run --locked --python 3.12 poe test'));
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
   assert.equal(run.jobs.release.result, 'skipped');
 });
 
 test('failFast stops the remaining suites of a job after the first failure', () => {
   const run = simulateConfig(python({ execution: { failFast: true } }), { commands: failOn310 });
   assert.ok(!run.calls.some(c => c.includes('--python 3.12 poe test')), run.calls.join('\n'));
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
 });
 
 test('a failed shared setup step fails every suite of the job without running them', () => {
   const run = simulateConfig(python(), { actions: { 'astral-sh/setup-uv': () => ({ outcome: 'failure' }) } });
   assert.deepEqual(run.calls.filter(c => c.startsWith('uv ')), []);
   for (const job of Object.values(run.jobs).filter(j => j.summary)) assert.doesNotMatch(job.summary, /\| success/);
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
 });
 
 test('artifacts marked always are uploaded even after a failed suite', () => {
   const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'], artifacts: [{ name: 'logs', paths: ['build/*.log'], always: true }] } };
   const run = simulateConfig(config, { commands: { make: 'mkdir -p build && echo log > build/ci.log && exit 1' } });
-  assert.equal(run.jobs.project_check.result, 'failure');
+  assert.equal(run.jobs.check.result, 'failure');
   assert.ok(run.artifacts.logs.includes('ci.log'), run.artifacts.logs);
 });
 
@@ -106,15 +106,15 @@ const compare = files => ({ gh: `echo '${JSON.stringify({ status: 'ahead', files
 test('ignored-only pushes skip validation and delivery but keep a green gate', () => {
   const run = simulateConfig(ignoring, { event: 'push', commands: compare(['README.md', 'docs/a.md']) });
   assert.equal(run.jobs.dispatch.outputs.run, 'false');
-  assert.deepEqual(results(run), { dispatch: 'success', project_check: 'skipped', 'ci-gate': 'success', release: 'skipped' });
+  assert.deepEqual(results(run), { dispatch: 'success', check: 'skipped', 'gate': 'success', release: 'skipped' });
 });
 
 test('relevant pushes, pull requests and unclassifiable comparisons run full validation', () => {
   for (const [event, commands] of [['push', compare(['src/main.c'])], ['pull_request', {}], ['push', { gh: 'exit 1' }], ['push', { gh: 'echo not-json' }]]) {
     const run = simulateConfig(ignoring, { event, ref: event === 'push' ? 'refs/heads/master' : 'refs/pull/1/merge', commands });
     assert.equal(run.jobs.dispatch.outputs.run, 'true', `${event} ${JSON.stringify(commands)}`);
-    assert.equal(run.jobs.project_check.result, 'success');
-    assert.equal(run.jobs['ci-gate'].result, 'success');
+    assert.equal(run.jobs.check.result, 'success');
+    assert.equal(run.jobs['gate'].result, 'success');
     assert.equal(run.jobs.release.result, event === 'push' ? 'success' : 'skipped');
   }
 });
@@ -124,7 +124,7 @@ test('a failed dispatcher job fails the gate instead of silently skipping valida
   workflow.jobs.dispatch.steps[0].run = 'exit 1';
   const run = simulate(stringify(workflow), { event: 'push', commands: defaultCommands });
   assert.equal(run.jobs.dispatch.result, 'failure');
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
 });
 
 test('semantic-release runs only for pushes to release branches or explicit manual dispatch', () => {
@@ -142,11 +142,11 @@ test('semantic-release runs only for pushes to release branches or explicit manu
 test('Pages artifacts are prepared and deployed only for stable pushes', () => {
   const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['true'] }, documentation: { command: 'mkdir -p site && echo ok > site/index.html', path: 'site', pages: true }, branches: { stable: ['main'] } };
   const pr = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
-  assert.equal(pr.jobs['docs-build'].steps.find(s => s.name === 'Upload Pages artifact').outcome, 'skipped');
-  assert.equal(pr.jobs['pages-deploy'].result, 'skipped');
+  assert.equal(pr.jobs['docs'].steps.find(s => s.name === 'Upload Pages artifact').outcome, 'skipped');
+  assert.equal(pr.jobs.pages.result, 'skipped');
   const push = simulateConfig(config, { event: 'push', ref: 'refs/heads/main' });
   assert.ok(push.artifacts['github-pages']);
-  assert.equal(push.jobs['pages-deploy'].result, 'success');
+  assert.equal(push.jobs.pages.result, 'success');
 });
 
 test('timestamp releases publish exactly the validated artifacts at the validated commit', t => {
@@ -162,7 +162,7 @@ test('timestamp releases publish exactly the validated artifacts at the validate
 test('LaTeX discovery fails when the compiler reports no documents', () => {
   const config = { schemaVersion: 1, profile: 'latex-paper', options: { backend: 'danysk' } };
   const run = simulateConfig(config, { actions: { 'DanySK/compile-latex-action': () => undefined } });
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
 });
 
 test('grouped Gradle suites run through the backend action and report each outcome', () => {
@@ -170,10 +170,10 @@ test('grouped Gradle suites run through the backend action and report each outco
   const gradlew = '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n[[ "$*" != *test17* ]]\n';
   const run = simulateConfig(config, { files: { gradlew } });
   const job = Object.values(run.jobs).find(j => j.summary.includes('test'));
-  assert.match(job.summary, /jvm_ubuntu-latest_temurin_17 \| failure/);
-  assert.match(job.summary, /jvm_ubuntu-latest_temurin_21 \| success/);
+  assert.match(job.summary, /test\.ubuntu\.java17 \| failure/);
+  assert.match(job.summary, /test\.ubuntu\.java21 \| success/);
   assert.equal(job.result, 'failure');
-  assert.equal(run.jobs['ci-gate'].result, 'failure');
+  assert.equal(run.jobs['gate'].result, 'failure');
 });
 
 test('tag pushes do not re-run validation; stable branch pushes and pull requests do', () => {
@@ -201,9 +201,9 @@ test('latexmk documents can enforce a page limit read from the TeX log', () => {
   const latexmk = `for a in "$@"; do case "$a" in -outdir=*) d="\${a#-outdir=}"; mkdir -p "$d"; echo pdf > "$d/main.pdf"; printf 'Output written on %s/main.pdf (1\\n2 pages, 34567 bytes).\\n' "$d" > "$d/main.log";; esac; done`;
   const run = simulateConfig(config, { commands: { latexmk } });
   const r = results(run);
-  assert.equal(r.project_compile_short, 'success', failureLog(run));
-  assert.equal(r.project_compile_long, 'failure');
-  assert.equal(r.project_compile_free, 'success');
+  assert.equal(r['build-short'], 'success', failureLog(run));
+  assert.equal(r['build-long'], 'failure');
+  assert.equal(r['build-free'], 'success');
   assert.match(failureLog(run), /long has 12 pages; the limit is 11/);
   assert.ok(run.artifacts.project_long_pdfs, 'the oversized PDF is still uploaded for inspection');
   assert.throws(() => workflowOf({ ...config, options: { backend: 'latexmk', documents: [{ id: 'x', root: 'main.tex', maxPages: 0 }] } }), /maxPages/);

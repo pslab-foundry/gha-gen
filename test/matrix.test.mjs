@@ -7,35 +7,36 @@ import { compile, generateFiles } from '../dist/api/index.js';
 const config = strategy => ({
   schemaVersion: 1,
   // Equal budgets: matrices and other strategies default to different ones.
-  execution: { strategy, timeoutMinutes: 30, expectedFailures: ['py_test_windows-latest_3_14'] },
+  execution: { strategy, timeoutMinutes: 30, expectedFailures: ['py.test.windows.py3.14'] },
   components: {
     py: { profile: 'python-uv', path: 'py', options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['3.12', '3.13', '3.14'] } },
     web: { profile: 'node-npm', path: 'web', options: { os: ['ubuntu-latest', 'macos-latest'], versions: ['22', '24'] } },
   },
 });
 const jobsOf = strategy => parse(generateFiles(config(strategy))['.github/workflows/ci.yml']).jobs;
+const owner = strategy => Object.fromEntries(compile(config(strategy)).plan.jobs.flatMap(j => j.tasks.map(t => [t.id, j.id])));
 const instantiate = (job, cell) => {
   const { strategy, ...rest } = job;
   return JSON.parse(JSON.stringify(rest).replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (_, key) => cell[key]));
 };
 
 test('each matrix cell runs exactly the job the parallel strategy generates for its task', () => {
-  const parallel = jobsOf('parallel'), matrix = jobsOf('matrix');
+  const parallel = jobsOf('parallel'), matrix = jobsOf('matrix'), alone = owner('parallel'), own = owner('matrix');
   const folded = Object.values(matrix).filter(j => j.strategy?.matrix);
   assert.ok(folded.length >= 2, 'Python and Node tests fold into matrices');
   const covered = [];
   for (const job of folded) {
     assert.equal(job.strategy['fail-fast'], false, 'cells do not cancel each other unless failFast is set');
     for (const cell of job.strategy.matrix.include) {
-      assert.ok(Object.hasOwn(parallel, cell.task), `cell ${cell.task} names a task`);
-      assert.deepEqual(instantiate(job, cell), parallel[cell.task], cell.task);
+      assert.ok(Object.hasOwn(alone, cell.task), `cell ${cell.task} names a task`);
+      assert.deepEqual(instantiate(job, cell), parallel[alone[cell.task]], cell.task);
       covered.push(cell.task);
     }
   }
   // The coverage cell and the expected failure differ from their siblings and keep their own jobs.
-  for (const id of ['py_test_ubuntu-latest_3_12', 'py_test_windows-latest_3_14']) {
+  for (const id of ['py.test.ubuntu.py3.12', 'py.test.windows.py3.14']) {
     assert.ok(!covered.includes(id), id);
-    assert.deepEqual(matrix[id], parallel[id]);
+    assert.deepEqual(matrix[own[id]], parallel[alone[id]]);
   }
   assert.equal(new Set(covered).size + Object.keys(matrix).filter(k => !matrix[k].strategy).length, Object.keys(parallel).length);
 });
@@ -54,11 +55,11 @@ test('matrix jobs keep expressions out of fields that cannot evaluate them and o
 
 test('the gate maps every task to its matrix job', () => {
   const { workflow, plan } = compile(config('matrix'));
-  const gate = workflow.jobs['ci-gate'];
+  const gate = workflow.jobs['gate'];
   const tasks = JSON.parse(gate.steps.find(s => s.env?.TASKS).env.TASKS);
   assert.equal(Object.keys(tasks).length, plan.jobs.flatMap(j => j.tasks).length);
-  for (const job of Object.values(tasks)) assert.ok(gate.needs.includes(job), job);
-  assert.deepEqual([...new Set(Object.values(tasks))].sort(), plan.jobs.map(j => j.id).sort());
+  for (const [job] of Object.values(tasks)) assert.ok(gate.needs.includes(job), job);
+  assert.deepEqual([...new Set(Object.values(tasks).map(([job]) => job))].sort(), plan.jobs.map(j => j.id).sort());
 });
 
 test('failFast lets the first failing cell cancel the others', () => {
@@ -79,9 +80,7 @@ test('a failing cell fails its matrix job and the gate while the other cells run
   const job = Object.values(r.jobs).find(j => j.cells);
   assert.equal(job.cells.length, 3);
   assert.equal(job.result, 'failure');
-  const summary = r.jobs['ci-gate'].summary;
-  assert.match(summary, /\| project_test_ubuntu-latest_3_11 \| project_test \| success \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_12 \| project_test \| failure \|/);
-  assert.match(summary, /\| project_test_ubuntu-latest_3_13 \| project_test \| success \|/);
-  assert.equal(r.jobs['ci-gate'].result, 'failure');
+  const summary = r.jobs['gate'].summary;
+  assert.match(summary, /^\| Ubuntu 26\.04 \| ✅ \| ❌ \| ✅ \|$/m);
+  assert.equal(r.jobs['gate'].result, 'failure');
 });

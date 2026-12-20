@@ -7,9 +7,9 @@ const unique = xs => [...new Set(xs)];
 const node = versions => unique(compile({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions } }).tasks
   .flatMap(t => t.operations.flatMap(o => o.steps ?? [])).map(s => s.with?.['node-version']).filter(Boolean));
 const python = versions => unique(compile({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions } }).tasks
-  .filter(t => t.id.includes('_test_')).flatMap(t => t.operations.map(o => /--python (\S+)/.exec(o.command ?? '')?.[1])).filter(Boolean));
+  .filter(t => t.stage === 'test').flatMap(t => t.operations.map(o => /--python (\S+)/.exec(o.command ?? '')?.[1])).filter(Boolean));
 const java = versions => unique(compile({ schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], java: { versions, ...(versions.some(v => /8|11/.test(v)) ? { strategy: 'toolchains', taskMap: Object.fromEntries(['8', '11', '17', '21', '25', '27'].map(v => [`temurin:${v}`, [`testOn${v}`]])) } : {}) } } }).tasks
-  .filter(t => t.id.includes('_jvm_')).map(t => t.id.split('_').at(-1)));
+  .filter(t => t.variant?.kind === 'java').map(t => t.variant.version));
 
 test('exact versions are kept as written', () => {
   assert.deepEqual(node(['22', '24.1']), ['22', '24.1']);

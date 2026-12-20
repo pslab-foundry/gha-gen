@@ -100,19 +100,20 @@ test('multi-component repositories name the component after the stage', () => {
   });
 });
 
-test('Kotlin variants: version lists, JS on Node, Native, and vendors only when several are used', () => {
+// Each JVM version has its own Gradle setup, so JVM suites never share a job; Kotlin/JS suites do.
+test('Kotlin variants: JS on Node, Native, and vendors only when several are used', () => {
   const kotlin = vendors => ({
     schemaVersion: 1, profile: 'kotlin-mpp',
     options: { os: ['ubuntu-latest'], java: { versions: ['17', '21'], ...(vendors ? { vendors } : {}) }, js: { versions: ['22', '24'] }, native: { 'ubuntu-latest': ['linuxX64Test'] } },
   });
   const jobs = names(jobsOf(kotlin()));
-  for (const name of ['Build (with checks)', 'Test · Ubuntu 26.04 · Java 17, 21', 'Test · Ubuntu 26.04 · JS on Node 22, 24', 'Test · Ubuntu 26.04 · Native'])
+  for (const name of ['Build (with checks)', 'Test · Ubuntu 26.04 · Java 17', 'Test · Ubuntu 26.04 · Java 21', 'Test · Ubuntu 26.04 · JS on Node 22, 24', 'Test · Ubuntu 26.04 · Native'])
     assert.ok(Object.values(jobs).includes(name), `${name} in ${JSON.stringify(jobs)}`);
-  assert.ok(Object.values(names(jobsOf(kotlin(['temurin', 'zulu'])))).includes('Test · Ubuntu 26.04 · Java 17 (Temurin), 17 (Zulu), 21 (Temurin), 21 (Zulu)'));
+  assert.ok(Object.values(names(jobsOf(kotlin(['temurin', 'zulu'])))).includes('Test · Ubuntu 26.04 · Java 17 (Zulu)'));
   assert.deepEqual(compile(kotlin(['temurin', 'zulu'])).tasks.map(t => t.id).filter(id => id.includes('java')), ['test.ubuntu.java17', 'test.ubuntu.java17-zulu', 'test.ubuntu.java21', 'test.ubuntu.java21-zulu']);
 });
 
-test('the architecture is named only when the workflow mixes architectures', () => {
+test('the architecture is named only when a platform does not use its usual one', () => {
   const config = os => ({ schemaVersion: 1, profile: 'node-npm', options: { os, versions: ['24'] } });
   assert.ok(Object.values(names(jobsOf(config(['ubuntu-latest', 'windows-latest'])))).includes('Test · Windows 2025 · Node 24'));
   const mixed = Object.values(names(jobsOf(config(['ubuntu-latest', 'windows-11-arm']))));
