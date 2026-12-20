@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 import { parseArgs } from 'node:util';
 import { resolve, join } from 'node:path';
-import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, writeFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { stringify } from 'yaml';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
@@ -10,6 +10,7 @@ import type { Configuration } from './api/configuration.js';
 import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
 import type { HistoricJob } from './api/index.js';
 import { configurationFiles } from './internal/configuration/reader.js';
+import { describeUses, parseEnvFile, referencedSecrets, stubEnvFile } from './internal/secrets/secrets.js';
 const help = `gha-gen <command> [--root DIR] [--config FILE]
 
 init [--profile NAME]  Write a new configuration (gha.config.json, or YAML via --config gha.config.yaml); never overwrite
@@ -23,13 +24,16 @@ diff                  Preview managed-file changes (no writes)
 check                 Exit 1 if generated files drift or conflict
 generate [--overwrite] Apply managed-file changes, keeping edits of generated files; on conflicting
                       edits, ask whether to overwrite them or cancel (--overwrite: overwrite without asking)
+secrets [--env-file F] [--stub] [--set]
+                      Report secrets the workflows use that the repository lacks (needs an authenticated gh);
+                      --stub adds them to the env file (default .env), --set uploads the missing ones from it
 timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
 Configuration is trusted repository YAML or JSON. Generated workflows are committed.
 `;
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, 'env-file': { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -44,6 +48,8 @@ async function main(): Promise<number> {
         throw new Error('Expected one command');
     const cmd = positionals[0], root = resolve(values.root!);
     const existing = configurationFiles.filter(f => existsSync(join(root, f)));
+    if (cmd === 'secrets')
+        return secrets(root, resolve(root, values['env-file']!), { stub: values.stub === true, set: values.set === true });
     if (cmd === 'inspect') {
         console.log(JSON.stringify(inspectRepository(root), null, 2));
         return 0;
@@ -167,6 +173,72 @@ async function main(): Promise<number> {
         }
         default: throw new Error(`Unknown command: ${cmd}`);
     }
+}
+/** Run gh in the repository, so it targets the repository's remote; fails with gh's own message. */
+function gh(root: string, args: readonly string[], input?: string): string {
+    const r = spawnSync('gh', args, { cwd: root, encoding: 'utf8', ...(input === undefined ? {} : { input }) });
+    if (r.error || r.status !== 0)
+        throw new Error(`gh ${args.slice(0, 2).join(' ')} failed: ${(r.stderr || r.error?.message || '').trim()}`);
+    return r.stdout;
+}
+const git = (root: string, args: readonly string[]): number | null => spawnSync('git', args, { cwd: root, encoding: 'utf8' }).status;
+/** Report secrets the workflows reference but cannot read; optionally stub them in an env file or upload them from it. */
+function secrets(root: string, envFile: string, options: { readonly stub: boolean; readonly set: boolean }): number {
+    const dir = join(root, '.github', 'workflows');
+    const workflows = Object.fromEntries((existsSync(dir) ? readdirSync(dir) : []).filter(f => /\.ya?ml$/.test(f)).map(f => [f, readFileSync(join(dir, f), 'utf8')]));
+    const used = referencedSecrets(workflows);
+    const names = (args: readonly string[]): Set<string> => new Set((JSON.parse(gh(root, args)) as { name: string }[]).map(s => s.name));
+    const repository = names(['secret', 'list', '--json', 'name']);
+    // Listing organization secrets needs access the caller may lack; then none are assumed.
+    let organization = new Set<string>();
+    try {
+        organization = new Set((JSON.parse(gh(root, ['api', 'repos/{owner}/{repo}/actions/organization-secrets'])) as { secrets: { name: string }[] }).secrets.map(s => s.name));
+    }
+    catch { /* not visible */ }
+    const environments = new Map<string, Set<string>>();
+    for (const environment of new Set([...used.values()].flat().flatMap(u => u.environment ?? [])))
+        try {
+            environments.set(environment, names(['secret', 'list', '--env', environment, '--json', 'name']));
+        }
+        catch {
+            environments.set(environment, new Set());
+        }
+    const where = (secret: string): string | undefined => repository.has(secret) ? 'repository' : organization.has(secret) ? 'organization' : used.get(secret)!.every(u => u.environment && environments.get(u.environment)!.has(secret)) ? `environment ${[...new Set(used.get(secret)!.map(u => u.environment))].join(', ')}` : undefined;
+    const missing = new Map([...used].filter(([secret]) => where(secret) === undefined));
+    const relative = envFile.startsWith(root + '/') ? envFile.slice(root.length + 1) : envFile;
+    if (options.stub) {
+        writeFileSync(envFile, stubEnvFile(existsSync(envFile) ? readFileSync(envFile, 'utf8') : null, missing));
+        console.log(`Wrote ${missing.size} missing secret(s) to ${relative}; fill in their values, then run gha-gen secrets --set.`);
+        if (git(root, ['check-ignore', '-q', relative]) === 1)
+            console.error(`warning: ${relative} is not ignored by Git; add it to .gitignore so its values are never committed`);
+        return 0;
+    }
+    const uploaded = new Set<string>();
+    if (options.set) {
+        if (!existsSync(envFile))
+            throw new Error(`No env file ${relative}; create it with gha-gen secrets --stub`);
+        if (git(root, ['ls-files', '--error-unmatch', relative]) === 0)
+            throw new Error(`${relative} is tracked by Git; remove it from the index before storing secret values in it`);
+        const values = parseEnvFile(readFileSync(envFile, 'utf8'));
+        for (const secret of missing.keys()) {
+            const value = values.get(secret);
+            if (!value)
+                continue;
+            // The value goes through stdin only: never in arguments or output.
+            gh(root, ['secret', 'set', secret], value);
+            uploaded.add(secret);
+        }
+    }
+    for (const [secret, uses] of used) {
+        const location = uploaded.has(secret) ? 'repository, uploaded now' : where(secret);
+        console.log(`${location ? 'set    ' : 'missing'}  ${secret}  ${location ? `(${location})` : `used by ${describeUses(uses)}`}`);
+    }
+    const remaining = [...missing.keys()].filter(s => !uploaded.has(s));
+    if (!used.size)
+        console.log('The workflows use no secrets.');
+    else if (remaining.length)
+        console.log(`${remaining.length} secret(s) missing; add them with gha-gen secrets --stub, fill in ${relative}, then gha-gen secrets --set.`);
+    return remaining.length ? 1 : 0;
 }
 /** Ask on a terminal whether to overwrite conflicting edits; elsewhere the answer is no. */
 async function confirmOverwrite(conflicts: readonly string[]): Promise<boolean> {

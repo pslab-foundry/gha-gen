@@ -75,9 +75,9 @@ test('--stub adds the missing secrets to the env file without touching existing 
   assert.doesNotMatch(r.stdout + r.stderr, /already-there/);
 });
 
-test('--stub creates the file named by --env-file', t => {
+test('--stub creates the file named by --file', t => {
   const { root, run } = repository(t);
-  assert.equal(run('--stub', '--env-file', 'ci.env').status, 0);
+  assert.equal(run('--stub', '--file', 'ci.env').status, 0);
   assert.match(readFileSync(join(root, 'ci.env'), 'utf8'), /^MISSING_A=\nMISSING_B=|^MISSING_A=$/m);
   assert.equal(existsSync(join(root, '.env')), false);
 });
