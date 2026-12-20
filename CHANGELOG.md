@@ -1,3 +1,9 @@
+## [2.3.0](https://github.com/pslab-foundry/gha-gen/compare/2.2.0...2.3.0) (2026-12-20)
+
+### Features
+
+* link deployments to the Pages site and to a destination's url ([54038ba](https://github.com/pslab-foundry/gha-gen/commit/54038bad5add16d57a3f8c834919b5ce35f69ba4))
+
 ## [2.2.0](https://github.com/pslab-foundry/gha-gen/compare/2.1.0...2.2.0) (2026-12-20)
 
 ### Features
