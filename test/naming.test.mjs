@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { compile, generateFiles, parseConfiguration } from '../dist/api/index.js';
-import { simulateGenerated } from './support/simulator.mjs';
+import { interpolate, simulateGenerated } from './support/simulator.mjs';
 
 const python = strategy => ({
   schemaVersion: 1, profile: 'python-uv',
@@ -17,7 +17,8 @@ const python = strategy => ({
   execution: { ...(strategy ? { strategy } : {}), expectedFailures: ['test.windows.py3.15'] },
 });
 const jobsOf = config => parse(generateFiles(config)['.github/workflows/ci.yml']).jobs;
-const names = jobs => Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, j.name]));
+// Names as a branch push shows them (the gate's name depends on the event).
+const names = jobs => Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, j.name.includes('matrix.') ? j.name : interpolate(j.name, { github: { event_name: 'push', event: {} } })]));
 const stepNames = job => job.steps.map(s => s.name);
 
 test('task ids are dotted: component, stage, platform and variant, each only when it applies', () => {

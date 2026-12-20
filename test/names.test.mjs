@@ -11,7 +11,7 @@ const plain = { coverage: false };
 test('task-derived job names are words, not identifiers', () => {
   for (const { name, config } of referenceConfigs())
     for (const [id, job] of Object.entries(jobs(config)))
-      assert.doesNotMatch(job.name, /\w_\w/, `${name}/${id}: ${job.name}`);
+      assert.doesNotMatch(job.name.replace(/\$\{\{[\s\S]*?\}\}/g, ''), /\w_\w/, `${name}/${id}: ${job.name}`);
 });
 
 test('job names say which stage, platform and runtime a suite uses', () => {

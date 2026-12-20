@@ -67,3 +67,9 @@ test('a newer push cancels the outdated run of a pull request or non-stable bran
   assert.equal(evaluate('push', 'main'), 'false');
   assert.equal(evaluate('workflow_dispatch', 'feature/a'), 'false');
 });
+
+test('external-only pull request validation requires every branch push to be validated', () => {
+  // Otherwise a team pull request from an unlisted branch would be validated by neither run.
+  assert.throws(() => compile(config({ branches: { stable: ['main'], push: ['main', 'release/**'] } })), /branches\.push.*\*\*.*pullRequests/);
+  assert.deepEqual(compile(config({ pullRequests: 'all', branches: { stable: ['main'], push: ['main', 'release/**'] } })).workflow.on.push, { branches: ['main', 'release/**'] });
+});

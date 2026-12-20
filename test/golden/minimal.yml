@@ -3,8 +3,7 @@ name: CI/CD
 "on":
   push:
     branches:
-      - master
-      - main
+      - "**"
   pull_request: {}
   workflow_dispatch: {}
 permissions:
@@ -13,6 +12,7 @@ jobs:
   check:
     name: Check
     runs-on: ubuntu-26.04
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       contents: read
     timeout-minutes: 60
@@ -43,7 +43,7 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
   gate:
-    name: Gate
+    name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'Gate · on push' || 'Gate' }}
     runs-on: ubuntu-26.04
     needs:
       - check
@@ -72,6 +72,7 @@ jobs:
           REPORTS: ${{ runner.temp }}/gha-gen-reports
           TASKS: '{"check":["check","Check","",""]}'
           JOBS: '{"check":"Check"}'
+          TEAM: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('["master","main"]'), github.ref_name)) }}

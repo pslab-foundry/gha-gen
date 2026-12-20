@@ -5,11 +5,11 @@ import { simulate, simulateGenerated } from './support/simulator.mjs';
 
 const base = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'] }, release: { provider: 'semantic-release' } };
 
-test('superseded pull request runs are cancelled, while branch pushes always complete', () => {
+test('superseded runs are cancelled, while delivering branch pushes always complete (see pull-requests.test)', () => {
   const { workflow } = compile(base);
   assert.match(workflow.concurrency.group, /github\.workflow/);
   assert.match(workflow.concurrency.group, /github\.event\.pull_request\.number \|\| github\.ref/);
-  assert.equal(workflow.concurrency['cancel-in-progress'], "${{ github.event_name == 'pull_request' }}");
+  assert.match(workflow.concurrency['cancel-in-progress'], /^\$\{\{ github\.event_name == 'pull_request' \|\| /);
   assert.deepEqual(workflow.jobs.release.concurrency, { group: 'release', 'cancel-in-progress': false });
   assert.equal(compile({ ...base, execution: { cancelSuperseded: false } }).workflow.concurrency, undefined);
   assert.throws(() => compile({ ...base, execution: { cancelSuperseded: 'yes' } }), /cancelSuperseded/);
