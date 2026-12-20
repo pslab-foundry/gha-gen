@@ -8,9 +8,10 @@
 | Conservative grouping | Preserve logical dependencies, privileges and setup isolation; do not make unsupported cost assumptions. |
 | DanySK Gradle backend | Reuse wrapper validation, setup and caching; one composite per compatible job with scoped retries. |
 | uv and Poe | Preserve locked Python project conventions and isolate interpreters. |
-| Independent release strategies | External semantic-release for software; timestamp releases for documents and other artifacts. |
+| Independent release strategies | Managed or external semantic-release for software, with one retryable workflow per publication destination; timestamp releases for documents and other artifacts. |
 | Generated files committed to Git | Reviewability, deterministic regeneration and no generator bootstrap on every consumer workflow. |
-| Explicit ownership | Hash-guarded reconciliation rather than blind replacement or reverse-engineering arbitrary YAML. |
+| Explicit ownership, editable output | The lock records what was generated; regeneration merges hand edits three-way rather than replacing them blindly or reverse-engineering arbitrary YAML, and asks before overwriting conflicting edits. |
+| Matrices as an allocation, not a model | Logical tasks stay explicit; matrices are only a folding of equivalent jobs, so reports, expected failures and groups keep working per task. |
 | Stable validation gate | Required checks continue to report with internal change detection. |
 | Read-only validation and isolated delivery | Keep privileged publication outside PR execution. |
 | YAML or JSON configuration and typed extension API | YAML for readable, commented configuration (strict 1.2 core schema via the `yaml` package); JSON for tooling; programmatic extension. |

@@ -23,7 +23,7 @@ options:
 | `options` | object | Profile-specific options |
 | `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact`, `matrix` |
-| `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure (does not cancel independent jobs) |
+| `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure, and let a failing matrix cell cancel the other cells (does not cancel independent jobs) |
 | `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress pull request run when a newer commit is pushed to the same pull request; branch pushes always complete |
 | `execution.groups` | map of job id to task id patterns, unset | Manual allocation: tasks matching a group's patterns (`*` is a wildcard; see `gha-gen explain` for task ids) run in one job with that id. They must share runner, setup, backend options, permissions and dependencies; unmatched patterns, overlaps and privileged tasks are errors. Other tasks follow `strategy` |
 | `execution.expectedFailures` | task id patterns, unset | Known-to-fail combinations, e.g. `["py_test_windows-*_3_13"]` (`*` is a wildcard). Matching tasks still run, with `continue-on-error`, and never fail their job or the gate. Their report says `expected-failure`; if one passes it says `unexpected-pass` and the job logs a warning annotation, so you can remove the pattern. Grouped Gradle suites run them once, without retries. Patterns matching no task are errors |
@@ -31,12 +31,13 @@ options:
 | `execution.timeoutMinutes` | integer 1–360, 60 (30 with `strategy: matrix`) | Time budget for every validation, documentation and change-detection job (GitHub's own default is 360); matrix cells run one suite each, hence the smaller default. Delivery jobs are not bounded |
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
 | `branches.push` | array, stable and release branches | Branch globs whose pushes trigger the workflow (`*` within a segment, `**` across). Pull requests always trigger it, so other branches are validated once, by their pull requests (and on demand with `workflow_dispatch`). `["**"]` validates every branch push as well, at the cost of validating a same-repository pull request twice; stable and release branches must match |
-| `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on branch pushes, pull requests and manual dispatch; tag pushes do not trigger it) |
+| `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on pull requests, manual dispatch and pushes to `branches.push`; tag pushes do not trigger it) |
 | `scheduled` | cron string | Additional GitHub schedule trigger |
 | `changes.ignore` | array | Opt-in ignored-only push classification; see below |
 | `actions` | map | Override known action references, e.g. with a full commit SHA |
 | `documentation` | object | Build a site; optionally deploy to Pages |
 | `release` | object | Enable a release engine; absent means validation only |
+| `renovate` | boolean or object, `true` | Generate `.github/renovate.json5`; see below |
 
 A component `path` is relative to the repository root (`.` by default). Components have unique IDs and independent profile settings. Their built-in validation tasks are unconditional and read-only; the programmatic API can express inter-task dependencies. Paths used for working directories and TeX roots must use simple relative path names with no `..` segments. Artifact globs are relative to the component root.
 
@@ -263,7 +264,7 @@ Each publication workflow refuses to run on anything but a tag, checks the tag o
 | `docker` | `image` (`registry/namespace/name`), `context` (`.`), `file`, `secrets: {username, password}` | `docker build` tagged `<v>` and `latest`, labelled `org.opencontainers.image.source` with the repository URL (which lets the workflow token push a new GHCR package), `docker push --all-tags`. `ghcr.io` images without secrets use the workflow token with `packages: write` |
 | `command` | `command`, `setup`, `secrets`, `permissions` (`packages`, `id-token`, `attestations`: `true`) | Any other registry: the command runs with `VERSION` set |
 
-Destination ids are lowercase letters, digits and hyphens. Every publication job has `contents: read` and `issues: write`, plus the permissions in the table. The npm, pypi and Gradle steps run in the component's directory.
+`gha-gen secrets` lists the secrets these workflows reference that are not set yet, and can upload them from an env file. Destination ids are lowercase letters, digits and hyphens. Every publication job has `contents: read` and `issues: write`, plus the permissions in the table. The npm, pypi and Gradle steps run in the component's directory.
 
 ### External semantic-release
 

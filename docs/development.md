@@ -10,7 +10,7 @@ npm run check
 npm pack
 ```
 
-`npm test` builds JavaScript and declarations into `dist/` and runs the tests under `test/`. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests Node 22/24 on Ubuntu. A package can be published after the npm scope and publisher permissions are configured.
+`npm test` builds JavaScript and declarations into `dist/` and runs the tests under `test/`. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests Node 22/24 on Ubuntu. Its managed semantic-release releases every eligible push to `master` and publishes the package to GitHub Packages (`.github/workflows/publish-github-npm.yml`).
 
 ## Contribution conventions
 
@@ -23,7 +23,7 @@ Use conventional commits and test-driven development. Add test specifications in
 - **Unit and integration tests** for the model, planner, compiler, ecosystems, delivery jobs, reconciliation and CLI, plus a reviewed golden workflow (`test/golden/`).
 - **Static workflow checks** (`test/workflow-lint.test.mjs`): every example and the self-hosted configuration is rendered and checked with actionlint (which runs shellcheck on `run:` scripts when shellcheck is installed) and zizmor. Each linter is taken from PATH or run at a pinned version through `uvx`; without either, the test is skipped locally and fails when `CI` is set. Steps using catalog actions are checked against a snapshot of each action's declared inputs (`test/fixtures/action-metadata.json`).
 - **Round trips**: generated YAML is parsed back with YAML 1.1 and 1.2 parsers and must equal the compiled model.
-- **Behavioural simulation** (`test/behaviour.test.mjs`): generated workflows run in a local GitHub Actions simulator (`test/support/simulator.mjs`). The simulator evaluates expressions and job/step conditions, schedules jobs by `needs`, runs `run:` steps with bash in scratch workspaces against stubbed tools on PATH, propagates outputs, environment files, summaries and artifacts, and emulates catalog actions. It runs jobs sequentially on the local machine and does not model matrices, services, containers, cancellation or concurrency; unsupported features and unknown actions fail. The timestamp-release script needs bash 4 or later, so that scenario is skipped on stock macOS bash.
+- **Behavioural simulation** (`test/behaviour.test.mjs`): generated workflows run in a local GitHub Actions simulator (`test/support/simulator.mjs`). The simulator evaluates expressions and job/step conditions, schedules jobs by `needs`, runs `run:` steps with bash in scratch workspaces against stubbed tools on PATH, propagates outputs, environment files, summaries and artifacts, and emulates catalog actions. It runs jobs sequentially on the local machine; a matrix job runs once per `include` cell, fails when any cell fails and, with `fail-fast`, cancels the later cells. It does not model services, containers, other cancellation or concurrency, and only logs `sudo`; unsupported features and unknown actions fail. The timestamp-release script needs bash 4 or later, so that scenario is skipped on stock macOS bash.
 
 ## Maintaining the action catalog
 
