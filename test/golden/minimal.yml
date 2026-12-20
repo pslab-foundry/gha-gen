@@ -9,8 +9,8 @@ name: CI/CD
 permissions:
   contents: read
 jobs:
-  check:
-    name: Check
+  test:
+    name: Test
     runs-on: ubuntu-26.04
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
@@ -32,13 +32,13 @@ jobs:
         run: bash .github/scripts/report-task.sh
         shell: bash
         env:
-          TASK: check
+          TASK: test
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.task_0_0.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: gha-gen-reports-check
+          name: gha-gen-reports-test
           path: ${{ runner.temp }}/gha-gen-reports
           if-no-files-found: ignore
           retention-days: 7
@@ -46,7 +46,7 @@ jobs:
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'Gate · on push' || 'Gate' }}
     runs-on: ubuntu-26.04
     needs:
-      - check
+      - test
     if: ${{ always() }}
     permissions:
       contents: read
@@ -70,8 +70,8 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           REPORTS: ${{ runner.temp }}/gha-gen-reports
-          TASKS: '{"check":["check","Check","",""]}'
-          JOBS: '{"check":"Check"}'
+          TASKS: '{"test":["test","Test","",""]}'
+          JOBS: '{"test":"Test"}'
           TEAM: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}

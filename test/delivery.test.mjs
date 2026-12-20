@@ -15,7 +15,7 @@ test('semantic-release preserves external config, uses locked npm, maps explicit
  const {workflow:w}=compile({...config,release:{provider:'semantic-release',toolchain:'uv',manual:true,secrets:{PYPI_TOKEN:'PYPI_TOKEN'},permissions:{'id-token':'write'}}});
  const r=w.jobs.release; assert.match(r.if,/workflow_dispatch/); assert.ok(r.steps.some(s=>s.uses?.includes('setup-uv')));
  const s=r.steps.find(s=>s.run?.includes('semantic-release')); assert.match(s.run,/npm ci/); assert.equal(s.env.PYPI_TOKEN,'${{ secrets.PYPI_TOKEN }}');
- assert.ok(!JSON.stringify(w.jobs.check).includes('secrets.'));
+ assert.ok(!JSON.stringify(w.jobs.test).includes('secrets.'));
  assert.throws(()=>compile({...config,release:{provider:'semantic-release',secrets:{TOKEN:"bad' name"}}}),/secret/i);
 });
 test('docs build is a required read-only check, Pages deployment is separately privileged',()=>{

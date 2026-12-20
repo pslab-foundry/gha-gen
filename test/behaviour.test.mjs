@@ -97,7 +97,7 @@ test('a failed shared setup step fails every suite of the job without running th
 test('artifacts marked always are uploaded even after a failed suite', () => {
   const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'], artifacts: [{ name: 'logs', paths: ['build/*.log'], always: true }] } };
   const run = simulateConfig(config, { commands: { make: 'mkdir -p build && echo log > build/ci.log && exit 1' } });
-  assert.equal(run.jobs.check.result, 'failure');
+  assert.equal(run.jobs.test.result, 'failure');
   assert.ok(run.artifacts.logs.includes('ci.log'), run.artifacts.logs);
 });
 
@@ -107,14 +107,14 @@ const compare = files => ({ gh: `echo '${JSON.stringify({ status: 'ahead', files
 test('ignored-only pushes skip validation and delivery but keep a green gate', () => {
   const run = simulateConfig(ignoring, { event: 'push', commands: compare(['README.md', 'docs/a.md']) });
   assert.equal(run.jobs.dispatch.outputs.run, 'false');
-  assert.deepEqual(results(run), { dispatch: 'success', check: 'skipped', 'gate': 'success', release: 'skipped' });
+  assert.deepEqual(results(run), { dispatch: 'success', test: 'skipped', 'gate': 'success', release: 'skipped' });
 });
 
 test('relevant pushes, pull requests and unclassifiable comparisons run full validation', () => {
   for (const [event, commands] of [['push', compare(['src/main.c'])], ['pull_request', {}], ['push', { gh: 'exit 1' }], ['push', { gh: 'echo not-json' }]]) {
     const run = simulateConfig(ignoring, { event, ref: event === 'push' ? 'refs/heads/master' : 'refs/pull/1/merge', commands });
     assert.equal(run.jobs.dispatch.outputs.run, 'true', `${event} ${JSON.stringify(commands)}`);
-    assert.equal(run.jobs.check.result, 'success');
+    assert.equal(run.jobs.test.result, 'success');
     assert.equal(run.jobs['gate'].result, 'success');
     assert.equal(run.jobs.release.result, event === 'push' ? 'success' : 'skipped');
   }

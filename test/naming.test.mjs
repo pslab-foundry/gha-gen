@@ -22,7 +22,7 @@ const names = jobs => Object.fromEntries(Object.entries(jobs).map(([id, j]) => [
 const stepNames = job => job.steps.map(s => s.name);
 
 test('task ids are dotted: component, stage, platform and variant, each only when it applies', () => {
-  assert.deepEqual(compile(python()).tasks.map(t => t.id), ['check', 'test.ubuntu.py3.13', 'test.ubuntu.py3.14', 'test.ubuntu.py3.15', 'test.windows.py3.13', 'test.windows.py3.14', 'test.windows.py3.15']);
+  assert.deepEqual(compile(python()).tasks.map(t => t.id), ['build', 'test.ubuntu.py3.13', 'test.ubuntu.py3.14', 'test.ubuntu.py3.15', 'test.windows.py3.13', 'test.windows.py3.14', 'test.windows.py3.15']);
   const acceptance = parseConfiguration(stringify({
     schemaVersion: 1,
     components: {
@@ -31,18 +31,18 @@ test('task ids are dotted: component, stage, platform and variant, each only whe
       paper: { profile: 'latex-paper', path: 'paper', options: { documents: [{ id: 'main', root: 'main.tex' }] } },
     },
   }), 'gha.config.yaml');
-  assert.deepEqual(compile(acceptance).tasks.map(t => t.id).sort(), ['jvm.build', 'jvm.test.ubuntu.java21', 'paper.build.main', 'py.check', 'py.test.ubuntu.py3.12']);
+  assert.deepEqual(compile(acceptance).tasks.map(t => t.id).sort(), ['jvm.build', 'jvm.test.ubuntu.java21', 'paper.build.main', 'py.build', 'py.test.ubuntu.py3.12']);
 });
 
 test('sequential jobs: stage first, platform and variant range in the name, steps relative to the job', () => {
   const jobs = jobsOf(python());
   assert.deepEqual(names(jobs), {
-    check: 'Check',
+    build: 'Build',
     'test-ubuntu': 'Test · Ubuntu 26.04 · Python 3.13–3.15',
     'test-windows': 'Test · Windows 2025 · Python 3.13–3.15',
     gate: 'Gate',
   });
-  assert.deepEqual(stepNames(jobs.check), ['Check out', 'Set up uv', 'Sync', 'Static checks', 'Report', 'Upload reports']);
+  assert.deepEqual(stepNames(jobs.build), ['Check out', 'Set up uv', 'Sync', 'Static checks', 'Report', 'Upload reports']);
   const ubuntu = stepNames(jobs['test-ubuntu']);
   assert.deepEqual(ubuntu.slice(0, 2), ['Check out', 'Set up uv']);
   for (const step of ['3.13 (coverage) › Sync', '3.13 (coverage) › Coverage', '3.13 (coverage) › Report', '3.14 › Sync', '3.14 › Test', '3.14 › Report', '3.15 › Test'])
@@ -53,7 +53,7 @@ test('sequential jobs: stage first, platform and variant range in the name, step
 test('matrix jobs: readable cell keys, deviating cells keep their own jobs, steps are plain verbs', () => {
   const jobs = jobsOf(python('matrix'));
   assert.deepEqual(names(jobs), {
-    check: 'Check',
+    build: 'Build',
     'test-ubuntu': 'Test · Ubuntu 26.04 · Python 3.13 (coverage)',
     'test-windows': 'Test · Windows 2025 · Python 3.15 (expected to fail)',
     test: 'Test · ${{ matrix.platform }} · Python ${{ matrix.python }}',
@@ -71,7 +71,7 @@ test('matrix jobs: readable cell keys, deviating cells keep their own jobs, step
 
 test('parallel jobs that share stage and platform are told apart by their variant', () => {
   const ids = Object.keys(jobsOf(python('parallel')));
-  for (const id of ['check', 'test-ubuntu-py3-13', 'test-ubuntu-py3-14', 'test-windows-py3-15']) assert.ok(ids.includes(id), `${id} in ${ids}`);
+  for (const id of ['build', 'test-ubuntu-py3-13', 'test-ubuntu-py3-14', 'test-windows-py3-15']) assert.ok(ids.includes(id), `${id} in ${ids}`);
 });
 
 test('multi-component repositories name the component after the stage', () => {
@@ -89,7 +89,7 @@ test('multi-component repositories name the component after the stage', () => {
   assert.deepEqual(names(jobsOf(config)), {
     'build-jvm': 'Build · jvm (with checks)',
     'build-paper': 'Build · paper · main',
-    'check-py': 'Check · py',
+    'build-py': 'Build · py',
     'test-jvm-ubuntu': 'Test · jvm · Ubuntu 26.04 · Java 21',
     'test-py-ubuntu': 'Test · py · Ubuntu 26.04 · Python 3.12–3.13',
     'test-py-windows': 'Test · py · Windows 2025 · Python 3.12–3.13',
@@ -127,7 +127,7 @@ test('the gate summary shows one grid per stage: platforms by variants', () => {
   const r = simulateGenerated(generateFiles(python()), { commands: { uv: failing } });
   const summary = r.jobs.gate.summary;
   assert.match(summary, /^## CI ❌/m);
-  assert.match(summary, /^\*\*Check\*\* ✅$/m);
+  assert.match(summary, /^\*\*Build\*\* ✅$/m);
   assert.match(summary, /^\*\*Test\*\*$/m);
   assert.match(summary, /^\| *\| Python 3\.13 \| Python 3\.14 \| Python 3\.15 \|$/m);
   assert.match(summary, /^\| Ubuntu 26\.04 \| ✅ \| ❌ \| ❌ \|$/m);

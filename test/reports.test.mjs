@@ -14,7 +14,7 @@ test('every validation job uploads its task reports, even after failures', () =>
   // Named after the job's first task, so matrix cells upload distinct artifacts.
   const records = r.artifacts['gha-gen-reports-test.ubuntu.py3.11'];
   assert.deepEqual(records.sort(), ['test.ubuntu.py3.11.json', 'test.ubuntu.py3.12.json']);
-  assert.deepEqual(r.artifacts['gha-gen-reports-check'], ['check.json']);
+  assert.deepEqual(r.artifacts['gha-gen-reports-build'], ['build.json']);
   for (const [id, j] of Object.entries(compile(python).workflow.jobs)) {
     const upload = j.steps.find(s => s.name === 'Upload reports');
     if (id !== 'gate') assert.equal(upload?.if, '!cancelled()', id);
@@ -25,7 +25,7 @@ test('every validation job uploads its task reports, even after failures', () =>
 test('the gate digest shows every logical task in its stage grid', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
   const summary = r.jobs['gate'].summary;
-  assert.match(summary, /^\*\*Check\*\* ✅$/m);
+  assert.match(summary, /^\*\*Build\*\* ✅$/m);
   assert.match(summary, /^\| +\| Python 3\.11 \| Python 3\.12 \|$/m);
   assert.match(summary, /^\| Ubuntu 26\.04 \| ❌ \| ✅ \|$/m);
   assert.equal(r.jobs['gate'].result, 'failure');
@@ -60,11 +60,11 @@ test('JUnit results are collected per task, uploaded with the reports and counte
   const files = Object.entries(r.artifacts).filter(([k]) => k.startsWith('gha-gen-reports-')).flatMap(([, v]) => v);
   assert.ok(files.some(f => /^test\.ubuntu\.py3\.11\.junit\/.+\.xml$/.test(f)), files.join());
   assert.ok(files.some(f => /^test\.ubuntu\.py3\.12\.junit\/.+\.xml$/.test(f)), files.join());
-  assert.ok(!files.some(f => f.startsWith('check.junit/')), 'static checks report no tests');
+  assert.ok(!files.some(f => f.startsWith('build.junit/')), 'static checks report no tests');
   const summary = r.jobs['gate'].summary;
   // Cells count passed tests out of those run (skipped tests are left out).
   assert.match(summary, /^\| Ubuntu 26\.04 \| ✅ 2\/2 \| ❌ 1\/2 \|$/m);
-  assert.match(summary, /^\*\*Check\*\* ✅$/m);
+  assert.match(summary, /^\*\*Build\*\* ✅$/m);
 });
 
 test('grouped Gradle suites attribute JUnit files to the task that wrote them', () => {

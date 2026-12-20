@@ -17,7 +17,7 @@ test('task-derived job names are words, not identifiers', () => {
 test('job names say which stage, platform and runtime a suite uses', () => {
   const names = config => Object.values(jobs({ ...single, ...config })).map(j => j.name);
   assert.ok(names({ profile: 'python-uv', options: { ...plain, os: ['ubuntu-latest'], versions: ['3.12'] } }).includes('Test · Ubuntu 26.04 · Python 3.12'));
-  assert.ok(names({ profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.12'] } }).includes('Check'));
+  assert.ok(names({ profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.12'] } }).includes('Build'));
   assert.ok(names({ profile: 'node-npm', options: { os: ['macos-latest'], versions: ['24'] } }).includes('Test · macOS 26 · Node 24'));
   const gradle = names({ profile: 'kotlin-jvm', options: { os: ['windows-latest'], java: { versions: ['21'] } } });
   assert.ok(gradle.includes('Build (with checks)'), String(gradle));

@@ -19,10 +19,10 @@ test('execution.timeouts sets per-job budgets by job id pattern over timeoutMinu
   const jobs = compile({ ...config, execution: { ...config.execution, timeoutMinutes: 20, timeouts: { 'test-windows*': 40 } } }).workflow.jobs;
   assert.equal(jobs['test-windows']['timeout-minutes'], 40);
   assert.equal(jobs['test-ubuntu']['timeout-minutes'], 20);
-  const only = compile({ ...config, execution: { ...config.execution, timeouts: { check: 7 } } }).workflow.jobs;
-  assert.equal(only.check['timeout-minutes'], 7);
+  const only = compile({ ...config, execution: { ...config.execution, timeouts: { build: 7 } } }).workflow.jobs;
+  assert.equal(only.build['timeout-minutes'], 7);
   assert.equal(only['test-ubuntu']['timeout-minutes'], 60);
-  for (const timeouts of [{ 'nothing*': 5 }, { check: 0 }, { check: '5' }])
+  for (const timeouts of [{ 'nothing*': 5 }, { build: 0 }, { build: '5' }])
     assert.throws(() => compile({ ...config, execution: { ...config.execution, timeouts } }), /timeouts/);
 });
 
@@ -30,11 +30,11 @@ test('estimates allow half again the slowest successful run, at least five minut
   const compilation = compile(config);
   const names = Object.fromEntries(Object.entries(compilation.workflow.jobs).map(([id, j]) => [id, j.name]));
   const history = [
-    [job(names.check, 4), job(names['test-ubuntu'], 30), job(names['test-windows'], 9)],
-    [job(names.check, 6), job(names['test-ubuntu'], 40), job(names['test-windows'], 9)],
-    [job(names.check, 5), job(names['test-ubuntu'], 20), job(names['test-windows'], 90, 'failure'), job('Renamed job', 3)],
+    [job(names.build, 4), job(names['test-ubuntu'], 30), job(names['test-windows'], 9)],
+    [job(names.build, 6), job(names['test-ubuntu'], 40), job(names['test-windows'], 9)],
+    [job(names.build, 5), job(names['test-ubuntu'], 20), job(names['test-windows'], 90, 'failure'), job('Renamed job', 3)],
   ];
-  assert.deepEqual(estimateTimeouts(compilation, history), { check: 11, 'test-ubuntu': 60 });
+  assert.deepEqual(estimateTimeouts(compilation, history), { build: 11, 'test-ubuntu': 60 });
 });
 
 test('the timeouts command reads recent runs with gh and prints a configuration snippet', ghStub, t => {
@@ -42,7 +42,7 @@ test('the timeouts command reads recent runs with gh and prints a configuration 
   t.after(() => rmSync(root, { recursive: true, force: true }));
   writeFileSync(join(root, 'gha.config.json'), JSON.stringify(config));
   const names = Object.fromEntries(Object.entries(compile(config).workflow.jobs).map(([id, j]) => [id, j.name]));
-  const jobs = { jobs: [job(names.check, 4), job(names['test-ubuntu'], 12)] };
+  const jobs = { jobs: [job(names.build, 4), job(names['test-ubuntu'], 12)] };
   const bin = join(root, 'bin');
   mkdirSync(bin);
   writeFileSync(join(bin, 'gh'), `#!/usr/bin/env bash
@@ -55,6 +55,6 @@ esac`);
   const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
   const r = spawnSync(process.execPath, [cli, 'timeouts', '--root', root], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}` } });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /execution:\n  timeouts:\n    check: 9\n    test-ubuntu: 18\n/);
+  assert.match(r.stdout, /execution:\n  timeouts:\n    build: 9\n    test-ubuntu: 18\n/);
   assert.match(r.stdout, /3 successful runs/);
 });
