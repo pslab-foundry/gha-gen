@@ -12,7 +12,7 @@ test('qualified Gradle tasks are accepted, grouped execution continues on failur
  writeFileSync(join(cwd,'gradlew'),'#!/usr/bin/env bash\necho "$1" >> calls\n[[ "$1" != ":core:fail" ]]\n');chmodSync(join(cwd,'gradlew'),0o755);
  for(const [p,text] of Object.entries(result.scripts)){mkdirSync(join(cwd,p,'..'),{recursive:true});writeFileSync(join(cwd,p),text);}
  const summary=join(cwd,'summary');const ran=spawnSync('bash',['-e','-c',script],{cwd,env:{...process.env,GITHUB_STEP_SUMMARY:summary,GITHUB_WORKSPACE:cwd,RUNNER_TEMP:cwd},encoding:'utf8'});
- assert.equal(ran.status,1);assert.match(readFileSync(join(cwd,'calls'),'utf8'),/:core:fail\n:core:pass/);assert.match(readFileSync(summary,'utf8'),/failure[\s\S]*success/);
+ assert.equal(ran.status,1);assert.match(readFileSync(join(cwd,'calls'),'utf8'),/:core:fail\n:core:pass/);assert.match(ran.stdout,/: failure[\s\S]*: success/);
 });
 test('custom adapters can add graph tasks; required suite report fails if a step is skipped',()=>{
  const ext={profiles:['custom'],contribute(c){return [{id:c.id+'_custom',name:'custom',runner:'ubuntu-latest',family:'custom',backend:'shell',setupKey:'custom',trust:'validation',permissions:{contents:'read'},needs:[],operations:[{kind:'steps',steps:[{run:'true',if:'false','continue-on-error':true}]}]}]}};
