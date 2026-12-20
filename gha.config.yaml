@@ -14,9 +14,10 @@ options:
   # uv provides pinned actionlint and zizmor for the workflow lint tests.
   setup:
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-# Releases from master: semantic-release tags and changelogs, then the package goes to GitHub Packages.
+# Releases from master: semantic-release tags and changelogs, then the package goes to npmjs (trusted publishing) and GitHub Packages.
 release:
   provider: semantic-release
   managed: true
   publish:
     github-npm: {type: npm, component: project, registry: github}
+    npmjs: {type: npm, component: project}

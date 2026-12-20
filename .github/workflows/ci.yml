@@ -430,12 +430,24 @@ jobs:
     uses: ./.github/workflows/publish-github-npm.yml # zizmor: ignore[self-repository]
     with:
       tag: ${{ needs.release.outputs.tag }}
+  publish-npmjs:
+    name: Publish · npmjs
+    needs:
+      - release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+      id-token: write
+    uses: ./.github/workflows/publish-npmjs.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.release.outputs.tag }}
   release-summary:
     name: Release summary
     runs-on: ubuntu-26.04
     needs:
       - release
       - publish-github-npm
+      - publish-npmjs
     if: ${{ always() && needs.release.result != 'skipped' }}
     permissions:
       contents: read
@@ -452,7 +464,7 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           TAG: ${{ needs.release.outputs.tag }}
-          DESTINATIONS: '{"publish-github-npm":["github-npm","publish-github-npm.yml"]}'
+          DESTINATIONS: '{"publish-github-npm":["github-npm","publish-github-npm.yml"],"publish-npmjs":["npmjs","publish-npmjs.yml"]}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('["master"]'), github.ref_name)) }}
