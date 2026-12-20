@@ -62,6 +62,21 @@ test('reports the referenced secrets set nowhere they can be read from', t => {
   assert.doesNotMatch(r.stdout, /GITHUB_TOKEN/);
 });
 
+test('jobs that only pass secrets to a called workflow do not need them themselves', t => {
+  const { root, run } = repository(t);
+  // The called job reads SET_IN_ENV from its environment, which takes precedence over the passed value.
+  writeFileSync(join(root, '.github/workflows/ci.yml'), `on: push
+jobs:
+  publish:
+    uses: ./.github/workflows/publish.yml
+    secrets:
+      SET_IN_ENV: \${{ secrets.SET_IN_ENV }}
+`);
+  const r = run();
+  assert.doesNotMatch(r.stdout, /missing\s+SET_IN_ENV/);
+  assert.doesNotMatch(r.stdout, /ci\.yml/);
+});
+
 test('--stub adds the missing secrets to the env file without touching existing entries', t => {
   const { root, run } = repository(t);
   writeFileSync(join(root, '.env'), '# mine\nUNRELATED=keep\nMISSING_A=already-there\n');

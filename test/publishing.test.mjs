@@ -1,5 +1,6 @@
-// Managed semantic-release: the release job creates the GitHub release, then dispatches one publication
-// workflow per destination; each publishes the tagged revision and reports failures in an issue.
+// Managed semantic-release: the release job creates the GitHub release, then the CI workflow calls one
+// publication workflow per destination, in parallel; each publishes the tag in its own deployment environment,
+// and a final job summarizes the release and every publication. Failed destinations are re-run alone.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { parse } from 'yaml';
@@ -42,17 +43,40 @@ test('a managed semantic-release configuration with changelog, GitHub release as
   assert.equal(parse(generateFiles({ ...config, release: { ...config.release, changelog: false } })['.releaserc.yaml']).plugins.some(p => /changelog|git$/.test(Array.isArray(p) ? p[0] : p)), false);
 });
 
-test('one dispatchable publication workflow is generated per destination', () => {
+test('one publication workflow per destination, callable by CI and dispatchable for a given tag', () => {
   for (const id of destinations) {
     const workflow = parse(files[`.github/workflows/publish-${id}.yml`]);
     assert.ok(workflow, id);
-    assert.deepEqual(Object.keys(workflow.on), ['workflow_dispatch'], id);
+    assert.deepEqual(Object.keys(workflow.on), ['workflow_call', 'workflow_dispatch'], id);
+    for (const trigger of ['workflow_call', 'workflow_dispatch'])
+      assert.deepEqual(workflow.on[trigger].inputs.tag, { description: 'Release tag to publish', type: 'string', required: true }, `${id} ${trigger}`);
     assert.deepEqual(workflow.permissions, {}, id);
     const [job] = Object.values(workflow.jobs);
-    assert.equal(job.permissions.issues, 'write', id);
+    // The environment makes every publication a GitHub deployment, with its own secrets and protection rules.
+    assert.equal(job.environment, id, id);
+    assert.equal(job.permissions.issues, undefined, 'a failed publication fails the CI run instead of opening an issue');
+    assert.equal(job.steps.find(s => s.uses?.startsWith('actions/checkout@')).with.ref, 'refs/tags/${{ inputs.tag }}', id);
   }
   assert.equal(parse(files['.github/workflows/publish-npmjs.yml']).jobs.publish.permissions['id-token'], 'write');
   assert.equal(parse(files['.github/workflows/publish-pypi.yml']).jobs.publish.permissions['id-token'], 'write');
+  // Repository secrets reach a called workflow only when passed; environment secrets take precedence over them.
+  assert.deepEqual(parse(files['.github/workflows/publish-dockerhub.yml']).on.workflow_call.secrets, { DOCKERHUB_USERNAME: { required: false }, DOCKERHUB_TOKEN: { required: false } });
+});
+
+test('CI calls every publication workflow in parallel after the release, with the tag and the permissions it needs', () => {
+  const jobs = parse(files['.github/workflows/ci.yml']).jobs;
+  for (const id of destinations) {
+    const job = jobs[`publish-${id}`];
+    assert.equal(job.name, `Publish · ${id}`);
+    assert.equal(job.uses, `./.github/workflows/publish-${id}.yml`);
+    assert.deepEqual(job.needs, ['release']);
+    assert.equal(job.if, "needs.release.outputs.tag != ''");
+    assert.deepEqual(job.with, { tag: '${{ needs.release.outputs.tag }}' });
+    assert.deepEqual(job.permissions, parse(files[`.github/workflows/publish-${id}.yml`]).jobs.publish.permissions, id);
+  }
+  assert.deepEqual(jobs['publish-dockerhub'].secrets, { DOCKERHUB_USERNAME: '${{ secrets.DOCKERHUB_USERNAME }}', DOCKERHUB_TOKEN: '${{ secrets.DOCKERHUB_TOKEN }}' });
+  assert.equal(jobs['publish-npmjs'].secrets, undefined);
+  assert.deepEqual(jobs['release-summary'].needs, ['release', ...destinations.map(id => `publish-${id}`)]);
 });
 
 const commands = {
@@ -61,19 +85,38 @@ const commands = {
 };
 const repository = { 'web/dist/app.js': 'x', 'py/pyproject.toml': '', 'jvm/gradlew': '#!/usr/bin/env bash\ntrue\n' };
 
-test('after validation, the release job creates the release and dispatches every destination at its tag', () => {
-  const r = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', commands, files: repository });
+const release = (extra = {}, options = {}) => simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', commands: { ...commands, docker: logged, ...extra }, files: repository, ...options });
+
+test('after validation, the release job creates the release and every destination publishes its tag', () => {
+  const r = release();
   assert.equal(r.jobs.release.result, 'success', JSON.stringify(r.jobs.release.steps.map(s => [s.name, s.outcome, s.log])));
-  for (const id of destinations) assert.ok(r.calls.includes(`gh workflow run publish-${id}.yml --ref 1.2.0`), r.calls.join('\n'));
   assert.ok(r.calls.some(c => c.startsWith('npx ') && c.includes('semantic-release@')), r.calls.join('\n'));
-  const quiet = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', commands: { ...commands, npx: 'true' }, files: repository });
+  for (const id of destinations) assert.equal(r.jobs[`publish-${id}`].result, 'success', `${id}: ${JSON.stringify(r.jobs[`publish-${id}`].steps.map(s => [s.name, s.log]))}`);
+  assert.ok(r.calls.includes('npm publish --provenance --access public'), r.calls.join('\n'));
+  assert.ok(!r.calls.some(c => c.startsWith('gh workflow run')), 'publication is called, not dispatched');
+  const quiet = release({ npx: 'true' });
   assert.equal(quiet.jobs.release.result, 'success');
-  assert.ok(!quiet.calls.some(c => c.startsWith('gh workflow run')), 'no release, no publication');
+  for (const id of destinations) assert.equal(quiet.jobs[`publish-${id}`].result, 'skipped', 'no release, no publication');
+  assert.match(quiet.jobs['release-summary'].summary, /^## Release ⏭ no new version$/m);
 });
 
-const publish = (id, extra = {}, ref = 'refs/tags/1.2.0') => simulate(files[`.github/workflows/publish-${id}.yml`], { event: 'workflow_dispatch', ref, commands: { ...commands, docker: logged, ...extra }, files: repository, checkout: Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('.github/scripts/'))) });
+test('the release summary lists every destination; a failed one fails the run and says how to retry it', () => {
+  const ok = release();
+  assert.match(ok.jobs['release-summary'].summary, /^## Release 1\.2\.0 ✅$/m);
+  for (const id of destinations) assert.match(ok.jobs['release-summary'].summary, new RegExp(`^\\| ${id} \\| ✅ published \\|$`, 'm'));
+  const failed = release({ npm: 'case "$1" in publish) exit 1;; esac' });
+  assert.equal(failed.jobs['publish-npmjs'].result, 'failure');
+  assert.equal(failed.jobs['publish-pypi'].result, 'success', 'destinations are independent');
+  const summary = failed.jobs['release-summary'].summary;
+  assert.match(summary, /^## Release 1\.2\.0 ❌ 1 failed publication$/m);
+  assert.match(summary, /^\| npmjs \| ❌ failed: re-run the failed jobs, or `gh workflow run publish-npmjs\.yml -f tag=1\.2\.0` \|$/m);
+  assert.match(summary, /^\| pypi \| ✅ published \|$/m);
+  assert.ok(!failed.calls.some(c => c.startsWith('gh issue ')), failed.calls.join('\n'));
+});
 
-test('publication workflows set the released version and publish from the tag', () => {
+const publish = (id, extra = {}, ref = 'refs/heads/main') => simulate(files[`.github/workflows/publish-${id}.yml`], { event: 'workflow_dispatch', ref, inputs: { tag: '1.2.0' }, commands: { ...commands, docker: logged, ...extra }, files: repository, checkout: Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('.github/scripts/'))) });
+
+test('dispatched publication workflows set the released version and publish the given tag', () => {
   const expectations = {
     npmjs: ['npm version 1.2.0 --no-git-tag-version', 'npm publish --provenance --access public'],
     pypi: ['uv version 1.2.0', 'uv build', 'uv publish --trusted-publishing always'],
@@ -91,21 +134,9 @@ test('publication workflows set the released version and publish from the tag', 
   assert.equal(step.env.ORG_GRADLE_PROJECT_mavenCentralPassword, '${{ secrets.MAVEN_CENTRAL_PASSWORD }}');
 });
 
-test('a failed publication opens an issue with retry instructions; branches are refused', () => {
-  const failed = publish('npmjs', { npm: 'case "$1" in publish) exit 1;; esac' });
-  assert.equal(failed.jobs.publish.result, 'failure');
-  assert.ok(failed.calls.some(c => c.startsWith('gh issue ')), failed.calls.join('\n'));
-  const notify = parse(files['.github/workflows/publish-npmjs.yml']).jobs.publish.steps.at(-1);
-  assert.equal(notify.if, 'failure()');
-  assert.match(JSON.stringify(notify), /gh workflow run publish-npmjs\.yml --ref/);
-  const branch = publish('npmjs', {}, 'refs/heads/main');
-  assert.equal(branch.jobs.publish.result, 'failure');
-  assert.ok(!branch.calls.some(c => c.startsWith('npm publish')));
-});
-
-test('release permissions cover tags, the release, changelog commits and dispatch only', () => {
+test('release permissions cover tags, the release and changelog commits only', () => {
   const job = compile(config).workflow.jobs.release;
-  assert.deepEqual(job.permissions, { contents: 'write', actions: 'write' });
+  assert.deepEqual(job.permissions, { contents: 'write' });
   assert.ok(!JSON.stringify(compile(config).workflow.jobs.release).includes('secrets.'), 'registry secrets live in publication workflows');
 });
 
