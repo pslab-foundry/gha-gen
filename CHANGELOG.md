@@ -1,3 +1,9 @@
+## [2.1.0](https://github.com/pslab-foundry/gha-gen/compare/2.0.0...2.1.0) (2026-12-20)
+
+### Features
+
+* one summary per phase: the gate's and the release's ([671b93b](https://github.com/pslab-foundry/gha-gen/commit/671b93b14666866b66beac305edef5e47b8b5c69))
+
 ## [2.0.0](https://github.com/pslab-foundry/gha-gen/compare/1.2.0...2.0.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
