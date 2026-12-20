@@ -1,3 +1,9 @@
+## [1.2.0](https://github.com/pslab-foundry/gha-gen/compare/1.1.0...1.2.0) (2026-12-20)
+
+### Features
+
+* Gradle JS suites accept Node version sets and a property value template ([d6cb0b9](https://github.com/pslab-foundry/gha-gen/commit/d6cb0b9200e2843fa7b2fe0ddc55871ecf941b2a)), closes [#9](https://github.com/pslab-foundry/gha-gen/issues/9)
+
 ## [1.1.0](https://github.com/pslab-foundry/gha-gen/compare/1.0.2...1.1.0) (2026-12-20)
 
 ### Features
