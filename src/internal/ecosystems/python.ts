@@ -39,7 +39,7 @@ export const pythonModule: EcosystemModule = {
                     ops.push(tested(version, test));
                 if (primary)
                     ops.push(...artifacts(c, o.artifacts));
-                tasks.push(task(c, `test_${suffix(runner)}_${suffix(version)}`, runner, 'python', ops, { ...options, junit, label: `Python ${version} tests on ${runner}` }));
+                tasks.push(task(c, `test_${suffix(runner)}_${suffix(version)}`, runner, 'python', ops, { ...options, junit, label: `Python ${version} tests on ${runner}`, variant: { python: version } }));
             }
         return tasks;
     },

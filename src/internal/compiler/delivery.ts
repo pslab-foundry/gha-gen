@@ -16,10 +16,14 @@ export function artifactNames(jobs: Readonly<Record<string, Job>>, action: (id: 
         for (const s of job.steps) {
             if (s.uses !== action('upload'))
                 continue;
-            const name = string(s.with?.name, 'artifact name');
-            if (seen.has(name))
-                throw new Error(`Duplicate artifact producer: ${name}`);
-            seen.add(name);
+            const template = string(s.with?.name, 'artifact name');
+            // A matrix job uploads once per cell.
+            for (const cell of job.strategy?.matrix.include ?? [{}]) {
+                const name = template.replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (match, key: string) => cell[key] ?? match);
+                if (seen.has(name))
+                    throw new Error(`Duplicate artifact producer: ${name}`);
+                seen.add(name);
+            }
         }
     return seen;
 }

@@ -16,7 +16,7 @@ export const nodeModule: EcosystemModule = {
             const ops: Operation[] = [{ kind: 'steps', steps: [{ name: `Set up Node ${v}`, uses: c.action('node'), with: { 'node-version': v, cache: 'npm', 'cache-dependency-path': `${c.path === '.' ? '' : c.path + '/'}package-lock.json` } }] }, command(c, 'npm ci'), ...scripts.map(s => command(c, `npm run ${s}`))];
             if (r === os[0] && v === versions[0])
                 ops.push(...artifacts(c, o.artifacts));
-            return task(c, `test_${suffix(r)}_${suffix(v)}`, r, 'node', ops, { setupKey: `npm:${c.path}`, setup: shared, label: `Node ${v} tests on ${r}` });
+            return task(c, `test_${suffix(r)}_${suffix(v)}`, r, 'node', ops, { setupKey: `npm:${c.path}`, setup: shared, label: `Node ${v} tests on ${r}`, variant: { node: v } });
         }));
     },
 };

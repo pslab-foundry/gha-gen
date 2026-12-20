@@ -34,10 +34,12 @@ export interface LogicalTask {
     readonly condition?: string;
     /** `find -path` patterns, relative to the workspace and starting with `./`, of JUnit XML files the task writes. */
     readonly junit?: readonly string[];
+    /** Runtime values that distinguish this task from its siblings (e.g. `{ python: '3.12' }`); job matrices vary them. */
+    readonly variant?: Readonly<Record<string, string>>;
     /** Known to fail: run without blocking; a pass is reported as `unexpected-pass` with a warning. */
     readonly expectedFailure?: boolean;
 }
-export type Strategy = 'parallel' | 'by-runtime' | 'compact';
+export type Strategy = 'parallel' | 'by-runtime' | 'compact' | 'matrix';
 export interface PlannedJob {
     readonly id: string;
     readonly tasks: readonly LogicalTask[];

@@ -19,7 +19,8 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
         byContent.set(text, path);
         return path;
     };
-    const multiline = (text: unknown): text is string => typeof text === 'string' && text.trim().includes('\n');
+    // Script files are not evaluated as expressions, so text with expressions (e.g. matrix values) stays inline.
+    const multiline = (text: unknown): text is string => typeof text === 'string' && text.trim().includes('\n') && !text.includes('${{');
     const jobs: Record<string, Job> = {};
     for (const [id, job] of Object.entries(workflow.jobs)) {
         const steps = job.steps.map((step): Step => {

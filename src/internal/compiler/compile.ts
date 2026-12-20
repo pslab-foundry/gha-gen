@@ -3,6 +3,7 @@ import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
 import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { pattern, planTasks } from '../model/planner.js';
+import { foldMatrices } from './matrix.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
@@ -27,7 +28,7 @@ export interface Compilation {
     /** Further generated YAML files (e.g. `.releaserc.yaml`), by repository path. */
     readonly files: Readonly<Record<string, unknown>>;
 }
-const jobKeys = ['name', 'runs-on', 'needs', 'if', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
+const jobKeys = ['name', 'runs-on', 'needs', 'if', 'strategy', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
 const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
 function reorder<T extends object>(value: T, order: readonly string[]): T {
     const entries = Object.entries(value).filter(([, v]) => v !== undefined);
@@ -73,7 +74,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
             throw new Error(`execution timeouts ${glob}: expected an integer in 1..360`);
         return { glob, minutes };
     });
-    const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact'] as const, 'by-runtime');
+    const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact', 'matrix'] as const, 'by-runtime');
     const failFast = boolean(execution.failFast, 'failFast');
     const branches = object(config.branches ?? {}, 'branches');
     keys(branches, ['stable', 'push'], 'branches');
@@ -119,8 +120,10 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         for (const t of matched)
             tasks[tasks.indexOf(t)] = { ...t, expectedFailure: true };
     }
-    const plan = planTasks(tasks, strategy, { groups });
-    const jobs = lowerPlan(plan, action, failFast);
+    // Matrices start from one job per task and fold the jobs that differ only in task, runner and runtime.
+    const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
+    const lowered = lowerPlan(planned, action, failFast);
+    const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast) : { plan: planned, jobs: lowered };
     const reserved = ['ci-gate', 'docs-build', 'pages-deploy', 'release', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');

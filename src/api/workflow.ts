@@ -30,6 +30,10 @@ export interface Job {
         readonly 'cancel-in-progress': boolean;
     };
     readonly 'timeout-minutes'?: number;
+    readonly strategy?: {
+        readonly 'fail-fast': boolean;
+        readonly matrix: { readonly include: readonly Readonly<Record<string, string>>[] };
+    };
 }
 export interface Workflow {
     readonly name: string;
