@@ -158,3 +158,19 @@ test('the release job runs a Node version that the pinned semantic-release suppo
   const node = compile(config).workflow.jobs.release.steps.find(s => s.uses?.startsWith('actions/setup-node@'));
   assert.ok(Number(node.with['node-version']) >= 26, 'semantic-release 26 requires Node >= 26.13');
 });
+
+test('command publications choose their runner, may write release assets and get the workflow token', () => {
+  const assets = { type: 'command', runner: 'macos-latest', command: 'gh release upload "$VERSION" lib/*.zip', permissions: { contents: true, packages: true } };
+  const generated = generateFiles({ ...config, release: { ...config.release, publish: { assets, other: { type: 'command', command: 'true' } } } });
+  const job = parse(generated['.github/workflows/publish-assets.yml']).jobs.publish;
+  assert.equal(job['runs-on'], 'macos-26');
+  assert.deepEqual(job.permissions, { contents: 'write', packages: 'write' });
+  const step = job.steps.find(s => s.name === 'Publish');
+  assert.equal(step.env.GITHUB_TOKEN, '${{ github.token }}');
+  assert.equal(step.env.GH_TOKEN, '${{ github.token }}');
+  assert.deepEqual(parse(generated['.github/workflows/ci.yml']).jobs['publish-assets'].permissions, { contents: 'write', packages: 'write' });
+  const other = parse(generated['.github/workflows/publish-other.yml']).jobs.publish;
+  assert.equal(other['runs-on'], parse(generated['.github/workflows/ci.yml']).jobs.release['runs-on'], 'the release runner by default');
+  assert.deepEqual(other.permissions, { contents: 'read' });
+  assert.throws(() => compile({ ...config, release: { ...config.release, publish: { x: { type: 'command', command: 'true', permissions: { actions: true } } } } }), /actions/);
+});

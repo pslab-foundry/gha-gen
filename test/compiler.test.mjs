@@ -59,3 +59,16 @@ test('Python defaults cover the supported CPython releases 3.11 to 3.14',()=>{
  const r=compile({...base,profile:'python-uv',options:{os:['ubuntu-latest'],coverage:false}});
  assert.deepEqual(r.tasks.filter(t=>t.stage==='test').map(t=>t.variant.version),['3.11','3.12','3.13','3.14']);
 });
+test('Gradle profiles accept shared setup steps, run in every Gradle job before its suites',()=>{
+ const provision={name:'Provision the native libraries',run:'./.github/scripts/provision.sh',shell:'bash'};
+ const r=compile({...base,profile:'kotlin-mpp',options:{os:['ubuntu-latest','macos-latest'],java:{versions:['21']},native:{'ubuntu-latest':['linuxX64Test']},setup:[provision]}});
+ const gradleJobs=r.plan.jobs.filter(j=>j.tasks.some(t=>['gradle','jvm','kotlin-native'].includes(t.family)));
+ assert.ok(gradleJobs.length>=3);
+ for(const j of gradleJobs){
+  const steps=r.workflow.jobs[j.id].steps;
+  const at=steps.findIndex(s=>s.run===provision.run);
+  assert.ok(at>0,`${j.id} provisions`);
+  assert.ok(at<steps.findIndex(s=>s.uses?.startsWith('DanySK/')),`${j.id} provisions before the Gradle composite`);
+ }
+ assert.throws(()=>compile({...base,profile:'kotlin-mpp',options:{setup:[{run:'x',uses:'y@z'}]}}));
+});
