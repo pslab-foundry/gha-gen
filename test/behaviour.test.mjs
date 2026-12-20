@@ -71,11 +71,9 @@ const failOn310 = { uv: 'case "$*" in *"--python 3.10 poe test"*) exit 1;; esac'
 
 test('a failing suite fails its grouped job and the gate, but independent suites still run and report', () => {
   const run = simulateConfig(python({ release: { provider: 'semantic-release' } }), { commands: failOn310 });
-  const grouped = Object.values(run.jobs).find(j => j.summary.includes('test.ubuntu.py3.11'));
-  assert.equal(grouped.result, 'failure');
-  assert.match(grouped.summary, /test\.ubuntu\.py3\.10 \| failed-or-skipped/);
-  assert.match(grouped.summary, /test\.ubuntu\.py3\.11 \| success/);
-  assert.match(grouped.summary, /test\.ubuntu\.py3\.12 \| success/);
+  assert.equal(run.jobs['test-ubuntu'].result, 'failure');
+  // The gate's grid reports each suite of the grouped job.
+  assert.match(run.jobs.gate.summary, /\| Ubuntu 26\.04 \| ❌ \| ✅ \| ✅ \|/);
   assert.ok(run.calls.includes('uv run --locked --python 3.12 poe test'));
   assert.equal(run.jobs['gate'].result, 'failure');
   assert.equal(run.jobs.release.result, 'skipped');
@@ -90,7 +88,7 @@ test('failFast stops the remaining suites of a job after the first failure', () 
 test('a failed shared setup step fails every suite of the job without running them', () => {
   const run = simulateConfig(python(), { actions: { 'astral-sh/setup-uv': () => ({ outcome: 'failure' }) } });
   assert.deepEqual(run.calls.filter(c => c.startsWith('uv ')), []);
-  for (const job of Object.values(run.jobs).filter(j => j.summary)) assert.doesNotMatch(job.summary, /\| success/);
+  assert.doesNotMatch(run.jobs.gate.summary, /✅/);
   assert.equal(run.jobs['gate'].result, 'failure');
 });
 
@@ -170,10 +168,8 @@ test('grouped Gradle suites run through the backend action and report each outco
   const config = { schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], retryAttempts: 1, java: { versions: ['17', '21'], strategy: 'toolchains', taskMap: { 'temurin:17': ['test17'], 'temurin:21': ['test21'] } }, tasks: { build: [], check: [], lint: [] } } };
   const gradlew = '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n[[ "$*" != *test17* ]]\n';
   const run = simulateConfig(config, { files: { gradlew } });
-  const job = Object.values(run.jobs).find(j => j.summary.includes('test'));
-  assert.match(job.summary, /test\.ubuntu\.java17 \| failure/);
-  assert.match(job.summary, /test\.ubuntu\.java21 \| success/);
-  assert.equal(job.result, 'failure');
+  assert.match(run.jobs.gate.summary, /\| Ubuntu 26\.04 \| ❌ \| ✅ \|/);
+  assert.equal(run.jobs['test-ubuntu'].result, 'failure');
   assert.equal(run.jobs['gate'].result, 'failure');
 });
 
