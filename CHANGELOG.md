@@ -1,3 +1,5 @@
+## [1.0.1](https://github.com/pslab-foundry/gha-gen/compare/1.0.0...1.0.1) (2026-12-20)
+
 ## [1.0.0](https://github.com/pslab-foundry/gha-gen/compare/0.2.0...1.0.0) (2026-12-20)
 
 ### ⚠ BREAKING CHANGES
