@@ -24,7 +24,7 @@ export interface Job {
     readonly permissions?: Permissions;
     readonly steps: readonly Step[];
     readonly outputs?: Readonly<Record<string, string>>;
-    readonly environment?: string;
+    readonly environment?: string | { readonly name: string; readonly url: string };
     readonly concurrency?: {
         readonly group: string;
         readonly 'cancel-in-progress': boolean;

@@ -62,6 +62,13 @@ else {
 }
 console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");
 JS`;
+/** The deployment link of a destination: an https URL where {tag} stands for the released tag. */
+function deploymentUrl(raw: unknown, id: string): string {
+    const url = string(raw, `publish ${id} url`);
+    if (!/^https:\/\/[A-Za-z0-9._~:/?#@!&'()*+,;=%-]*(\{tag\}[A-Za-z0-9._~:/?#@!&'()*+,;=%-]*)*$/.test(url))
+        throw new Error(`publish ${id}: url must be an https URL whose only placeholder is {tag}`);
+    return url.replaceAll('{tag}', expression('inputs.tag'));
+}
 /** Steps, permissions and environment of one destination. */
 function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions; runner?: string } {
     const d = object(raw, `publish ${id}`);
@@ -193,7 +200,8 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
     for (const [id, d] of Object.entries(publish)) {
         if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
             throw new Error(`publish ${id}: ids are lowercase letters, digits and hyphens`);
-        const { steps, permissions, runner: own } = destination(id, d, components, action);
+        const { url, ...options } = object(d, `publish ${id}`);
+        const { steps, permissions, runner: own } = destination(id, options, components, action);
         const file = `publish-${id}.yml`;
         // A called workflow reads repository secrets only when passed; environment secrets take precedence.
         const secrets = [...new Set([...JSON.stringify(steps).matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]!))];
@@ -206,7 +214,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
             permissions: {},
             jobs: {
                 publish: {
-                    name: 'Publish', 'runs-on': own ?? runner, permissions, environment: id,
+                    name: 'Publish', 'runs-on': own ?? runner, permissions, environment: url === undefined ? id : { name: id, url: deploymentUrl(url, id) },
                     concurrency: { group: `publish-${id}-${expression('inputs.tag')}`, 'cancel-in-progress': false },
                     steps: [{ ...checkout(action), with: { 'persist-credentials': false, ref: `refs/tags/${expression('inputs.tag')}` } },
                         { name: 'Read the released version', shell: 'bash', env: { TAG: expression('inputs.tag') }, run: version }, ...steps],

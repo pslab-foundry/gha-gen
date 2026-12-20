@@ -135,5 +135,5 @@ export function documentationJobs(raw: unknown, stable: readonly string[], actio
     const build: Job = { name: 'Docs', 'runs-on': runner, permissions: { contents: 'read' }, steps };
     if (!pages)
         return { build };
-    return { build, deploy: { name: 'Deploy GitHub Pages', 'runs-on': 'ubuntu-latest', needs: ['gate'], if: condition, permissions: { contents: 'read', pages: 'write', 'id-token': 'write' }, environment: 'github-pages', concurrency: { group: 'pages', 'cancel-in-progress': false }, steps: [{ name: 'Deploy site', uses: action('pages-deploy') }] } };
+    return { build, deploy: { name: 'Deploy GitHub Pages', 'runs-on': 'ubuntu-latest', needs: ['gate'], if: condition, permissions: { contents: 'read', pages: 'write', 'id-token': 'write' }, environment: { name: 'github-pages', url: expression('steps.deployment.outputs.page_url') }, concurrency: { group: 'pages', 'cancel-in-progress': false }, steps: [{ name: 'Deploy site', id: 'deployment', uses: action('pages-deploy') }] } };
 }
