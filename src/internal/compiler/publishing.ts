@@ -1,4 +1,4 @@
-import type { Job, Permissions, Step, Workflow } from '../../api/workflow.js';
+import type { CallJob, Job, Permissions, Step, Workflow } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { releaseTools } from './catalog.js';
 import { artifactNames, branchList, publishCondition, secretMap } from './delivery.js';
@@ -11,6 +11,10 @@ export interface ComponentInfo {
 }
 export interface ManagedRelease {
     readonly job: Job;
+    /** CI jobs calling each publication workflow after the release, by job id. */
+    readonly calls: Readonly<Record<string, CallJob>>;
+    /** CI job summarizing the release and every publication. */
+    readonly summary: Job;
     /** Publication workflows by file name. */
     readonly workflows: Readonly<Record<string, Workflow>>;
     /** Other generated YAML files by repository path. */
@@ -36,23 +40,28 @@ function releaseConfig(branches: readonly string[], assets: boolean, changelog: 
             ] : []),
             // No issue or pull request comments: the release job needs no write access to them.
             ['@semantic-release/github', { ...(assets ? { assets: [{ path: `${assetsDir}/**` }] } : {}), successComment: false, failComment: false, releasedLabels: false }],
-            // Outputs of the release step, read by the dispatch step.
+            // Outputs of the release step, passed to the publication workflows.
             ['@semantic-release/exec', { successCmd: 'echo "version=${nextRelease.version}" >> "$GITHUB_OUTPUT" && echo "tag=${nextRelease.gitTag}" >> "$GITHUB_OUTPUT"' }],
         ],
     };
 }
-const requireTag = (): Step => ({ name: 'Require a release tag', shell: 'bash', run: 'case "$GITHUB_REF" in refs/tags/*) ;; *) echo "::error::Run this workflow on a release tag"; exit 1;; esac' });
-const version = 'VERSION="${GITHUB_REF#refs/tags/}"; VERSION="${VERSION#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
-const notifyScript = `title="Publication to $DESTINATION failed"
-tag="\${GITHUB_REF#refs/tags/}"
-body="Publishing $tag to $DESTINATION failed: $GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID
-Retry by re-running the failed job, or with: $RETRY $tag"
-number=$(gh issue list --state open --search "\\"$title\\" in:title" --json number --jq '.[0].number')
-if [ -n "$number" ]; then
-  gh issue comment "$number" --body "$body"
-else
-  gh issue create --title "$title" --body "$body"
-fi`;
+const version = 'VERSION="${TAG#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
+const tagInput = { description: 'Release tag to publish', type: 'string', required: true };
+/** Markdown summary of the release job and of each publication job (DESTINATIONS: job id -> [destination, workflow file]). */
+const summaryScript = `node - <<'JS'
+const fs=require("node:fs"); const needs=JSON.parse(process.env.NEEDS), destinations=JSON.parse(process.env.DESTINATIONS), tag=process.env.TAG;
+const out=[]; const release=needs.release.result;
+if (release!=="success") out.push("## Release ❌ "+release);
+else if (!tag) out.push("## Release ⏭ no new version");
+else {
+  const shown={success:"✅ published",skipped:"⏭ skipped",cancelled:"🚫 cancelled"};
+  const rows=Object.entries(destinations).map(([job,[name,file]])=>{ const r=needs[job]?.result; return [name, r==="failure"?"❌ failed: re-run the failed jobs, or \`gh workflow run "+file+" -f tag="+tag+"\`":shown[r]??r]; });
+  const failed=rows.filter(r=>r[1].startsWith("❌")).length;
+  out.push("## Release "+tag+" "+(failed?"❌ "+failed+" failed publication"+(failed>1?"s":""):"✅"));
+  if (rows.length) out.push("","| Destination | Result |","|---|---|",...rows.map(r=>"| "+r.join(" | ")+" |"));
+}
+console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");
+JS`;
 /** Steps, permissions and environment of one destination. */
 function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions } {
     const d = object(raw, `publish ${id}`);
@@ -159,8 +168,9 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
     }
 }
 /**
- * semantic-release with a generated configuration creates the tag, changelog and GitHub release; each destination
- * then publishes the tag in its own dispatchable workflow, so destinations fail, notify and retry independently.
+ * semantic-release with a generated configuration creates the tag, changelog and GitHub release; the CI workflow
+ * then calls one publication workflow per destination, in parallel, so a failed destination fails the run and is
+ * re-run alone. Each publication job deploys to the destination's environment; a last job summarizes them all.
  */
 export function managedRelease(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): ManagedRelease {
     const r = object(raw, 'release');
@@ -176,30 +186,42 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
             throw new Error(`Unknown release asset artifact: ${name}`);
     const publish = object(r.publish ?? {}, 'release publish');
     const workflows: Record<string, Workflow> = {};
+    const calls: Record<string, CallJob> = {};
+    const destinations: Record<string, [string, string]> = {};
     for (const [id, d] of Object.entries(publish)) {
         if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
             throw new Error(`publish ${id}: ids are lowercase letters, digits and hyphens`);
         const { steps, permissions } = destination(id, d, components, action);
         const file = `publish-${id}.yml`;
+        // A called workflow reads repository secrets only when passed; environment secrets take precedence.
+        const secrets = [...new Set([...JSON.stringify(steps).matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]!))];
         workflows[file] = {
-            name: `Publish to ${id}`,
-            on: { workflow_dispatch: {} },
+            name: `Publish · ${id}`,
+            on: {
+                workflow_call: { inputs: { tag: tagInput }, ...(secrets.length ? { secrets: Object.fromEntries(secrets.map(n => [n, { required: false }])) } : {}) },
+                workflow_dispatch: { inputs: { tag: tagInput } },
+            },
             permissions: {},
-            concurrency: { group: `publish-${id}-${expression('github.ref')}`, 'cancel-in-progress': false },
             jobs: {
                 publish: {
-                    name: `Publish the release to ${id}`, 'runs-on': runner, permissions: { ...permissions, issues: 'write' }, environment: id,
-                    steps: [requireTag(), checkout(action), { name: 'Read the released version', shell: 'bash', run: version }, ...steps,
-                        { name: 'Report the failure in an issue', if: 'failure()', shell: 'bash', env: { GH_TOKEN: expression('github.token'), DESTINATION: id, RETRY: `gh workflow run ${file} --ref` }, run: notifyScript }],
+                    name: 'Publish', 'runs-on': runner, permissions, environment: id,
+                    concurrency: { group: `publish-${id}-${expression('inputs.tag')}`, 'cancel-in-progress': false },
+                    steps: [{ ...checkout(action), with: { 'persist-credentials': false, ref: `refs/tags/${expression('inputs.tag')}` } },
+                        { name: 'Read the released version', shell: 'bash', env: { TAG: expression('inputs.tag') }, run: version }, ...steps],
                 },
             },
         };
+        calls[`publish-${id}`] = {
+            name: `Publish · ${id}`, needs: ['release'], if: "needs.release.outputs.tag != ''", permissions, uses: `./.github/workflows/${file}`,
+            with: { tag: expression('needs.release.outputs.tag') },
+            ...(secrets.length ? { secrets: Object.fromEntries(secrets.map(n => [n, expression(`secrets.${n}`)])) } : {}),
+        };
+        destinations[`publish-${id}`] = [id, file];
     }
     const download: Step[] = assets.map(name => ({ name: `Download release asset ${name}`, uses: action('download'), with: { name, path: `${assetsDir}/${name}` } }));
-    const dispatch = Object.keys(workflows).map(file => `gh workflow run ${file} --ref "$TAG"`).join('\n');
     const job: Job = {
         name: 'Release', 'runs-on': runner, needs: ['gate'], if: publishCondition(branches, boolean(r.manual, 'release manual')),
-        permissions: { contents: 'write', ...(dispatch ? { actions: 'write' } : {}) },
+        permissions: { contents: 'write' },
         concurrency: { group: 'release', 'cancel-in-progress': false },
         outputs: { version: expression('steps.release.outputs.version'), tag: expression('steps.release.outputs.tag') },
         steps: [
@@ -208,8 +230,12 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
             { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r.nodeVersion, 'Node release version', '26'), 'Node version') } },
             ...download,
             { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release` },
-            ...(dispatch ? [{ name: 'Start publication workflows', if: "steps.release.outputs.tag != ''", shell: 'bash', env: { GH_TOKEN: expression('github.token'), TAG: expression('steps.release.outputs.tag') }, run: dispatch }] : []),
         ],
     };
-    return { job, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r.changelog, 'release changelog', true)) } };
+    // Re-running failed publications re-runs this job too, so the summary follows the latest attempts.
+    const summary: Job = {
+        name: 'Release summary', 'runs-on': 'ubuntu-latest', needs: ['release', ...Object.keys(calls)], if: expression("always() && needs.release.result != 'skipped'"), permissions: {},
+        steps: [{ name: 'Summarize the release', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), TAG: expression('needs.release.outputs.tag'), DESTINATIONS: JSON.stringify(destinations) }, run: summaryScript }],
+    };
+    return { job, calls, summary, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r.changelog, 'release changelog', true)) } };
 }

@@ -12,6 +12,9 @@ export function referencedSecrets(workflows: Readonly<Record<string, string>>): 
     for (const [workflow, text] of Object.entries(workflows).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
         const jobs = (parse(text) as { jobs?: Record<string, { environment?: unknown }> } | null)?.jobs ?? {};
         for (const [job, body] of Object.entries(jobs)) {
+            // A job calling a reusable workflow only forwards secrets; the called jobs' own scopes decide where they must be set.
+            if (typeof (body as { uses?: unknown } | null)?.uses === 'string')
+                continue;
             const raw = body?.environment;
             const environment = typeof raw === 'string' ? raw : typeof raw === 'object' && raw !== null && typeof (raw as { name?: unknown }).name === 'string' ? (raw as { name: string }).name : undefined;
             const names = new Set<string>();

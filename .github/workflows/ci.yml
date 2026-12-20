@@ -132,7 +132,6 @@ jobs:
     if: ${{ github.event_name == 'push' && (github.ref == 'refs/heads/master') }}
     permissions:
       contents: write
-      actions: write
     concurrency:
       group: release
       cancel-in-progress: false
@@ -156,13 +155,40 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
-      - name: Start publication workflows
-        if: steps.release.outputs.tag != ''
-        run: gh workflow run publish-github-npm.yml --ref "$TAG"
+  publish-github-npm:
+    name: Publish · github-npm
+    needs:
+      - release
+    if: needs.release.outputs.tag != ''
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/publish-github-npm.yml # zizmor: ignore[self-repository]
+    with:
+      tag: ${{ needs.release.outputs.tag }}
+  release-summary:
+    name: Release summary
+    runs-on: ubuntu-26.04
+    needs:
+      - release
+      - publish-github-npm
+    if: ${{ always() && needs.release.result != 'skipped' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out generated scripts
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: .github/scripts
+          sparse-checkout-cone-mode: false
+      - name: Summarize the release
+        run: bash .github/scripts/release-summary-summarize-the-release.sh
         shell: bash
         env:
-          GH_TOKEN: ${{ github.token }}
-          TAG: ${{ steps.release.outputs.tag }}
+          NEEDS: ${{ toJSON(needs) }}
+          TAG: ${{ needs.release.outputs.tag }}
+          DESTINATIONS: '{"publish-github-npm":["github-npm","publish-github-npm.yml"]}'
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}

@@ -1,4 +1,5 @@
 import type { Workflow } from '../../api/workflow.js';
+import { isCallJob } from '../../api/workflow.js';
 import { topologicalOrder } from './graph.js';
 export const validId = (id: string): boolean => /^[A-Za-z_][A-Za-z0-9_-]*$/.test(id);
 export function validateWorkflow(workflow: Workflow): void {
@@ -10,6 +11,12 @@ export function validateWorkflow(workflow: Workflow): void {
     for (const [id, job] of jobs) {
         if (!validId(id))
             throw new Error(`Invalid job id: ${id}`);
+        if (isCallJob(job)) {
+            // Only reusable workflows of the repository itself, so their content is generated and reviewed alongside.
+            if (!/^\.\/\.github\/workflows\/[A-Za-z0-9_.-]+\.ya?ml$/.test(job.uses))
+                throw new Error(`Job ${id}: calls only local reusable workflows, not ${job.uses}`);
+            continue;
+        }
         if (!job['runs-on'] || !job.steps.length)
             throw new Error(`Job ${id} requires a runner and steps`);
         const seen = new Set<string>();

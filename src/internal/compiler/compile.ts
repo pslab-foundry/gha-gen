@@ -145,7 +145,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
     const lowered = lowerPlan(planned, action, failFast);
     const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
-    const reserved = ['gate', 'docs', 'pages', 'release', 'dispatch'];
+    const reserved = ['gate', 'docs', 'pages', 'release', 'release-summary', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
     const docs = documentationJobs(config.documentation, stable, action);
@@ -160,6 +160,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (!managed && release?.publish !== undefined)
         throw new Error('release publish requires a managed semantic-release (managed: true)');
     const delivery = managed ? managed.job : releaseJob(config.release, stable, jobs, action);
+    for (const key of Object.keys(managed?.calls ?? {}))
+        if (Object.hasOwn(jobs, key))
+            throw new Error(`Job ${key} collides with a publication job`);
     const dispatch = dispatcher(config.changes);
     if (dispatch) {
         for (const [key, job] of Object.entries(jobs))
@@ -200,9 +203,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         triggers.merge_group = {};
     if (config.scheduled !== undefined)
         triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: conventional(jobs), ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
+    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(jobs), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': expression("github.event_name == 'pull_request'") } } : {}) };
     validateWorkflow(workflow);
-    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(w.jobs) }]));
+    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(w.jobs as Record<string, Job>) }]));
     for (const w of Object.values(workflows))
         validateWorkflow(w);
     return { tasks, plan, workflow, workflows, files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };

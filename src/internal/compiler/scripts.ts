@@ -1,4 +1,5 @@
-import type { Job, Step, Workflow } from '../../api/workflow.js';
+import type { CallJob, Job, Step, Workflow } from '../../api/workflow.js';
+import { isCallJob } from '../../api/workflow.js';
 /** Kebab-case file stem from an id or name. */
 const stem = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'script';
 /**
@@ -21,8 +22,12 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
     };
     // Script files are not evaluated as expressions, so text with expressions (e.g. matrix values) stays inline.
     const multiline = (text: unknown): text is string => typeof text === 'string' && text.trim().includes('\n') && !text.includes('${{');
-    const jobs: Record<string, Job> = {};
+    const jobs: Record<string, Job | CallJob> = {};
     for (const [id, job] of Object.entries(workflow.jobs)) {
+        if (isCallJob(job)) {
+            jobs[id] = job;
+            continue;
+        }
         const steps = job.steps.map((step): Step => {
             if (multiline(step.run) && step.shell === 'bash') {
                 const path = file(step.run.trimEnd() + '\n', `${id}-${step.name ?? step.id ?? 'run'}`);

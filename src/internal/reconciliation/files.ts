@@ -31,6 +31,9 @@ function renovate(setting: unknown): string | undefined {
 }
 const pinComments = (text: string): string => text.replace(/^(\s*(?:- )?uses: (\S+))$/gm, (line, _, ref: string) => {
     const version = pinnedVersions.get(ref);
+    // GitHub documents `./` for workflows of the same repository, and actionlint rejects zizmor's preferred `$/`.
+    if (ref.startsWith('./.github/workflows/'))
+        return `${line} # zizmor: ignore[self-repository]`;
     return version ? `${line} # ${version}` : line;
 });
 export function generateFiles(config: Configuration, modules?: readonly EcosystemModule[]): Readonly<Record<string, string>> {

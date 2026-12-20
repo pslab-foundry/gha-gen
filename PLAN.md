@@ -120,7 +120,9 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
   - [x] Per-job `execution.timeouts`; `gha-gen timeouts` estimates them from past successful runs
   - [ ] Estimation from local timing
 - [x] Release to GitHub releases (minimal by default, configurable assets), GitHub Packages, PyPI, npm, Docker Hub, Maven Central and other registries, configured in `gha.config.yaml` (simulated and linted; not yet run against real registries)
-- [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows with failure issues and manual retry
+- [x] Managed semantic-release configuration (changelog, commit-based version bumps; modelled on gciatto/kt-math): create the GitHub release first, then publish to each destination in parallel workflows ~~with failure issues and manual retry~~
+  - [x] Publication workflows called by the CI workflow (reusable workflows): parallel destinations, a red run until all publish, retry by re-running failed jobs or dispatching with a tag, one deployment per destination environment, release summary with every destination's result (simulated and linted)
+  - [ ] Checked on real runners in the acceptance repositories
 - [ ] Acceptance coverage of every built-in profile and option, in one scratch repository per profile (`pslab-foundry/gha-gen-acceptance-<profile>`) plus the multi-ecosystem `gha-gen-acceptance`
   - [x] `gha-gen-acceptance`: one component per ecosystem on Ubuntu, Windows and macOS, the expected Python 3.13 failure, timestamp release
   - [x] Kotlin: kotlin-jvm (LTS set on Ubuntu and Windows), kotlin-mpp (direct backend, Kotlin/JS on two Node versions, compact allocation), kotlin-mpp-native (Linux, Windows and macOS Native, Java 11 through toolchains), gradle-plugin (TestKit, lint task, parallel allocation)

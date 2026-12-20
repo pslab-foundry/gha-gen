@@ -35,11 +35,22 @@ export interface Job {
         readonly matrix: { readonly include: readonly Readonly<Record<string, string>>[] };
     };
 }
+/** A job that runs a reusable workflow of the repository (`uses: ./.github/workflows/<file>`). */
+export interface CallJob {
+    readonly name?: string;
+    readonly needs?: readonly string[];
+    readonly if?: string;
+    readonly permissions?: Permissions;
+    readonly uses: string;
+    readonly with?: Readonly<Record<string, string>>;
+    readonly secrets?: Readonly<Record<string, string>>;
+}
+export const isCallJob = (job: Job | CallJob): job is CallJob => 'uses' in job;
 export interface Workflow {
     readonly name: string;
     readonly on: Readonly<Record<string, YamlValue>>;
     readonly permissions: Permissions;
-    readonly jobs: Readonly<Record<string, Job>>;
+    readonly jobs: Readonly<Record<string, Job | CallJob>>;
     readonly concurrency?: {
         readonly group: string;
         /** A boolean or a `${{ }}` expression. */
