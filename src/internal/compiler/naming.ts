@@ -18,13 +18,18 @@ function platform(runner: string): { name: string; arch?: string; unusual?: bool
 export interface Naming {
     readonly arch: boolean;
     readonly qualified: ReadonlySet<string>;
+    /** Stages whose tasks all belong to one component: their job names leave it out. */
+    readonly soleComponent: ReadonlySet<string>;
 }
 export function namingFor(tasks: readonly LogicalTask[]): Naming {
     const qualifiers = new Map<string, Set<string>>();
     for (const t of tasks)
         if (t.variant?.qualifier)
             qualifiers.set(t.variant.family, (qualifiers.get(t.variant.family) ?? new Set()).add(t.variant.qualifier));
-    return { arch: tasks.some(t => t.platform && platform(t.runner).unusual), qualified: new Set([...qualifiers].filter(([, s]) => s.size > 1).map(([f]) => f)) };
+    const components = new Map<string, Set<string | undefined>>();
+    for (const t of tasks)
+        components.set(stageLabel(t), (components.get(stageLabel(t)) ?? new Set()).add(t.component));
+    return { arch: tasks.some(t => t.platform && platform(t.runner).unusual), qualified: new Set([...qualifiers].filter(([, s]) => s.size > 1).map(([f]) => f)), soleComponent: new Set([...components].filter(([, s]) => s.size === 1).map(([stage]) => stage)) };
 }
 export function platformLabel(runner: string, n: Naming): string {
     const p = platform(runner);
@@ -49,7 +54,8 @@ export function jobParts(tasks: readonly LogicalTask[], n: Naming): { stage: str
     const variants = [...families].map(([family, vs]) => [family, versions(vs.filter(Boolean))].filter(Boolean).join(' ')).join(', ');
     const component = unique(tasks.map(t => t.component));
     const shared = notes(tasks[0]!).filter(x => tasks.every(t => notes(t).includes(x)));
-    const parts = [component.length === 1 ? component[0] : undefined, tasks.every(t => t.platform) ? unique(tasks.map(t => platformLabel(t.runner, n))).join(', ') : undefined, variants];
+    const sole = tasks.every(t => n.soleComponent.has(stageLabel(t)));
+    const parts = [component.length === 1 && !sole ? component[0] : undefined, tasks.every(t => t.platform) ? unique(tasks.map(t => platformLabel(t.runner, n))).join(', ') : undefined, variants];
     return { stage: unique(tasks.map(stageLabel)).join(' & '), parts: parts.filter((p): p is string => Boolean(p)), note: shared.length ? ` (${shared.join(', ')})` : '' };
 }
 export function jobName(tasks: readonly LogicalTask[], n: Naming): string {

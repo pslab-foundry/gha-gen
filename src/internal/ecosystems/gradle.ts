@@ -45,7 +45,7 @@ export const gradleModule: EcosystemModule = {
             results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, setup: [...shared, ...(own ?? [])] });
         };
         if (build.length + check.length + lint.length) {
-            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend, check.length + lint.length ? { note: 'with checks' } : {});
+            const b = gradle(c, 'build', runner, 'gradle', [...new Set([...build, ...check, ...lint])], runtime, runtimeVendor, backend);
             append({ ...b, operations: [...b.operations, ...artifacts(c, o.artifacts)] });
         }
         else if (o.artifacts !== undefined)
