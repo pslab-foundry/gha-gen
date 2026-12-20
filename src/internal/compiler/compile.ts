@@ -72,7 +72,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
     const execution = object(config.execution ?? {}, 'execution');
-    keys(execution, ['strategy', 'failFast', 'cancelSuperseded', 'timeoutMinutes', 'timeouts', 'groups', 'expectedFailures'], 'execution');
+    keys(execution, ['strategy', 'failFast', 'buildFirst', 'cancelSuperseded', 'timeoutMinutes', 'timeouts', 'groups', 'expectedFailures'], 'execution');
     const expectedFailures = strings(execution.expectedFailures, 'execution expectedFailures', []);
     const groups = Object.fromEntries(Object.entries(object(execution.groups ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
     const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
@@ -86,6 +86,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     });
     const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact', 'matrix'] as const, 'by-runtime');
     const failFast = boolean(execution.failFast, 'failFast');
+    const buildFirst = boolean(execution.buildFirst, 'buildFirst', true);
     const branches = object(config.branches ?? {}, 'branches');
     keys(branches, ['stable', 'push'], 'branches');
     const stable = branchList(branches.stable);
@@ -134,6 +135,10 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     for (const t of tasks)
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))
             throw new Error(`Validation task ${t.id} must not request secrets`);
+    // Build (compilation and static checks) runs first: a broken push stops before the Test suites start.
+    const builds = buildFirst ? tasks.filter(t => t.stage === 'build').map(t => t.id) : [];
+    if (builds.length)
+        tasks.splice(0, tasks.length, ...tasks.map(t => t.stage === 'build' ? t : { ...t, needs: [...new Set([...t.needs, ...builds])] }));
     for (const glob of expectedFailures) {
         const matched = tasks.filter(t => pattern(glob).test(t.id));
         if (!matched.length)
@@ -156,7 +161,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (docs.build) {
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(docs.build)))
             throw new Error('Documentation validation must not request secrets');
-        jobs.docs = docs.build;
+        const buildJobs = plan.jobs.filter(j => j.tasks.some(t => t.stage === 'build')).map(j => j.id);
+        jobs.docs = buildFirst && buildJobs.length ? { ...docs.build, needs: buildJobs } : docs.build;
     }
     const managed = release?.managed === true ? managedRelease(config.release, stable, jobs, infos, action) : undefined;
     if (release && release.managed !== undefined && typeof release.managed !== 'boolean')

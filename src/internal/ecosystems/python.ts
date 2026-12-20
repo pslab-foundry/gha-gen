@@ -25,7 +25,7 @@ export const pythonModule: EcosystemModule = {
         const tested = (version: string, alias: string, name: string) => command(c, `uv run --locked --python ${version} poe ${alias}`, { ...envFor(version), PYTEST_ADDOPTS: `--junitxml=.gha-gen-junit/${version}.xml` }, name);
         const junit = [`./${c.path === '.' ? '' : c.path + '/'}.gha-gen-junit/*.xml`];
         const sync = (version: string) => command(c, `uv sync --locked --python ${version}`, envFor(version), 'Sync');
-        tasks.push(task(c, 'check', preferred, 'python', [sync(baseline), run(baseline, check, 'Static checks')], options));
+        tasks.push(task(c, 'build', preferred, 'python', [sync(baseline), run(baseline, check, 'Static checks')], options));
         for (const runner of os)
             for (const version of versions) {
                 const primary = runner === preferred && version === baseline;

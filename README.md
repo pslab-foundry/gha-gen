@@ -27,7 +27,7 @@ release:
 `gha-gen generate` turns this into:
 
 ```text
-Check
+Build                     ← static checks, first; the tests wait for it
 Test · Ubuntu 26.04 · Python 3.12–3.15
 Test · Windows 2025 · Python 3.12–3.15
 Test · macOS 26 · Python 3.12–3.15
@@ -41,6 +41,7 @@ plus the semantic-release and Renovate configurations and a lock file. Twelve in
 
 ## Why gha-gen
 
+- **Build, Test, Release.** Compilation and static checks run first; tests start only if they pass, and releases only after every test passed.
 - **One required check.** Every job reports to `Gate`, whose summary shows a pass/fail grid per stage.
 - **Validated once.** Every branch push is validated. Pull requests from forks get their own run; pull requests from the team rely on their branch's run instead of validating twice.
 - **Releases that wait for green.** semantic-release runs on stable branches once the gate passes. Each registry is published by its own workflow, in parallel, and can be re-run on its own.

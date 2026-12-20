@@ -13,8 +13,8 @@ export type Operation = {
 };
 export type Trust = 'validation' | 'release';
 /** Conceptual CI stage, in pipeline order. */
-export type Stage = 'build' | 'check' | 'test' | 'docs' | 'release' | 'publish';
-export const stages: readonly Stage[] = ['build', 'check', 'test', 'docs', 'release', 'publish'];
+export type Stage = 'build' | 'test' | 'docs' | 'release' | 'publish';
+export const stages: readonly Stage[] = ['build', 'test', 'docs', 'release', 'publish'];
 /** What a task specializes beyond its platform: a runtime (`Python 3.12`, `Java 21 (Zulu)`) or a document. */
 export interface Variant {
     /** Display family, e.g. `Python`, `Java`, `JS on Node`, `Native`, or a document id. */

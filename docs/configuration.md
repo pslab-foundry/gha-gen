@@ -23,6 +23,7 @@ options:
 | `options` | object | Profile-specific options |
 | `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact`, `matrix` |
+| `execution.buildFirst` | boolean, `true` | Run the Build stage first: every other validation job and the documentation build wait for the Build jobs and are skipped if one fails (the gate then fails). `false` starts every validation job at once, trading runners for wall time |
 | `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure, and let a failing matrix cell cancel the other cells (does not cancel independent jobs) |
 | `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress run when a newer commit is pushed to the same pull request or non-stable branch; runs of stable and release branches always complete |
 | `execution.groups` | map of job id to task id patterns, unset | Manual allocation: tasks matching a group's patterns (`*` is a wildcard; see `gha-gen explain` for task ids) run in one job with that id. They must share runner, setup, backend options, permissions and dependencies; unmatched patterns, overlaps and privileged tasks are errors. Other tasks follow `strategy` |
@@ -65,12 +66,12 @@ A job contains independent suites with identical prerequisites, always of one st
 
 ### Names and ids
 
-Every validation task belongs to a **stage** (Build, Check, Test, Docs, Release, Publish, in pipeline order) and is specialized by up to three more dimensions: the **component** (only in repositories with several), the **platform** (runner image, with the architecture only when a platform does not use its usual one, e.g. `Windows 11 (arm64)`), and the **variant** (a runtime such as `Python 3.14`, `Java 21`, `JS on Node 24` or `Native`, or a LaTeX document). Names state each dimension once, stage first, and leave out what never varies:
+Every validation task belongs to a **stage** (Build, Test, Docs, Release, Publish, in pipeline order) and is specialized by up to three more dimensions: the **component** (only in repositories with several), the **platform** (runner image, with the architecture only when a platform does not use its usual one, e.g. `Windows 11 (arm64)`), and the **variant** (a runtime such as `Python 3.14`, `Java 21`, `JS on Node 24` or `Native`, or a LaTeX document). **Build** compiles (test code included) and runs static checks: Gradle's build task and Python's static checks; it runs first (see `execution.buildFirst`). **Test** runs every suite, from unit to end-to-end tests and release simulations such as publication dry runs. Generic commands are Test unless their `stage` is `build`. Names state each dimension once, stage first, and leave out what never varies:
 
 - **Job names** stand alone, since the pull request checks list shows them out of context: `Test · py · Windows 2025 · Python 3.12–3.13`. Consecutive release lines become a range, others a list (`JS on Node 22, 24`). A JVM vendor is named only when a workflow uses several (`Java 21 (Zulu)`). Deviations shared by the job's suites come last, in parentheses: `(coverage)`, `(expected to fail)`, `(with checks)`.
 - **Step names** are relative to their job. A job with one suite uses plain verbs (`Sync`, `Test`, `Report`); a job with several prefixes each suite's steps with what tells it apart (`3.13 › Test`, `3.15 (expected to fail) › Test`).
 - **Job ids** are the shortest kebab-case form that tells jobs apart: stage, component and platform (`test-py-windows`), then the runtime kind or version only when needed (`test-ubuntu-java`, `test-ubuntu-py3-13`). The gate, documentation, Pages and release jobs are `gate`, `docs`, `pages` and `release`. `execution.timeouts` matches job ids.
-- **Task ids** are dotted, in the same order: `check`, `test.windows.py3.15`, `jvm.test.ubuntu.java21-zulu` (the first JVM vendor is unqualified), `paper.build.main`. `execution.groups` and `execution.expectedFailures` match task ids; `gha-gen explain` lists them.
+- **Task ids** are dotted, in the same order: `build`, `test.windows.py3.15`, `jvm.test.ubuntu.java21-zulu` (the first JVM vendor is unqualified), `paper.build.main`. `execution.groups` and `execution.expectedFailures` match task ids; `gha-gen explain` lists them.
 
 `gha-gen graph` draws one cluster per stage, each job labelled with what its cluster does not say.
 
@@ -118,7 +119,7 @@ Known lines: Node 22, 24, 26 (all LTS); Python 3.11–3.15 (no LTS, so `lts>=` i
 | `setup` | Steps run in every Gradle job before its suites, e.g. tools or native libraries the tests need; same format as the generic profile |
 | `artifacts` | Artifacts from primary build; see common artifact settings |
 
-Build, check and lint lists can be empty, provided some logical validation remains. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
+Build, check and lint lists can be empty, provided some logical validation remains. They form the Build stage, which the test jobs wait for: Gradle's `check` also runs every test the host can, so when the Test jobs already cover them, `tasks.check: []` (or only verification tasks) keeps Build short. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
 
 ### Multi-JVM testing
 
@@ -238,7 +239,7 @@ The `generic` profile supports any ecosystem with a shell-based build contract:
 }
 ```
 
-Supply `schemaVersion: 1` at repository level. `setup` is a list of steps with exactly one of `run` or `uses`, plus optional `name`, `shell`, `working-directory`, `with` (action inputs) and `env` (strings). Shell commands in generated tasks use Bash, including on hosted Windows runners. Explicit secret expressions are prohibited in validation tasks. A trusted API extension can add other operations; extensions are not a security sandbox.
+Supply `schemaVersion: 1` at repository level. `stage` is `test` (default) or `build`, for commands that compile or check rather than test. `setup` is a list of steps with exactly one of `run` or `uses`, plus optional `name`, `shell`, `working-directory`, `with` (action inputs) and `env` (strings). Shell commands in generated tasks use Bash, including on hosted Windows runners. Explicit secret expressions are prohibited in validation tasks. A trusted API extension can add other operations; extensions are not a security sandbox.
 
 ### Artifacts
 
