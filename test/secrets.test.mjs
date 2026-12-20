@@ -114,3 +114,11 @@ test('--set refuses an env file tracked by Git', t => {
   assert.match(r.stderr, /tracked by Git/);
   assert.doesNotMatch(log(), /VALUE/);
 });
+
+test('env files accept quoted multi-line values and comments, and errors never show values', async () => {
+  const { parseEnvFile } = await import('../dist/internal/secrets/secrets.js');
+  const values = parseEnvFile("# comment\nA=plain # note\nB='-----BEGIN KEY-----\nabc\n-----END KEY-----'\nC=\"say \\\"hi\\\"\"\r\nD=\n");
+  assert.deepEqual([...values], [['A', 'plain'], ['B', '-----BEGIN KEY-----\nabc\n-----END KEY-----'], ['C', 'say "hi"'], ['D', '']]);
+  assert.throws(() => parseEnvFile('OK=1\nnot a secret-value line\n'), e => /line 2/.test(e.message) && !/secret-value/.test(e.message));
+  assert.throws(() => parseEnvFile('K="unterminated\n'), /line 1/);
+});
