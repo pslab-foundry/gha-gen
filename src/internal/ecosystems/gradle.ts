@@ -80,11 +80,15 @@ export const gradleModule: EcosystemModule = {
         }
         if (o.js !== undefined) {
             const js = object(o.js, 'js');
-            keys(js, ['os', 'versions', 'tasks', 'nodeProperty'], 'js');
+            keys(js, ['os', 'versions', 'tasks', 'nodeProperty', 'nodePropertyValue'], 'js');
             const property = token(string(js.nodeProperty, 'nodeProperty', 'nodeVersion'), 'nodeProperty');
+            // A template, since some builds want another form of the version (kt-mpp: `22-latest`).
+            const value = string(js.nodePropertyValue, 'nodePropertyValue', '{version}');
+            if (!value.includes('{version}') || !/^[A-Za-z0-9_.{}-]+$/.test(value))
+                throw new Error('js.nodePropertyValue must contain {version} and only letters, digits, ".", "_" and "-"');
             for (const r of runnerList(js.os, 'js os', os))
-                for (const v of strings(js.versions, 'Node versions', ['22', '24']).map(v => token(v, 'Node version')))
-                    append(gradle(c, 'test', r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, { platform: true, variant: { family: 'JS on Node', version: v, kind: 'js', slug: `js${v}`, matrix: { node: v } } }, `-P${property}=${v}`));
+                for (const v of expandVersions('node', strings(js.versions, 'Node versions', ['22', '24']), 'js versions').map(v => token(v, 'Node version')))
+                    append(gradle(c, 'test', r, 'kotlin-js', strings(js.tasks, 'JS tasks', ['jsTest']), runtime, runtimeVendor, backend, { platform: true, variant: { family: 'JS on Node', version: v, kind: 'js', slug: `js${v}`, matrix: { node: v } } }, `-P${property}=${value.replaceAll('{version}', v)}`));
         }
         if (o.native !== undefined) {
             const native = object(o.native, 'native');

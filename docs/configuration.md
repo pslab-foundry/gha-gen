@@ -80,7 +80,7 @@ Runner options accept GitHub's floating labels. Generation resolves them to the 
 
 ## Runtime version sets
 
-`versions` of the Node and Python profiles and `java.versions` of the Gradle profiles accept exact versions and sets. Sets are expanded when generating, against the supported (not end-of-life) release lines gha-gen knows:
+`versions` of the Node and Python profiles and `java.versions` and `js.versions` of the Gradle profiles accept exact versions and sets. Sets are expanded when generating, against the supported (not end-of-life) release lines gha-gen knows:
 
 | Entry | Meaning | Example (December 2026) |
 |---|---|---|
@@ -168,7 +168,7 @@ This emits `./gradlew jvmTest --parallel --continue -PtestJvmVersion=8` on a Jav
 }
 ```
 
-`js.os` defaults to the Gradle `os` list; Node versions default to `22` and `24`, tasks to `jsTest`, and `nodeProperty` to `nodeVersion`. JS suites pass a Gradle project property; the project must implement that convention. Native targets are explicit so that Apple-specific tests are scheduled on appropriate hosts. Validate CPU architecture and SDK availability yourself. Use qualified Gradle tasks such as `:core:test` where needed.
+`js.os` defaults to the Gradle `os` list; Node versions default to `22` and `24` and accept the version sets above (`lts>=22`), tasks default to `jsTest`, and `nodeProperty` to `nodeVersion`. JS suites pass `-P<nodeProperty>=<nodePropertyValue>`, where `nodePropertyValue` is a template, `{version}` by default; kt-mpp, for instance, wants `{version}-latest`. The project must implement that convention. Native targets are explicit so that Apple-specific tests are scheduled on appropriate hosts. Validate CPU architecture and SDK availability yourself. Use qualified Gradle tasks such as `:core:test` where needed.
 
 ## Python (`python-uv`)
 
