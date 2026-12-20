@@ -1,0 +1,72 @@
+// Job matrices: `execution.strategy: matrix` folds jobs that differ only in task, runner and runtime version.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parse } from 'yaml';
+import { compile, generateFiles } from '../dist/api/index.js';
+
+const config = strategy => ({
+  schemaVersion: 1,
+  execution: { strategy, expectedFailures: ['py_test_windows-latest_3_14'] },
+  components: {
+    py: { profile: 'python-uv', path: 'py', options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['3.12', '3.13', '3.14'] } },
+    web: { profile: 'node-npm', path: 'web', options: { os: ['ubuntu-latest', 'macos-latest'], versions: ['22', '24'] } },
+  },
+});
+const jobsOf = strategy => parse(generateFiles(config(strategy))['.github/workflows/ci.yml']).jobs;
+const instantiate = (job, cell) => {
+  const { strategy, ...rest } = job;
+  return JSON.parse(JSON.stringify(rest).replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (_, key) => cell[key]));
+};
+
+test('each matrix cell runs exactly the job the parallel strategy generates for its task', () => {
+  const parallel = jobsOf('parallel'), matrix = jobsOf('matrix');
+  const folded = Object.values(matrix).filter(j => j.strategy?.matrix);
+  assert.ok(folded.length >= 2, 'Python and Node tests fold into matrices');
+  const covered = [];
+  for (const job of folded) {
+    assert.equal(job.strategy['fail-fast'], false, 'cells do not cancel each other unless failFast is set');
+    for (const cell of job.strategy.matrix.include) {
+      assert.ok(Object.hasOwn(parallel, cell.task), `cell ${cell.task} names a task`);
+      assert.deepEqual(instantiate(job, cell), parallel[cell.task], cell.task);
+      covered.push(cell.task);
+    }
+  }
+  // The coverage cell and the expected failure differ from their siblings and keep their own jobs.
+  for (const id of ['py_test_ubuntu-latest_3_12', 'py_test_windows-latest_3_14']) {
+    assert.ok(!covered.includes(id), id);
+    assert.deepEqual(matrix[id], parallel[id]);
+  }
+  assert.equal(new Set(covered).size + Object.keys(matrix).filter(k => !matrix[k].strategy).length, Object.keys(parallel).length);
+});
+
+test('matrix jobs keep expressions out of fields that cannot evaluate them and out of scripts', () => {
+  const files = generateFiles(config('matrix'));
+  for (const [id, job] of Object.entries(parse(files['.github/workflows/ci.yml']).jobs)) {
+    for (const field of [job.if, job.needs, job.permissions])
+      assert.doesNotMatch(JSON.stringify(field ?? ''), /matrix\./, id);
+    for (const step of job.steps)
+      assert.doesNotMatch(`${step.id ?? ''} ${step.uses ?? ''}`, /matrix\./, `${id}/${step.name}`);
+  }
+  for (const [path, text] of Object.entries(files))
+    if (path.startsWith('.github/scripts/')) assert.doesNotMatch(text, /\$\{\{/, path);
+});
+
+test('the gate maps every task to its matrix job', () => {
+  const { workflow, plan } = compile(config('matrix'));
+  const gate = workflow.jobs['ci-gate'];
+  const tasks = JSON.parse(gate.steps.find(s => s.env?.TASKS).env.TASKS);
+  assert.equal(Object.keys(tasks).length, plan.jobs.flatMap(j => j.tasks).length);
+  for (const job of Object.values(tasks)) assert.ok(gate.needs.includes(job), job);
+  assert.deepEqual([...new Set(Object.values(tasks))].sort(), plan.jobs.map(j => j.id).sort());
+});
+
+test('failFast lets the first failing cell cancel the others', () => {
+  const failing = { ...config('matrix'), execution: { strategy: 'matrix', failFast: true } };
+  const folded = Object.values(parse(generateFiles(failing)['.github/workflows/ci.yml']).jobs).filter(j => j.strategy);
+  assert.ok(folded.length && folded.every(j => j.strategy['fail-fast'] === true));
+});
+
+test('sequential by-runtime jobs remain the default', () => {
+  assert.deepEqual(jobsOf(undefined), jobsOf('by-runtime'));
+  assert.ok(Object.values(jobsOf(undefined)).every(j => !j.strategy));
+});

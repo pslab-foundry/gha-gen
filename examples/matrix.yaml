@@ -1,0 +1,24 @@
+# Job matrices: tests that differ only in runner and runtime version run as cells of one job.
+schemaVersion: 1
+name: CI/CD
+execution:
+  strategy: matrix
+components:
+  py:
+    profile: python-uv
+    path: py
+    options:
+      os: [ubuntu-latest, windows-latest]
+      versions: ['3.12', '3.13']
+  web:
+    profile: node-npm
+    path: web
+    options:
+      os: [ubuntu-latest, macos-latest]
+      versions: ['22', '24']
+  jvm:
+    profile: kotlin-jvm
+    path: jvm
+    options:
+      os: [ubuntu-latest, windows-latest]
+      java: {versions: ['17', '21']}
