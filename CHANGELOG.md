@@ -1,3 +1,21 @@
+## [2.0.0](https://github.com/pslab-foundry/gha-gen/compare/1.2.0...2.0.0) (2026-12-20)
+
+### ⚠ BREAKING CHANGES
+
+* Build runs first; the Check stage is folded into Build and Test
+* the Check stage is gone. Task and job ids change from check
+  to build (Python static checks) or test (generic commands), so patterns in
+  execution.expectedFailures, groups and timeouts that name them must follow.
+  Test jobs now wait for the Build jobs by default.
+
+### Features
+
+* run the Build stage first, then Test; fold Check into Build and Test ([2047ab7](https://github.com/pslab-foundry/gha-gen/commit/2047ab71a707cdbc783256de7b9a9658ba6868ed)), closes [#10](https://github.com/pslab-foundry/gha-gen/issues/10)
+
+### Tests
+
+* Build runs first; the Check stage is folded into Build and Test ([b043ba0](https://github.com/pslab-foundry/gha-gen/commit/b043ba0d81c89213e1764c6a1f1c634c49bf095d)), references [#10](https://github.com/pslab-foundry/gha-gen/issues/10)
+
 ## [1.2.0](https://github.com/pslab-foundry/gha-gen/compare/1.1.0...1.2.0) (2026-12-20)
 
 ### Features
