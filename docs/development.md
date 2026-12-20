@@ -10,7 +10,7 @@ npm run check
 npm pack
 ```
 
-`npm test` builds JavaScript and declarations into `dist/` and runs the tests under `test/`. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests Node 22/24 on Ubuntu. Its managed semantic-release releases every eligible push to `master` and publishes the package to GitHub Packages (`.github/workflows/publish-github-npm.yml`).
+`npm test` builds JavaScript and declarations into `dist/` and runs the tests under `test/`. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests every supported Node LTS line from 22 up (`lts>=22`, gha-gen's `engines` minimum) on Ubuntu, Windows and macOS. Its managed semantic-release releases every eligible push to `master` and publishes the package to GitHub Packages (`.github/workflows/publish-github-npm.yml`).
 
 ## Contribution conventions
 

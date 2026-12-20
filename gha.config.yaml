@@ -7,8 +7,9 @@ branches:
 mergeQueue: true
 renovate: false # this repository keeps its own renovate.json
 options:
-  os: [ubuntu-latest]
-  versions: ['22', '24']
+  os: [ubuntu-latest, windows-latest, macos-latest]
+  # Every supported LTS line from the engines minimum up; new LTS lines join on regeneration.
+  versions: ['lts>=22']
   scripts: [test, check]
   # uv provides pinned actionlint and zizmor for the workflow lint tests.
   setup:

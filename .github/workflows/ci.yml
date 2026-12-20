@@ -10,8 +10,123 @@ name: CI/CD
 permissions:
   contents: read
 jobs:
+  test-macos:
+    name: Test · macOS 26 · Node 22, 24, 26
+    runs-on: macos-26
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup_0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: 22 › Set up Node
+        id: task_0_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 22 › Install
+        id: task_0_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 22 › Test
+        id: task_0_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 22 › Check
+        id: task_0_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 22 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.macos.node22
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: 24 › Set up Node
+        id: task_1_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 24 › Install
+        id: task_1_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 24 › Test
+        id: task_1_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 24 › Check
+        id: task_1_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 24 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.macos.node24
+          PREVIOUS: test.macos.node22
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: 26 › Set up Node
+        id: task_2_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 26 › Install
+        id: task_2_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 26 › Test
+        id: task_2_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 26 › Check
+        id: task_2_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 26 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.macos.node26
+          PREVIOUS: test.macos.node24
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: Upload reports
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gha-gen-reports-test.macos.node22
+          path: ${{ runner.temp }}/gha-gen-reports
+          if-no-files-found: ignore
+          retention-days: 7
   test-ubuntu:
-    name: Test · Ubuntu 26.04 · Node 22, 24
+    name: Test · Ubuntu 26.04 · Node 22, 24, 26
     runs-on: ubuntu-26.04
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
@@ -86,6 +201,37 @@ jobs:
           TASK: test.ubuntu.node24
           PREVIOUS: test.ubuntu.node22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: 26 › Set up Node
+        id: task_2_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 26 › Install
+        id: task_2_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 26 › Test
+        id: task_2_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 26 › Check
+        id: task_2_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 26 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.ubuntu.node26
+          PREVIOUS: test.ubuntu.node24
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -94,11 +240,128 @@ jobs:
           path: ${{ runner.temp }}/gha-gen-reports
           if-no-files-found: ignore
           retention-days: 7
+  test-windows:
+    name: Test · Windows 2025 · Node 22, 24, 26
+    runs-on: windows-2025
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup_0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: 22 › Set up Node
+        id: task_0_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 22 › Install
+        id: task_0_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 22 › Test
+        id: task_0_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 22 › Check
+        id: task_0_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 22 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.windows.node22
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: 24 › Set up Node
+        id: task_1_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "24"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 24 › Install
+        id: task_1_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 24 › Test
+        id: task_1_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 24 › Check
+        id: task_1_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 24 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.windows.node24
+          PREVIOUS: test.windows.node22
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: 26 › Set up Node
+        id: task_2_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: 26 › Install
+        id: task_2_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: 26 › Test
+        id: task_2_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' }}
+        run: npm run test
+        shell: bash
+      - name: 26 › Check
+        id: task_2_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' }}
+        run: npm run check
+        shell: bash
+      - name: 26 › Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: test.windows.node26
+          PREVIOUS: test.windows.node24
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: Upload reports
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gha-gen-reports-test.windows.node22
+          path: ${{ runner.temp }}/gha-gen-reports
+          if-no-files-found: ignore
+          retention-days: 7
   gate:
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'Gate · on push' || 'Gate' }}
     runs-on: ubuntu-26.04
     needs:
+      - test-macos
       - test-ubuntu
+      - test-windows
     if: ${{ always() }}
     permissions:
       contents: read
@@ -122,8 +385,8 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           REPORTS: ${{ runner.temp }}/gha-gen-reports
-          TASKS: '{"test.ubuntu.node22":["test-ubuntu","Test","Ubuntu 26.04","Node 22"],"test.ubuntu.node24":["test-ubuntu","Test","Ubuntu 26.04","Node 24"]}'
-          JOBS: '{"test-ubuntu":"Test · Ubuntu 26.04 · Node 22, 24"}'
+          TASKS: '{"test.macos.node22":["test-macos","Test","macOS 26","Node 22"],"test.macos.node24":["test-macos","Test","macOS 26","Node 24"],"test.macos.node26":["test-macos","Test","macOS 26","Node 26"],"test.ubuntu.node22":["test-ubuntu","Test","Ubuntu 26.04","Node 22"],"test.ubuntu.node24":["test-ubuntu","Test","Ubuntu 26.04","Node 24"],"test.ubuntu.node26":["test-ubuntu","Test","Ubuntu 26.04","Node 26"],"test.windows.node22":["test-windows","Test","Windows 2025","Node 22"],"test.windows.node24":["test-windows","Test","Windows 2025","Node 24"],"test.windows.node26":["test-windows","Test","Windows 2025","Node 26"]}'
+          JOBS: '{"test-macos":"Test · macOS 26 · Node 22, 24, 26","test-ubuntu":"Test · Ubuntu 26.04 · Node 22, 24, 26","test-windows":"Test · Windows 2025 · Node 22, 24, 26"}'
           TEAM: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
   release:
     name: Release

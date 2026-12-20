@@ -15,8 +15,8 @@ The compiler is written in strict TypeScript; its only runtime dependency is the
 - Generic commands and multi-component repositories for other ecosystems.
 - Parallel, by-runtime, compact or GitHub job-matrix runner allocation. The requested logical compatibility checks remain identifiable after grouping, and per-task reports (with JUnit test counts) are summarised by the gate.
 - Runtime version sets (`>=3.12`, `lts>=22`) and floating runner labels (`ubuntu-latest`) resolved to concrete versions and images at generation time; declared known-to-fail combinations that are flagged once they start passing.
-- Readable workflows: one-line commands, multi-line scripts in `.github/scripts/`, descriptive job and step names, default time budgets.
-- Stable validation gate; optional internal change detection that avoids leaving required checks pending.
+- Readable workflows: names built stage first from component, platform and runtime (`Test · Windows 2025 · Python 3.12–3.14`, steps like `3.13 › Test`), one-line commands with multi-line scripts in `.github/scripts/`, default time budgets.
+- Every branch push is validated, and pull requests from forks by their own run, behind one required `Gate` check; team pull requests defer to their branch push instead of validating twice. Optional change detection skips documentation-only pushes without leaving required checks pending.
 - Managed semantic-release (generated configuration, changelog, GitHub release with validated assets) followed by parallel, independently retryable publication workflows, called by CI and recorded as deployments, for npm, PyPI, Gradle/Maven Central, GitHub Packages, Docker registries or custom commands; external semantic-release or immutable timestamp releases; optional documentation build and GitHub Pages deployment.
 - Deterministic generation, previews and drift checks. Generated files stay editable: regeneration merges your edits with the new output and asks before overwriting conflicting ones.
 - A generated Renovate configuration, a `secrets` command that reports, stubs and uploads the secrets workflows need, and job time budgets suggested from past runs.
