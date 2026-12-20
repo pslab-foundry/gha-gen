@@ -1,8 +1,10 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
+import { deflateRawSync, inflateRawSync } from 'node:zlib';
 import type { ChangePlan, FileChange } from '../../api/reconciliation.js';
 import { headerFor } from './files.js';
+import { merge3 } from './merge.js';
 const lockPath = '.github/gha-gen.lock.json';
 const version = (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
     version: string;
@@ -60,11 +62,24 @@ function read(root: string, path: string): string | null {
 interface Lock {
     readonly files: Map<string, string>;
     readonly actions: Readonly<Record<string, Readonly<Record<string, string>>>>;
+    /** Each file as last generated: the base of three-way merges with the user's edits. */
+    readonly bases: Map<string, string>;
+}
+const encode = (text: string): string => deflateRawSync(Buffer.from(text, 'utf8'), { level: 9 }).toString('base64');
+function decode(path: string, data: unknown): string {
+    if (typeof data !== 'string' || !/^[A-Za-z0-9+/]*={0,2}$/.test(data))
+        throw new Error(`Invalid lock base for ${path}`);
+    try {
+        return inflateRawSync(Buffer.from(data, 'base64')).toString('utf8');
+    }
+    catch {
+        throw new Error(`Invalid lock base for ${path}`);
+    }
 }
 function loadLock(raw: string | null): Lock {
     const result = new Map<string, string>();
     if (raw === null)
-        return { files: result, actions: {} };
+        return { files: result, actions: {}, bases: new Map() };
     let lock: unknown;
     try {
         lock = JSON.parse(raw);
@@ -88,7 +103,15 @@ function loadLock(raw: string | null): Lock {
         if (typeof refs !== 'object' || refs === null || Array.isArray(refs) || Object.values(refs).some(r => typeof r !== 'string'))
             throw new Error(`Invalid lock action refs for ${p}`);
     }
-    return { files: result, actions: actions as Lock['actions'] };
+    const bases = 'bases' in lock ? lock.bases : {};
+    if (typeof bases !== 'object' || bases === null || Array.isArray(bases))
+        throw new Error('Invalid managed-file lock schema');
+    const decoded = new Map<string, string>();
+    for (const [p, data] of Object.entries(bases)) {
+        managedPath(p);
+        decoded.set(p, decode(p, data));
+    }
+    return { files: result, actions: actions as Lock['actions'], bases: decoded };
 }
 function change(path: string, before: string | null, after: string | null): FileChange {
     return { path, before, after, kind: before === after ? 'unchanged' : before === null ? 'create' : after === null ? 'delete' : 'update' };
@@ -100,7 +123,15 @@ function adoptBumpedRefs(generated: string, existing: Readonly<Record<string, st
         return current !== undefined && Object.hasOwn(previous, path) && previous[path] === ref && current !== ref ? `${prefix}${path}@${current}` : line;
     });
 }
-/** Compute all changes without modifying the filesystem; reject every conflict before applying. */
+/** Point the user's pins at the generator's new ones where the generator changed its own pin since the base. */
+function followGeneratorRefs(text: string, previous: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>): string {
+    return text.replace(usesLine, (line, prefix: string, path: string) => Object.hasOwn(previous, path) && Object.hasOwn(next, path) && previous[path] !== next[path] ? `${prefix}${path}@${next[path]}` : line);
+}
+/**
+ * Compute all changes without modifying the filesystem. Edited managed files are merged with the new output against
+ * the output they were generated as; a file whose edits overlap the generator's changes is listed in `conflicts`, and
+ * its planned content is the generated one.
+ */
 export function reconcile(repository: string, files: Readonly<Record<string, string>>): ChangePlan {
     const root = realpathSync(resolve(repository));
     for (const [p, text] of Object.entries(files)) {
@@ -108,31 +139,49 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
         if (!text.startsWith(headerFor(p)))
             throw new Error(`Missing generated header for ${p}`);
     }
-    const oldLock = read(root, lockPath), { files: old, actions: oldActions } = loadLock(oldLock);
+    const oldLock = read(root, lockPath), { files: old, actions: oldActions, bases } = loadLock(oldLock);
     const paths = [...new Set([...old.keys(), ...Object.keys(files)])].sort();
-    const changes: FileChange[] = [];
+    const changes: FileChange[] = [], conflicts: string[] = [];
     for (const p of paths) {
         const before = read(root, p);
-        let after = Object.hasOwn(files, p) ? files[p]! : null;
+        const generated = Object.hasOwn(files, p) ? files[p]! : null;
+        let after = generated;
         if (before !== null) {
             if (!old.has(p))
                 throw new Error(`Unmanaged file collision: ${p}`);
-            // Full-text hashes come from locks written before refs were excluded from ownership.
-            if (hash(normalize(before)) !== old.get(p) && hash(before) !== old.get(p))
-                throw new Error(`Managed file modified: ${p}`);
-            if (after !== null)
-                after = adoptBumpedRefs(after, actionRefs(before), oldActions[p] ?? {});
+            // Checkouts with Windows line endings are not edits.
+            const current = before.replaceAll('\r\n', '\n'), base = bases.get(p);
+            // Locks without bases (older versions) prove only that a file is unedited, ignoring action refs.
+            const edited = base !== undefined ? current !== base : hash(normalize(before)) !== old.get(p) && hash(before) !== old.get(p);
+            if (!edited)
+                after = generated === null ? null : adoptBumpedRefs(generated, actionRefs(before), oldActions[p] ?? {});
+            else if (generated === null || base === undefined)
+                conflicts.push(p);
+            else {
+                // Action pins: the generator's own changes win; otherwise the user's (or a bot's) choice stays.
+                const previous = actionRefs(base), next = actionRefs(generated);
+                const merged = merge3(base, followGeneratorRefs(current, previous, next), adoptBumpedRefs(generated, actionRefs(current), previous));
+                if (merged === null)
+                    conflicts.push(p);
+                else
+                    after = merged === current ? before : merged;
+            }
         }
         changes.push(change(p, before, after));
     }
-    const hashes = Object.fromEntries(Object.keys(files).sort().map(p => [p, hash(normalize(files[p]!))]));
-    const actions = Object.fromEntries(Object.keys(files).sort().map(p => [p, actionRefs(files[p]!)]));
-    const newLock = JSON.stringify({ schemaVersion: 1, generatorVersion: version, files: hashes, actions }, null, 2) + '\n';
+    const sorted = Object.keys(files).sort();
+    const lock = { schemaVersion: 1, generatorVersion: version, files: Object.fromEntries(sorted.map(p => [p, hash(normalize(files[p]!))])), actions: Object.fromEntries(sorted.map(p => [p, actionRefs(files[p]!)])) };
+    const plain = JSON.stringify({ ...lock, bases: Object.fromEntries(sorted.map(p => [p, files[p]!])) });
+    // An equivalent lock is kept byte for byte, whatever the local zlib's encoding of the bases.
+    const same = oldLock !== null && (() => { const parsed = JSON.parse(oldLock) as Record<string, unknown>; return JSON.stringify({ ...parsed, bases: Object.fromEntries(bases) }) === plain; })();
+    const newLock = same ? oldLock : JSON.stringify({ ...lock, bases: Object.fromEntries(sorted.map(p => [p, encode(files[p]!)])) }, null, 2) + '\n';
     changes.push(change(lockPath, oldLock, newLock));
-    return { root, changes };
+    return { root, changes, conflicts };
 }
 /** Apply a preflighted plan. Check all snapshots again; individual replacements are atomic. */
-export function applyChanges(plan: ChangePlan): void {
+export function applyChanges(plan: ChangePlan, options: { readonly overwrite?: boolean } = {}): void {
+    if (plan.conflicts.length && !options.overwrite)
+        throw new Error(`Conflicting edits in ${plan.conflicts.join(', ')}: overwrite them with the generated content, or cancel and reconcile them by hand`);
     for (const c of plan.changes)
         if (read(plan.root, c.path) !== c.before)
             throw new Error(`File changed since planning: ${c.path}`);

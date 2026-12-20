@@ -7,4 +7,6 @@ export interface FileChange {
 export interface ChangePlan {
     readonly root: string;
     readonly changes: readonly FileChange[];
+    /** Managed files whose edits overlap the generator's changes; applying them requires overwriting the edits. */
+    readonly conflicts: readonly string[];
 }

@@ -46,7 +46,7 @@ gha-gen generate
 gha-gen check
 ```
 
-`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml`, the scripts under `.github/scripts/`, `.github/renovate.json5` and `.github/gha-gen.lock.json` to your project. Do not edit the generated workflow directly. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
+`init` creates `gha.config.json`, or a YAML file with `--config gha.config.yaml`. Review it before generating. Commit the configuration, `.github/workflows/ci.yml`, the scripts under `.github/scripts/`, `.github/renovate.json5` and `.github/gha-gen.lock.json` to your project. You may edit the generated files: regeneration keeps your edits (action versions, commands, added steps and jobs) by merging them with the new output, and asks whether to overwrite them or cancel when they overlap the generator's changes. `generate` refuses to overwrite an existing unmanaged workflow at its output path; back up or rename it before adopting the generator.
 
 ### Example: Python with uv
 
@@ -90,7 +90,7 @@ See the [configuration reference](docs/configuration.md) and [complete examples]
 | `render` | Print generated YAML without changing files |
 | `validate [--actionlint] [--zizmor]` | Run structural validation and optional installed external linters |
 | `diff` | Preview managed-file changes |
-| `generate` | Create, update and remove owned files safely |
+| `generate` | Create, update and remove owned files safely, keeping edits; `--overwrite` replaces conflicting edits without asking |
 | `timeouts [--runs N]` | Suggest per-job `execution.timeouts` from recent successful runs (uses `gh`) |
 | `check` | Return a nonzero exit code when generated files drift or conflict |
 

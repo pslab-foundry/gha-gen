@@ -5,6 +5,7 @@ import { existsSync, readFileSync, writeFileSync, mkdtempSync, rmSync } from 'no
 import { stringify } from 'yaml';
 import { tmpdir } from 'node:os';
 import { spawnSync } from 'node:child_process';
+import { createInterface } from 'node:readline/promises';
 import type { Configuration } from './api/configuration.js';
 import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
 import type { HistoricJob } from './api/index.js';
@@ -20,14 +21,15 @@ validate [--actionlint] [--zizmor]  Validate compiled workflows
 render                Print generated YAML to stdout
 diff                  Preview managed-file changes (no writes)
 check                 Exit 1 if generated files drift or conflict
-generate              Apply safe managed-file changes
+generate [--overwrite] Apply managed-file changes, keeping edits of generated files; on conflicting
+                      edits, ask whether to overwrite them or cancel (--overwrite: overwrite without asking)
 timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
 Configuration is trusted repository YAML or JSON. Generated workflows are committed.
 `;
-function main(): number {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+async function main(): Promise<number> {
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -144,10 +146,14 @@ function main(): number {
         case 'check': {
             const plan = reconcile(root, generateFiles(config));
             const changed = plan.changes.filter(c => c.kind !== 'unchanged');
-            if (cmd === 'generate')
-                applyChanges(plan);
+            if (cmd === 'generate') {
+                const overwrite = values.overwrite === true || (plan.conflicts.length > 0 && await confirmOverwrite(plan.conflicts));
+                if (plan.conflicts.length && !overwrite)
+                    throw new Error(`Cancelled: edits in ${plan.conflicts.join(', ')} conflict with the regenerated content; reconcile them by hand, or rerun with --overwrite to replace them`);
+                applyChanges(plan, { overwrite });
+            }
             for (const c of changed) {
-                console.log(`${c.kind} ${c.path}`);
+                console.log(`${plan.conflicts.includes(c.path) && cmd !== 'generate' ? 'conflict' : c.kind} ${c.path}`);
                 if (cmd === 'diff') {
                     if (c.before !== null)
                         console.log('--- previous\n' + c.before);
@@ -162,10 +168,20 @@ function main(): number {
         default: throw new Error(`Unknown command: ${cmd}`);
     }
 }
-try {
-    process.exitCode = main();
+/** Ask on a terminal whether to overwrite conflicting edits; elsewhere the answer is no. */
+async function confirmOverwrite(conflicts: readonly string[]): Promise<boolean> {
+    if (!process.stdin.isTTY || !process.stdout.isTTY)
+        return false;
+    const prompt = createInterface({ input: process.stdin, output: process.stdout });
+    try {
+        const answer = await prompt.question(`Your edits to ${conflicts.join(', ')} conflict with the regenerated content.\n[o]verwrite them with the generated content, or [c]ancel? `);
+        return /^o(verwrite)?$/i.test(answer.trim());
+    }
+    finally {
+        prompt.close();
+    }
 }
-catch (e) {
+main().then(code => { process.exitCode = code; }, (e: unknown) => {
     console.error(`gha-gen: ${e instanceof Error ? e.message : String(e)}`);
     process.exitCode = 1;
-}
+});
