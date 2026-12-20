@@ -72,3 +72,13 @@ test('Gradle profiles accept shared setup steps, run in every Gradle job before 
  }
  assert.throws(()=>compile({...base,profile:'kotlin-mpp',options:{setup:[{run:'x',uses:'y@z'}]}}));
 });
+test('Gradle JS suites expand Node version sets and format the Node property value',()=>{
+ const r=compile({...base,profile:'kotlin-mpp',options:{os:['ubuntu-latest'],java:{versions:['21']},js:{versions:['lts>=22'],nodePropertyValue:'{version}-latest'}}});
+ const js=r.tasks.filter(t=>t.family==='kotlin-js');
+ assert.deepEqual(js.map(t=>t.variant.version),['22','24','26']);
+ assert.ok(js.every(t=>t.operations.some(op=>op.command?.endsWith(` -PnodeVersion=${t.variant.version}-latest`))),JSON.stringify(js.map(t=>t.operations)));
+ const plain=compile({...base,profile:'kotlin-mpp',options:{os:['ubuntu-latest'],java:{versions:['21']},js:{versions:['24']}}}).tasks.find(t=>t.family==='kotlin-js');
+ assert.ok(plain.operations.some(op=>op.command?.endsWith(' -PnodeVersion=24')));
+ for(const bad of ['22-latest','{major}','x; rm -rf /{version}'])
+  assert.throws(()=>compile({...base,profile:'kotlin-mpp',options:{js:{nodePropertyValue:bad}}}),undefined,bad);
+});
