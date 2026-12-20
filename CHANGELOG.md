@@ -1,3 +1,9 @@
+## [1.1.0](https://github.com/pslab-foundry/gha-gen/compare/1.0.2...1.1.0) (2026-12-20)
+
+### Features
+
+* Gradle setup steps; command publications with runner, contents and workflow token ([1da2f14](https://github.com/pslab-foundry/gha-gen/commit/1da2f14f399f2033be9194b175748f53de6c4ee4)), closes [#6](https://github.com/pslab-foundry/gha-gen/issues/6) [#7](https://github.com/pslab-foundry/gha-gen/issues/7)
+
 ## [1.0.2](https://github.com/pslab-foundry/gha-gen/compare/1.0.1...1.0.2) (2026-12-20)
 
 ## [1.0.1](https://github.com/pslab-foundry/gha-gen/compare/1.0.0...1.0.1) (2026-12-20)
