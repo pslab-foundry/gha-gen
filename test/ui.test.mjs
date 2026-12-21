@@ -10,14 +10,14 @@ import { fileURLToPath } from 'node:url';
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
 const config = '# my comment\nschemaVersion: 1\nprofile: generic\noptions:\n  commands: [echo hello]\n';
 
-async function start(t) {
+async function start(t, ...args) {
   const root = mkdtempSync(join(tmpdir(), 'gha-gen-ui-'));
   writeFileSync(join(root, 'gha.config.yaml'), config);
-  const child = spawn(process.execPath, [cli, 'ui', '--root', root, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(process.execPath, [cli, 'ui', '--root', root, '--port', '0', ...args], { stdio: ['ignore', 'pipe', 'pipe'] });
   t.after(() => { child.kill(); rmSync(root, { recursive: true, force: true }); });
   const url = await new Promise((resolve, reject) => {
     let out = '';
-    child.stdout.on('data', d => { out += d; const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) resolve(m[0]); });
+    child.stdout.on('data', d => { out += d; const m = out.match(/http:\/\/[^/\s]+\//); if (m) resolve(m[0]); });
     child.on('exit', code => reject(new Error(`ui exited with ${code}`)));
   });
   const post = (path, body, headers = {}) => fetch(new URL(path, url), { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
@@ -68,4 +68,15 @@ test('ui refuses cross-site requests', async t => {
   assert.equal(rebound, 403);
   assert.equal((await post('api/save', { yaml: config.replace('hello', 'evil'), generate: false }, { 'content-type': 'text/plain' })).status, 403);
   assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
+});
+
+const get = (url, host) => new Promise((resolve, reject) => request(url, { headers: { host } }, res => resolve(res.statusCode)).on('error', reject).end());
+
+test('ui listens on another interface with --host, for use over ssh, answering to any host name there', async t => {
+  const { url } = await start(t, '--host', '0.0.0.0');
+  const port = new URL(url).port;
+  assert.match(url, /^http:\/\/0\.0\.0\.0:\d+\/$/);
+  assert.equal(await get(`http://127.0.0.1:${port}/api/state`, `build-box.example:${port}`), 200);
+  const named = await start(t, '--host', '127.0.0.1');
+  assert.equal(await get(new URL('api/state', named.url), 'evil.example'), 403, 'loopback still refuses other host names');
 });
