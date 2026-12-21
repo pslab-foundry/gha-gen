@@ -23,9 +23,11 @@ test('graph prints a Mermaid flowchart of workflows, stages and jobs by default 
   const out = ok(graph(t, python));
   assert.match(out, /^flowchart LR$/m);
   assert.doesNotMatch(out, /digraph/);
-  assert.match(out, /subgraph wf_ci\["ci\.yml · CI\/CD"\]/);
-  assert.match(out, /subgraph wf_ci__Test\["Test"\]/);
-  assert.match(out, /job_ci__test_windows\["Windows 2025<br>Python 3\.13–3\.14"\]/);
+  assert.match(out, /subgraph wf_ci\["📄 ci\.yml · CI\/CD"\]/);
+  assert.match(out, /subgraph wf_ci__Test\["🧪 Test"\]/);
+  assert.match(out, /job_ci__test_windows\("⚙️ Windows 2025<br>Python 3\.13–3\.14<br>▸ \d+ steps"\)/, 'jobs are rounded cards that tell what expanding them shows');
+  assert.match(out, /^  classDef stage_Test /m, 'stages have their own colours');
+  assert.match(out, /^  class [\w,]*job_ci__test_windows[\w,]* stage_Test$/m);
   assert.match(out, /job_ci__test_ubuntu --> job_ci__gate/);
   assert.match(out, /job_ci__build --> job_ci__test_ubuntu/);
   assert.doesNotMatch(out, /setup-uv/, 'no steps or actions by default');
@@ -34,7 +36,7 @@ test('graph prints a Mermaid flowchart of workflows, stages and jobs by default 
 test('logical preset shows stages per workflow, without jobs', t => {
   const out = ok(graph(t, python, '--detail', 'logical'));
   assert.match(out, /subgraph wf_ci\[/);
-  assert.match(out, /wf_ci__Build\["Build"\]/);
+  assert.match(out, /wf_ci__Build\(\["🔨 Build<br>▸ 1 job"\]\)/);
   assert.match(out, /wf_ci__Build --> wf_ci__Test/);
   assert.match(out, /wf_ci__Test --> wf_ci__Gate/);
   assert.doesNotMatch(out, /job_/);
@@ -42,13 +44,15 @@ test('logical preset shows stages per workflow, without jobs', t => {
 
 test('detail modifiers add steps and actions with their parameters, or drop levels', t => {
   const out = ok(graph(t, python, '--detail', 'physical,+steps,+actions'));
-  assert.match(out, /subgraph job_ci__build\["Build"\]/);
+  assert.match(out, /subgraph job_ci__build\["⚙️ Build"\]/);
+  assert.match(out, /job_ci__build__s1\["🧩 Set up uv<br>astral-sh\/setup-uv@v\d/, 'action steps');
+  assert.match(out, /job_ci__build__s2\["▶️ Sync/, 'command steps');
   assert.match(out, /direction TB/);
   assert.match(out, /astral-sh\/setup-uv@v\d/);
   assert.match(out, /cache-dependency-glob: uv\.lock/);
   const flat = ok(graph(t, python, '--detail', 'physical,-workflows,-stages'));
   assert.doesNotMatch(flat, /subgraph/);
-  assert.match(flat, /job_ci__test_ubuntu\["Test · Ubuntu [\d.]+ · Python 3\.13–3\.14"\]/);
+  assert.match(flat, /job_ci__test_ubuntu\("⚙️ Test · Ubuntu [\d.]+ · Python 3\.13–3\.14/);
   const bad = graph(t, python, '--detail', 'physical,+bogus');
   assert.equal(bad.status, 1);
   assert.match(bad.stderr, /bogus/);
@@ -62,4 +66,24 @@ test('publication workflows hang off the calling jobs of the main workflow', t =
   const logical = ok(graph(t, fileURLToPath(new URL('../examples/release-publishing.yaml', import.meta.url)), '--detail', 'logical'));
   assert.match(logical, /wf_ci__Release --> wf_ci__Publish/);
   assert.match(logical, /wf_ci__Publish --> wf_publish_npmjs__Publish/);
+});
+
+test('--expand opens one block by one level and --expand on an open block collapses it, leaving the others alone', t => {
+  const logical = ok(graph(t, python, '--detail', 'logical', '--expand', 'wf_ci__Test'));
+  assert.match(logical, /subgraph wf_ci__Test\["🧪 Test"\]/);
+  assert.match(logical, /job_ci__test_ubuntu\("⚙️ Ubuntu/, 'the stage shows its jobs');
+  assert.doesNotMatch(logical, /job_ci__test_ubuntu__s0/, 'but not their steps');
+  assert.doesNotMatch(logical, /job_ci__build/, 'other stages stay closed');
+  assert.match(logical, /wf_ci__Build --> job_ci__test_ubuntu/);
+  const deeper = ok(graph(t, python, '--detail', 'logical', '--expand', 'wf_ci__Test,job_ci__test_ubuntu'));
+  assert.match(deeper, /job_ci__test_ubuntu__s0\[/);
+  assert.doesNotMatch(deeper, /job_ci__test_windows__s0/);
+  const collapsed = ok(graph(t, python, '--expand', 'wf_ci__Test'));
+  assert.match(collapsed, /wf_ci__Test\(\["🧪 Test<br>▸ 2 jobs"\]\)/);
+  assert.doesNotMatch(collapsed, /job_ci__test_ubuntu/);
+  assert.match(collapsed, /job_ci__build --> wf_ci__Test/);
+  assert.match(collapsed, /wf_ci__Test --> job_ci__gate/);
+  const step = ok(graph(t, python, '--detail', 'physical,+steps', '--expand', 'job_ci__build__s1'));
+  assert.match(step, /job_ci__build__s1\["🧩 Set up uv<br>astral-sh\/setup-uv@v[\d.]+<br>enable-cache: true/, 'a step opens onto its action and inputs');
+  assert.doesNotMatch(step, /job_ci__test_ubuntu__s1\["[^"]*enable-cache/);
 });

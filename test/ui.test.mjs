@@ -43,6 +43,9 @@ test('ui renders what-if changes without touching the repository, keeping commen
   assert.deepEqual(r.config.options.commands, ['echo changed']);
   assert.match(r.mermaid, /^flowchart LR/);
   assert.ok(Object.keys(r.details).some(k => k.startsWith('job_ci__')), 'node details for exploration');
+  assert.ok(r.expandable.length, 'blocks that open on click');
+  const opened = await (await post('api/render', { yaml: config, detail: 'logical', expand: [r.expandable.find(k => k.startsWith('wf_ci__'))] })).json();
+  assert.ok(Object.keys(opened.details).some(k => k.startsWith('job_ci__')), 'opening a stage shows its jobs');
   assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
   const broken = await (await post('api/render', { yaml: 'schemaVersion: 2\n' })).json();
   assert.match(broken.error, /schemaVersion/);
