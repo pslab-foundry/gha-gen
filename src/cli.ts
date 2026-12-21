@@ -23,8 +23,11 @@ graph [--detail D]    Print the workflows as a Mermaid flowchart. D lists preset
                       prefixed with + or - (default physical): presets logical (stages, workflows) and physical
                       (workflows, stages, jobs); levels stages, workflows, jobs, steps, actions (with their inputs).
                       E.g. --detail physical,+steps,+actions or --detail logical,+jobs
-ui [--port N]         Serve an explorer of the graph on localhost, with what-if edits of the configuration
-                      that can be saved, and the workflows regenerated (default port 4173; 0 picks a free one)
+ui [--host H] [--port N]
+                      Serve an explorer of the graph, with what-if edits of the configuration that can be
+                      saved, and the workflows regenerated (default 127.0.0.1:4173; port 0 picks a free one).
+                      --host 0.0.0.0 serves every interface, e.g. on a machine reached over ssh: anyone on
+                      its network can then edit the configuration (ssh -L 4173:127.0.0.1:4173 avoids that)
 validate [--actionlint] [--zizmor]  Validate compiled workflows
 render                Print generated YAML to stdout
 diff                  Preview managed-file changes (no writes)
@@ -40,7 +43,7 @@ timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of 
 Configuration is trusted repository YAML (or JSON). Generated workflows are committed.
 `;
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, port: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -88,7 +91,10 @@ async function main(): Promise<number> {
         const port = Number(values.port ?? '4173');
         if (!Number.isInteger(port) || port < 0 || port > 65535)
             throw new Error('--port must be an integer in 0..65535');
-        serveUi(root, configPath, port, url => console.log(`gha-gen explorer at ${url} (Ctrl+C to stop)`));
+        const host = values.host!;
+        if (!['127.0.0.1', 'localhost', '::1'].includes(host))
+            console.error(`warning: serving on ${host}: anyone who can reach it can change ${configPath} and the workflows`);
+        serveUi(root, configPath, host, port, url => console.log(`gha-gen explorer at ${url} (Ctrl+C to stop)`));
         return 0;
     }
     const compilation = compile(config);

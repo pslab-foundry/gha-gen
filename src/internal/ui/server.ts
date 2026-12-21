@@ -34,6 +34,8 @@ function render(request: RenderRequest): Record<string, unknown> {
         return { yaml, error: (e as Error).message };
     }
 }
+/** Host as written in URLs: IPv6 addresses in brackets. */
+const name = (host: string): string => host.includes(':') ? `[${host}]` : host;
 const body = async (req: IncomingMessage): Promise<unknown> => {
     let text = '';
     for await (const chunk of req) {
@@ -48,15 +50,18 @@ function send(res: ServerResponse, status: number, value: unknown, type = 'appli
     res.end(type === 'application/json' ? JSON.stringify(value) : String(value));
 }
 /**
- * Serve the graph explorer on the loopback interface. Saving writes the configuration (in its own format) and, if
+ * Serve the graph explorer on `host` (loopback by default). Saving writes the configuration (in its own format) and, if
  * asked, regenerates the managed files; conflicting edits are refused, never overwritten.
  */
-export function serveUi(root: string, configPath: string, port: number, onListening: (url: string) => void): void {
+export function serveUi(root: string, configPath: string, host: string, port: number, onListening: (url: string) => void): void {
+    const loopback = ['127.0.0.1', 'localhost', '::1'].includes(host);
     const server = createServer((req, res) => {
         const address = server.address();
-        const own = typeof address === 'object' && address ? [`127.0.0.1:${address.port}`, `localhost:${address.port}`] : [];
+        const own = typeof address === 'object' && address ? ['127.0.0.1', 'localhost', '[::1]', name(host)].map(h => `${h}:${address.port}`) : [];
+        // Off loopback, any machine of the network reaches the server directly, so host names guard nothing.
+        const trusted = !loopback || own.includes(req.headers.host ?? '');
         // Only this page may call the API: other sites can neither name this host (DNS rebinding) nor post JSON without a preflight.
-        if (!own.includes(req.headers.host ?? '') || (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json')))
+        if (!trusted || (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json')))
             return send(res, 403, { error: 'Forbidden' });
         const route = `${req.method} ${new URL(req.url ?? '/', 'http://x').pathname}`;
         if (route === 'GET /')
@@ -82,8 +87,8 @@ export function serveUi(root: string, configPath: string, port: number, onListen
             send(res, 200, { saved: basename(configPath), changed });
         }).catch((e: unknown) => send(res, 400, { error: e instanceof Error ? e.message : String(e) }));
     });
-    server.listen(port, '127.0.0.1', () => {
+    server.listen(port, host, () => {
         const address = server.address();
-        onListening(`http://127.0.0.1:${typeof address === 'object' && address ? address.port : port}/`);
+        onListening(`http://${name(host)}:${typeof address === 'object' && address ? address.port : port}/`);
     });
 }
