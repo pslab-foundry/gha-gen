@@ -14,6 +14,8 @@ type Key = string | number;
 interface RenderRequest {
     readonly yaml: string;
     readonly detail?: string;
+    /** Blocks opened or closed by a click. */
+    readonly expand?: readonly string[];
     /** A what-if edit: the value at a key path of the configuration. */
     readonly set?: { readonly path: readonly Key[]; readonly value: unknown };
 }
@@ -27,8 +29,8 @@ function render(request: RenderRequest): Record<string, unknown> {
     }
     try {
         const config = parseConfiguration(yaml, 'gha.config.yaml');
-        const graph = mermaid(compile(config), detailLevels(request.detail));
-        return { yaml, config, mermaid: graph.text, details: graph.details };
+        const graph = mermaid(compile(config), detailLevels(request.detail), new Set(Array.isArray(request.expand) ? request.expand.map(String) : []));
+        return { yaml, config, mermaid: graph.text, details: graph.details, expandable: graph.expandable };
     }
     catch (e) {
         return { yaml, error: (e as Error).message };

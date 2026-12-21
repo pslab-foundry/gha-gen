@@ -22,7 +22,9 @@ explain               Explain job grouping and dependencies
 graph [--detail D]    Print the workflows as a Mermaid flowchart. D lists presets and levels, each optionally
                       prefixed with + or - (default physical): presets logical (stages, workflows) and physical
                       (workflows, stages, jobs); levels stages, workflows, jobs, steps, actions (with their inputs).
-                      E.g. --detail physical,+steps,+actions or --detail logical,+jobs
+                      E.g. --detail physical,+steps,+actions or --detail logical,+jobs.
+                      --expand ID,... opens those blocks one level deeper (or closes open ones); a closed
+                      block's id is the one on its line of the output
 ui [--host H] [--port N]
                       Serve an explorer of the graph, with what-if edits of the configuration that can be
                       saved, and the workflows regenerated (default 127.0.0.1:4173; port 0 picks a free one).
@@ -43,7 +45,7 @@ timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of 
 Configuration is trusted repository YAML (or JSON). Generated workflows are committed.
 `;
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, expand: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -112,7 +114,7 @@ async function main(): Promise<number> {
             return 0;
         }
         case 'graph': {
-            process.stdout.write(mermaid(compilation, detailLevels(values.detail)).text);
+            process.stdout.write(mermaid(compilation, detailLevels(values.detail), new Set(values.expand?.split(',').map(s => s.trim()).filter(Boolean))).text);
             return 0;
         }
         case 'validate': {
