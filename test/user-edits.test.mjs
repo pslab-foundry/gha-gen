@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { stringify } from 'yaml';
 import { generateFiles, reconcile, applyChanges } from '../dist/api/index.js';
 
-const workflow = '.github/workflows/ci.yml', lock = '.github/gha-gen.lock.json';
+const workflow = '.github/workflows/ci.yml', lock = '.github/gha-gen.lock.yaml';
 const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['echo hello', 'echo world'] } };
 const root = t => { const dir = mkdtempSync(join(tmpdir(), 'gha-gen-')); t.after(() => rmSync(dir, { recursive: true, force: true })); return dir; };
 const read = (dir, p = workflow) => readFileSync(join(dir, p), 'utf8');
