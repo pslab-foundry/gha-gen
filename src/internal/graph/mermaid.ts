@@ -31,7 +31,7 @@ export function detailLevels(spec = 'physical'): Set<Level> {
 }
 
 const stageOrder = ['Dispatch', 'Build', 'Test', 'Docs', 'Gate', 'Release', 'Publish'];
-const fixedStages: Readonly<Record<string, string>> = { dispatch: 'Dispatch', docs: 'Docs', pages: 'Docs', gate: 'Gate', release: 'Release', 'release-summary': 'Release' };
+const fixedStages: Readonly<Record<string, string>> = { dispatch: 'Dispatch', docs: 'Docs', pages: 'Docs', gate: 'Gate', release: 'Release', 'release-summary': 'Publish' };
 const slug = (s: string): string => s.replace(/\.ya?ml$/, '').replace(/[^A-Za-z0-9]/g, '_');
 const escape = (s: string): string => s.replaceAll('"', '#quot;').replaceAll('<', '#lt;').replaceAll('>', '#gt;');
 const label = (lines: readonly string[]): string => `["${lines.map(escape).join('<br>')}"]`;
