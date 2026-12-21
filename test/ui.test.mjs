@@ -4,6 +4,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'no
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawn } from 'node:child_process';
+import { request } from 'node:http';
 import { fileURLToPath } from 'node:url';
 
 const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
@@ -61,8 +62,10 @@ test('ui saves the configuration and optionally regenerates the workflows', asyn
 });
 
 test('ui refuses cross-site requests', async t => {
-  const { root, post } = await start(t);
-  assert.equal((await post('api/save', { yaml: config.replace('hello', 'evil'), generate: false }, { host: 'evil.example' })).status, 403);
+  const { root, url, post } = await start(t);
+  // A DNS-rebinding page reaches the port under its own host name.
+  const rebound = await new Promise((resolve, reject) => request(new URL('api/state', url), { headers: { host: 'evil.example' } }, res => resolve(res.statusCode)).on('error', reject).end());
+  assert.equal(rebound, 403);
   assert.equal((await post('api/save', { yaml: config.replace('hello', 'evil'), generate: false }, { 'content-type': 'text/plain' })).status, 403);
   assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
 });

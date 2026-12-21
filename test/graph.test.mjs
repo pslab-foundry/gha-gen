@@ -45,7 +45,7 @@ test('detail modifiers add steps and actions with their parameters, or drop leve
   assert.match(out, /subgraph job_ci__build\["Build"\]/);
   assert.match(out, /direction TB/);
   assert.match(out, /astral-sh\/setup-uv@v\d/);
-  assert.match(out, /python-version: 3\.13/);
+  assert.match(out, /cache-dependency-glob: uv\.lock/);
   const flat = ok(graph(t, python, '--detail', 'physical,-workflows,-stages'));
   assert.doesNotMatch(flat, /subgraph/);
   assert.match(flat, /job_ci__test_ubuntu\["Test · Ubuntu [\d.]+ · Python 3\.13–3\.14"\]/);
