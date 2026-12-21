@@ -1,0 +1,68 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { spawn } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
+const config = '# my comment\nschemaVersion: 1\nprofile: generic\noptions:\n  commands: [echo hello]\n';
+
+async function start(t) {
+  const root = mkdtempSync(join(tmpdir(), 'gha-gen-ui-'));
+  writeFileSync(join(root, 'gha.config.yaml'), config);
+  const child = spawn(process.execPath, [cli, 'ui', '--root', root, '--port', '0'], { stdio: ['ignore', 'pipe', 'pipe'] });
+  t.after(() => { child.kill(); rmSync(root, { recursive: true, force: true }); });
+  const url = await new Promise((resolve, reject) => {
+    let out = '';
+    child.stdout.on('data', d => { out += d; const m = out.match(/http:\/\/127\.0\.0\.1:\d+\//); if (m) resolve(m[0]); });
+    child.on('exit', code => reject(new Error(`ui exited with ${code}`)));
+  });
+  const post = (path, body, headers = {}) => fetch(new URL(path, url), { method: 'POST', headers: { 'content-type': 'application/json', ...headers }, body: JSON.stringify(body) });
+  return { root, url, post };
+}
+
+test('ui serves a page and the current configuration', async t => {
+  const { url } = await start(t);
+  const page = await fetch(url);
+  assert.equal(page.status, 200);
+  assert.match(await page.text(), /mermaid/);
+  const state = await (await fetch(new URL('api/state', url))).json();
+  assert.equal(state.yaml, config);
+  assert.equal(state.path, 'gha.config.yaml');
+});
+
+test('ui renders what-if changes without touching the repository, keeping comments', async t => {
+  const { root, post } = await start(t);
+  const r = await (await post('api/render', { yaml: config, detail: 'physical,+steps', set: { path: ['options', 'commands', 0], value: 'echo changed' } })).json();
+  assert.equal(r.error, undefined);
+  assert.match(r.yaml, /# my comment/);
+  assert.match(r.yaml, /echo changed/);
+  assert.deepEqual(r.config.options.commands, ['echo changed']);
+  assert.match(r.mermaid, /^flowchart LR/);
+  assert.ok(Object.keys(r.details).some(k => k.startsWith('job_ci__')), 'node details for exploration');
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
+  const broken = await (await post('api/render', { yaml: 'schemaVersion: 2\n' })).json();
+  assert.match(broken.error, /schemaVersion/);
+});
+
+test('ui saves the configuration and optionally regenerates the workflows', async t => {
+  const { root, post } = await start(t);
+  const changed = config.replace('echo hello', 'echo saved');
+  const saved = await post('api/save', { yaml: changed, generate: false });
+  assert.equal(saved.status, 200, await saved.clone().text());
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), changed);
+  assert.equal(existsSync(join(root, '.github/workflows/ci.yml')), false);
+  assert.equal((await post('api/save', { yaml: changed, generate: true })).status, 200);
+  assert.match(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'), /echo saved/);
+  assert.equal((await post('api/save', { yaml: 'schemaVersion: 2\n', generate: false })).status, 400);
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), changed, 'invalid configurations are not saved');
+});
+
+test('ui refuses cross-site requests', async t => {
+  const { root, post } = await start(t);
+  assert.equal((await post('api/save', { yaml: config.replace('hello', 'evil'), generate: false }, { host: 'evil.example' })).status, 403);
+  assert.equal((await post('api/save', { yaml: config.replace('hello', 'evil'), generate: false }, { 'content-type': 'text/plain' })).status, 403);
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
+});
