@@ -60,7 +60,7 @@ test('detail modifiers add steps and actions with their parameters, or drop leve
 
 test('publication workflows hang off the calling jobs of the main workflow', t => {
   const out = ok(graph(t, fileURLToPath(new URL('../examples/release-publishing.yaml', import.meta.url))));
-  assert.match(out, /subgraph wf_publish_npmjs\["publish-npmjs\.yml/);
+  assert.match(out, /subgraph wf_publish_npmjs\["📄 publish-npmjs\.yml/);
   assert.match(out, /job_ci__release --> job_ci__publish_npmjs/);
   assert.match(out, /job_ci__publish_npmjs --> job_publish_npmjs__/);
   const logical = ok(graph(t, fileURLToPath(new URL('../examples/release-publishing.yaml', import.meta.url)), '--detail', 'logical'));
