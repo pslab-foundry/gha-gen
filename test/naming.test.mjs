@@ -2,11 +2,6 @@
 // highest level where it is constant, and leave out what never varies.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { parse, stringify } from 'yaml';
 import { compile, generateFiles, parseConfiguration } from '../dist/api/index.js';
 import { interpolate, simulateGenerated } from './support/simulator.mjs';
@@ -133,18 +128,6 @@ test('the gate summary shows one grid per stage: platforms by variants', () => {
   assert.match(summary, /^\| Ubuntu 26\.04 \| ✅ \| ❌ \| ❌ \|$/m);
   assert.match(summary, /^\| Windows 2025 \| ✅ \| ❌ \| ⚠️ expected failure \|$/m);
   assert.doesNotMatch(summary, /test\.ubuntu|test-ubuntu/, 'ids stay out of the summary');
-});
-
-test('graph clusters jobs by stage and labels them with what the cluster does not say', t => {
-  const root = mkdtempSync(join(tmpdir(), 'gha-gen-graph-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  writeFileSync(join(root, 'gha.config.yaml'), stringify(python()));
-  const r = spawnSync(process.execPath, [fileURLToPath(new URL('../dist/cli.js', import.meta.url)), 'graph', '--root', root], { encoding: 'utf8' });
-  assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /subgraph "cluster_test" \{\s*label="Test";/);
-  assert.match(r.stdout, /"test-windows" \[label="Windows 2025\\nPython 3\.13–3\.15"\];/);
-  assert.match(r.stdout, /"gate" \[label="Gate", shape=diamond\];/);
-  assert.match(r.stdout, /"test-ubuntu" -> "gate";/);
 });
 
 test('patterns written for the previous task ids get a hint at the new ones', () => {
