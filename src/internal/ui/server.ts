@@ -59,6 +59,8 @@ function text(value: unknown): string {
         throw new Error('Expected the configuration text');
     return value;
 }
+/** The page's compiled modules, by path: nothing else of the package is served. */
+const modules = new Map(['ui/client.js', 'ui/logic.js', 'graph/levels.js'].map(m => [`/${m}`, readFileSync(new URL(`../${m}`, import.meta.url), 'utf8')]));
 /** Host as written in URLs: IPv6 addresses in brackets. */
 const name = (host: string): string => host.includes(':') ? `[${host}]` : host;
 const body = async (req: IncomingMessage): Promise<unknown> => {
@@ -90,6 +92,8 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
         // A base to parse the path with, never fetched.
         const route = `${req.method} ${new URL(req.url ?? '/', 'http://x').pathname}`; // eslint-disable-line sonarjs/no-clear-text-protocols
         if (route === 'GET /') { send(res, 200, page, 'text/html; charset=utf-8'); return; }
+        const module = req.method === 'GET' ? modules.get(route.slice(4)) : undefined;
+        if (module !== undefined) { send(res, 200, module, 'text/javascript; charset=utf-8'); return; }
         if (route === 'GET /api/state') { send(res, 200, { yaml: readFileSync(configPath, 'utf8'), path: basename(configPath), schema }); return; }
         if (route !== 'POST /api/render' && route !== 'POST /api/save') { send(res, 404, { error: 'Not found' }); return; }
         body(req).then(input => {
