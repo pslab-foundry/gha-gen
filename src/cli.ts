@@ -93,10 +93,10 @@ async function main(): Promise<number> {
         const port = Number(values.port ?? '4173');
         if (!Number.isInteger(port) || port < 0 || port > 65535)
             throw new Error('--port must be an integer in 0..65535');
-        const host = values.host!;
+        const host = values.host;
         if (!['127.0.0.1', 'localhost', '::1'].includes(host))
             console.error(`warning: serving on ${host}: anyone who can reach it can change ${configPath} and the workflows`);
-        serveUi(root, configPath, host, port, url => console.log(`gha-gen explorer at ${url} (Ctrl+C to stop)`));
+        serveUi(root, configPath, host, port, url => { console.log(`gha-gen explorer at ${url} (Ctrl+C to stop)`); });
         return 0;
     }
     const compilation = compile(config);

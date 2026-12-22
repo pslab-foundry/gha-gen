@@ -24,7 +24,7 @@ interface RenderRequest {
 const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.schema.json', import.meta.url), 'utf8')) as { properties: { execution: { properties: { strategy: { enum: string[]; default: string } } } } };
 const strategy = schema.properties.execution.properties.strategy;
 /** How parallel the CI run would be under each execution strategy. */
-const compare = (config: Configuration): Record<string, unknown> => Object.fromEntries(strategy.enum.map(s => {
+const compare = (config: Configuration): Record<string, unknown> => Object.fromEntries(strategy.enum.map((s): [string, unknown] => {
     try {
         return [s, parallelism(compile({ ...config, execution: { ...config.execution, strategy: s as never } }))];
     }
@@ -34,7 +34,7 @@ const compare = (config: Configuration): Record<string, unknown> => Object.fromE
 }));
 /** Apply an edit to the configuration text, keeping its comments and layout, then compile and draw it. */
 function render(request: RenderRequest): Record<string, unknown> {
-    let yaml = String(request.yaml);
+    let yaml = request.yaml;
     if (request.set) {
         const doc = parseDocument(yaml, { version: '1.2', schema: 'core' });
         if (request.set.delete)
@@ -80,33 +80,29 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
         // Off loopback, any machine of the network reaches the server directly, so host names guard nothing.
         const trusted = !loopback || own.includes(req.headers.host ?? '');
         // Only this page may call the API: other sites can neither name this host (DNS rebinding) nor post JSON without a preflight.
-        if (!trusted || (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json')))
-            return send(res, 403, { error: 'Forbidden' });
-        const route = `${req.method} ${new URL(req.url ?? '/', 'http://x').pathname}`;
-        if (route === 'GET /')
-            return send(res, 200, page, 'text/html; charset=utf-8');
-        if (route === 'GET /api/state')
-            return send(res, 200, { yaml: readFileSync(configPath, 'utf8'), path: basename(configPath), schema });
-        if (route !== 'POST /api/render' && route !== 'POST /api/save')
-            return send(res, 404, { error: 'Not found' });
+        if (!trusted || (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json'))) { send(res, 403, { error: 'Forbidden' }); return; }
+        // A base to parse the path with, never fetched.
+        const route = `${req.method} ${new URL(req.url ?? '/', 'http://x').pathname}`; // eslint-disable-line sonarjs/no-clear-text-protocols
+        if (route === 'GET /') { send(res, 200, page, 'text/html; charset=utf-8'); return; }
+        if (route === 'GET /api/state') { send(res, 200, { yaml: readFileSync(configPath, 'utf8'), path: basename(configPath), schema }); return; }
+        if (route !== 'POST /api/render' && route !== 'POST /api/save') { send(res, 404, { error: 'Not found' }); return; }
         body(req).then(input => {
             const request = input as RenderRequest & { generate?: boolean; config?: boolean };
             const write = request.config !== false;
-            if (route === 'POST /api/render')
-                return send(res, 200, render(request));
-            const config = parseConfiguration(String(request.yaml), 'gha.config.yaml');
+            if (route === 'POST /api/render') { send(res, 200, render(request)); return; }
+            const config = parseConfiguration(request.yaml, 'gha.config.yaml');
             compile(config);
             const files = request.generate ? generateFiles(config) : undefined;
             const plan = files && reconcile(root, files);
             if (plan?.conflicts.length)
                 throw new Error(`Not regenerated: your edits to ${plan.conflicts.join(', ')} conflict; run gha-gen generate to resolve them`);
             if (write)
-                writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : String(request.yaml));
+                writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : request.yaml);
             if (plan)
                 applyChanges(plan);
             const changed = plan?.changes.filter(c => c.kind !== 'unchanged').map(c => `${c.kind} ${c.path}`) ?? [];
             send(res, 200, { ...write ? { saved: basename(configPath) } : {}, changed });
-        }).catch((e: unknown) => send(res, 400, { error: e instanceof Error ? e.message : String(e) }));
+        }).catch((e: unknown) => { send(res, 400, { error: e instanceof Error ? e.message : String(e) }); });
     });
     server.listen(port, host, () => {
         const address = server.address();

@@ -107,7 +107,7 @@ function waves(nodes: readonly JobNode[]): Map<JobNode, number> {
     const of = (n: JobNode): number | undefined => {
         if (!wave.has(n)) {
             const w = before.get(n)!.map(of);
-            const own = w.length ? w.every(x => x !== undefined) ? Math.max(...w as number[]) + 1 : undefined : n.file === 'ci.yml' ? 1 : undefined;
+            const own = w.length ? w.every(x => x !== undefined) ? Math.max(...w) + 1 : undefined : n.file === 'ci.yml' ? 1 : undefined;
             if (own !== undefined)
                 wave.set(n, own);
         }
@@ -161,12 +161,15 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
     const shownAs = new Map<string, string>();
     const style = (cls: string, id: string): void => { classes.set(cls, [...classes.get(cls) ?? [], id]); };
     const label = (b: Block, open: boolean, parent: Block | undefined): string[] => {
-        const head = b.step ? [`${b.step.uses ? '🧩' : '▶️'} ${b.step.name ?? (b.step.uses ? action(b.step.uses) : short(b.step.run ?? 'step'))}`]
-            : b.depth === 0 ? [`📄 ${b.file!} · ${files.find(([f]) => f === b.file)![1].name}`]
-                : b.depth === 1 ? [`${stageStyle[b.stage!]![0]} ${b.stage!}`]
+        const head = b.step
+            ? [`${b.step.uses ? '🧩' : '▶️'} ${b.step.name ?? (b.step.uses ? action(b.step.uses) : short(b.step.run ?? 'step'))}`]
+            : b.depth === 0
+                ? [`📄 ${b.file!} · ${files.find(([f]) => f === b.file)![1].name}`]
+                : b.depth === 1
+                    ? [`${stageStyle[b.stage!]![0]} ${b.stage!}`]
                     : (() => { const n = b.jobs[0]!, lines = parent?.depth === 1 ? n.inStage : [n.alone]; return [`${isCallJob(n.job) ? '🔗' : '⚙️'} ${lines[0]!}`, ...lines.slice(1)]; })();
         if (b.step)
-            return open ? [...head, ...b.step.uses ? [action(b.step.uses), ...Object.entries(b.step.with ?? {}).map(([k, v]) => `${k}: ${short(v)}`)] : String(b.step.run ?? '').split('\n').filter(Boolean).slice(0, 4).map(short)] : head;
+            return open ? [...head, ...b.step.uses ? [action(b.step.uses), ...Object.entries(b.step.with ?? {}).map(([k, v]) => `${k}: ${short(v)}`)] : (b.step.run ?? '').split('\n').filter(Boolean).slice(0, 4).map(short)] : head;
         if (open)
             return head;
         const job = b.depth === 2 ? b.jobs[0]!.job : undefined;
