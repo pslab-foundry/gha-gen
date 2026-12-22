@@ -193,7 +193,7 @@ test('YAML is coloured in the block details and in the editor, which still edits
   assert.ok(await page.$('#details-yaml .hl-expr'), 'expressions stand out, in commands too');
   assert.ok(await page.$('#yaml-colours .hl-key'), 'the editor is coloured');
   await page.click('#yaml');
-  await page.keyboard.press('ControlOrMeta+End');
+  await page.$eval('#yaml', e => { e.setSelectionRange(e.value.length, e.value.length); });
   await page.keyboard.type('\n# typed here');
   await page.waitForSelector('#yaml-colours .hl-comment:text-is("# typed here")');
   assert.match(await yaml(page), /# typed here$/);
