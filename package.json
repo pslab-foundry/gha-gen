@@ -41,7 +41,8 @@
     "static-checks": "npm run lint && npm run bugfind",
     "install-hooks": "node scripts/githooks.mjs install",
     "uninstall-hooks": "node scripts/githooks.mjs uninstall",
-    "prepare": "node scripts/githooks.mjs prepare"
+    "prepare": "node scripts/githooks.mjs prepare",
+    "test:e2e": "npm run build && node --test --test-concurrency=1 test/e2e/*.test.mjs"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -52,6 +53,7 @@
     "eslint": "10.17.0",
     "eslint-plugin-sonarjs": "4.2.3",
     "globals": "17.15.1",
+    "playwright-core": "1.66.1",
     "typescript": "5.8.3",
     "typescript-eslint": "8.77.0"
   },

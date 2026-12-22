@@ -41,4 +41,6 @@ export default tseslint.config(
     },
   },
   { files: ['**/*.{js,mjs}'], extends: [style(2)], rules: { 'no-unused-vars': ['error', { ignoreRestSiblings: true }] } },
+  // End-to-end tests pass functions to the browser.
+  { files: ['test/e2e/**'], languageOptions: { globals: globals.browser } },
 );
