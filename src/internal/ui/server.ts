@@ -108,9 +108,9 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
             const write = request.config !== false;
             if (route === 'POST /api/render') { send(res, 200, render(request)); return; }
             const config = parseConfiguration(text(request.yaml), 'gha.config.yaml');
-            compile(config);
+            const { versions } = compile(config);
             const files = request.generate ? generateFiles(config) : undefined;
-            const plan = files && reconcile(root, files);
+            const plan = files && reconcile(root, files, versions);
             if (plan?.conflicts.length)
                 throw new Error(`Not regenerated: your edits to ${plan.conflicts.join(', ')} conflict; run gha-gen generate to resolve them`);
             if (write)

@@ -6,6 +6,7 @@ import { parse, stringify } from 'yaml';
 import type { ChangePlan, FileChange } from '../../api/reconciliation.js';
 import { headerFor } from './files.js';
 import { merge3 } from './merge.js';
+import type { ResolvedVersion } from '../compiler/runtimes.js';
 const lockPath = '.github/gha-gen.lock.yaml';
 /** Lock of gha-gen 2.3 and earlier: read when there is no YAML lock, and replaced by it. */
 const legacyLockPath = '.github/gha-gen.lock.json';
@@ -131,12 +132,45 @@ function adoptBumpedRefs(generated: string, existing: Readonly<Record<string, st
 function followGeneratorRefs(text: string, previous: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>): string {
     return text.replace(usesLine, (line, prefix: string, path: string) => Object.hasOwn(previous, path) && Object.hasOwn(next, path) && previous[path] !== next[path] ? `${prefix}${path}@${next[path]}` : line);
 }
+/** Exact runtime releases as the generated files write them, with what precedes each: the slots Renovate updates. */
+const releaseSlot = /(node-version: "?|python-version: "?|--python )(\d+\.\d+\.\d+)\b/g;
+const newer = (a: string, b: string): boolean => {
+    const x = a.split('.').map(Number), y = b.split('.').map(Number);
+    const i = x.findIndex((n, k) => n !== y[k]);
+    return i >= 0 && x[i]! > y[i]!;
+};
+/**
+ * Settle the releases both the repository (Renovate) and the generator changed since `base`, so that they never
+ * conflict: the repository's stays if it is newer and within what the configuration leaves open of the generator's
+ * (`22` → 22.y.z); otherwise the configuration moved on, and the generator's wins. Applied to both sides.
+ */
+function settleReleases(base: string, current: string, generated: string, versions: readonly ResolvedVersion[]): [string, string] {
+    const slots = (text: string): string[][] => [...text.matchAll(releaseSlot)].map(m => [m[1]!, m[2]!]);
+    const [b, c, g] = [slots(base), slots(current), slots(generated)];
+    if (c.length !== b.length || g.length !== b.length || b.some((s, i) => s[0] !== c[i]![0] || s[0] !== g[i]![0]))
+        return [current, generated];
+    const winners = b.map(([, was], i) => {
+        const mine = c[i]![1]!, theirs = g[i]![1]!;
+        if (mine === was || theirs === was)
+            return undefined;
+        const open = versions.some(v => v.exact === theirs && v.fixed !== v.exact && mine.startsWith(`${v.fixed}.`));
+        return open && newer(mine, theirs) ? mine : theirs;
+    });
+    const settle = (text: string): string => {
+        let i = 0;
+        return text.replace(releaseSlot, (slot, prefix: string) => {
+            const winner = winners[i++];
+            return winner === undefined ? slot : prefix + winner;
+        });
+    };
+    return [settle(current), settle(generated)];
+}
 /**
  * Compute all changes without modifying the filesystem. Edited managed files are merged with the new output against
  * the output they were generated as; a file whose edits overlap the generator's changes is listed in `conflicts`, and
  * its planned content is the generated one.
  */
-export function reconcile(repository: string, files: Readonly<Record<string, string>>): ChangePlan {
+export function reconcile(repository: string, files: Readonly<Record<string, string>>, versions: readonly ResolvedVersion[] = []): ChangePlan {
     const root = realpathSync(resolve(repository));
     for (const [p, text] of Object.entries(files)) {
         managedPath(p);
@@ -165,7 +199,8 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
             else {
                 // Action pins: the generator's own changes win; otherwise the user's (or a bot's) choice stays.
                 const previous = actionRefs(base), next = actionRefs(generated);
-                const merged = merge3(base, followGeneratorRefs(current, previous, next), adoptBumpedRefs(generated, actionRefs(current), previous));
+                const [mine, theirs] = settleReleases(base, followGeneratorRefs(current, previous, next), adoptBumpedRefs(generated, actionRefs(current), previous), versions);
+                const merged = merge3(base, mine, theirs);
                 if (merged === null)
                     conflicts.push(p);
                 else
