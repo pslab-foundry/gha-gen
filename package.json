@@ -37,7 +37,11 @@
     "bugfind": "tsc -p tsconfig.json",
     "lint": "eslint . --max-warnings 0",
     "format": "eslint . --fix",
-    "test:coverage": "npm run build && c8 node --test test/*.test.mjs"
+    "test:coverage": "npm run build && c8 node --test test/*.test.mjs",
+    "static-checks": "npm run lint && npm run bugfind",
+    "install-hooks": "node scripts/githooks.mjs install",
+    "uninstall-hooks": "node scripts/githooks.mjs uninstall",
+    "prepare": "node scripts/githooks.mjs prepare"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",

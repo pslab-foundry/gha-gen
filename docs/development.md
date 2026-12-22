@@ -9,6 +9,8 @@ npm run format          # fix what ESLint can, formatting included
 npm run bugfind         # tsc type-check with the strictest flags
 npm test
 npm run test:coverage   # c8 coverage of src/, child processes included, in coverage/
+npm run static-checks   # lint and bugfind
+npm run install-hooks   # local Git hooks (npm ci installs them too); uninstall-hooks removes them
 npm run generate
 npm run check
 npm pack
@@ -49,3 +51,16 @@ Optional external checks of the current configuration:
 node dist/cli.js validate --actionlint --zizmor
 node dist/cli.js --config examples/kt-math.yaml explain
 ```
+
+## Git hooks
+
+`scripts/githooks.mjs` installs local hooks into `.git/hooks/`, where they are never tracked. `npm ci` and `npm install` install them all through npm's `prepare` script, except in CI. `npm run install-hooks [-- HOOK...]` and `npm run uninstall-hooks [-- HOOK...]` add or remove them by name. Hooks this script did not install are never overwritten. In this repository the hooks are required: do not skip them with `--no-verify`.
+
+| Hook | Runs on | Blocks when |
+| --- | --- | --- |
+| `pre-commit` | every `git commit` | `npm run static-checks` (lint and bugfind) fails |
+| `conventional-commits` | every commit message | the subject is not `<type>[(scope)][!]: <description>` |
+| `no-ai-signature` | every commit message | it has an AI-assistant trailer or a "Generated with" footer |
+| `pre-push` | every `git push` | static checks or tests fail |
+
+The two message checks share `.git/hooks/commit-msg`, one tagged line each. Merge, revert and autosquash subjects written by Git are accepted.
