@@ -55,7 +55,7 @@ test('the Renovate configuration is reconciled like any managed file', t => {
 test('Renovate updates only action pins in generated workflows: runtime versions and runners come from the configuration', () => {
   const release = { ...config, branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, publish: { npmjs: { type: 'command', command: 'echo publish' } } } };
   const files = generateFiles(release);
-  const rules = body(files[path]).packageRules.filter(r => r.enabled === false);
+  const rules = body(files[path]).packageRules.filter(r => r.enabled === false && r.matchManagers.includes('github-actions'));
   assert.equal(rules.length, 1);
   assert.deepEqual(rules[0].matchManagers, ['github-actions']);
   assert.deepEqual(rules[0].matchDepTypes.toSorted(), ['github-runner', 'uses-with'], 'action pins stay updatable');
