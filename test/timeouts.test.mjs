@@ -55,6 +55,6 @@ esac`);
   const cli = fileURLToPath(new URL('../dist/cli.js', import.meta.url));
   const r = spawnSync(process.execPath, [cli, 'timeouts', '--root', root], { encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${dirname(process.execPath)}:${process.env.PATH}` } });
   assert.equal(r.status, 0, r.stderr);
-  assert.match(r.stdout, /execution:\n  timeouts:\n    build: 9\n    test-ubuntu: 18\n/);
+  assert.match(r.stdout, /execution:\n {2}timeouts:\n {4}build: 9\n {4}test-ubuntu: 18\n/);
   assert.match(r.stdout, /3 successful runs/);
 });

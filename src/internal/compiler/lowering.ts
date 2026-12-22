@@ -103,11 +103,11 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
     const post: Step[] = [];
     for (const [index, task] of job.tasks.entries()) {
         const commands = task.operations.filter(op => op.kind === 'command');
-        if (commands.some(op => op.kind === 'command' && op.env && Object.keys(op.env).length))
+        if (commands.some(op => op.env && Object.keys(op.env).length))
             throw new Error('DanySK grouped commands must use explicit command arguments, not per-command env');
         if (!commands.length)
             throw new Error(`Gradle task ${task.id} requires a command`);
-        const script = commands.map(op => op.kind === 'command' ? op.command : '').join(' && ');
+        const script = commands.map(op => op.command).join(' && ');
         // Known-to-fail suites run once.
         const env = { ...reportEnv(task, job.tasks[index - 1]), ATTEMPTS: String(task.expectedFailure ? 1 : attempts) };
         runs.push(`${Object.entries(env).map(([k, v]) => `${k}=${shQuote(v)}`).join(' ')} bash "$GITHUB_WORKSPACE/${gradleScriptPath}" ${shQuote(script)}`);

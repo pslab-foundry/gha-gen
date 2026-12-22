@@ -23,7 +23,7 @@ const latexAction = {
   },
 };
 function filesFor(config) {
-  const files = { 'gradlew': '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n', 'main.tex': '' };
+  const files = { gradlew: '#!/usr/bin/env bash\nprintf "gradlew %s\\n" "$*" >> "$SIM_LOG"\n', 'main.tex': '' };
   for (const component of Object.values(config.components ?? {})) {
     if (component.path) files[`${component.path}/gradlew`] = files.gradlew;
   }
@@ -105,7 +105,7 @@ const compare = files => ({ gh: `echo '${JSON.stringify({ status: 'ahead', files
 test('ignored-only pushes skip validation and delivery but keep a green gate', () => {
   const run = simulateConfig(ignoring, { event: 'push', commands: compare(['README.md', 'docs/a.md']) });
   assert.equal(run.jobs.dispatch.outputs.run, 'false');
-  assert.deepEqual(results(run), { dispatch: 'success', test: 'skipped', 'gate': 'success', release: 'skipped' });
+  assert.deepEqual(results(run), { dispatch: 'success', test: 'skipped', gate: 'success', release: 'skipped' });
 });
 
 test('relevant pushes, pull requests and unclassifiable comparisons run full validation', () => {
@@ -195,7 +195,7 @@ test('branches.push limits push validation, so same-repository pull requests val
 test('latexmk documents can enforce a page limit read from the TeX log', () => {
   const config = { schemaVersion: 1, profile: 'latex-paper', execution: { strategy: 'parallel' }, options: { backend: 'latexmk', documents: [{ id: 'short', root: 'main.tex', maxPages: 12 }, { id: 'long', root: 'main.tex', maxPages: 11 }, { id: 'free', root: 'main.tex' }] } };
   // TeX hard-wraps log lines, which may split the page count.
-  const latexmk = `for a in "$@"; do case "$a" in -outdir=*) d="\${a#-outdir=}"; mkdir -p "$d"; echo pdf > "$d/main.pdf"; printf 'Output written on %s/main.pdf (1\\n2 pages, 34567 bytes).\\n' "$d" > "$d/main.log";; esac; done`;
+  const latexmk = 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; mkdir -p "$d"; echo pdf > "$d/main.pdf"; printf \'Output written on %s/main.pdf (1\\n2 pages, 34567 bytes).\\n\' "$d" > "$d/main.log";; esac; done';
   const run = simulateConfig(config, { commands: { latexmk } });
   const r = results(run);
   assert.equal(r['build-short'], 'success', failureLog(run));
@@ -220,7 +220,7 @@ test('timestamp releases can publish several validated artifacts and reject clas
   const clash = push(config([{ id: 'paper', root: 'paper.tex' }, { id: 'slides', root: 'paper.tex' }]));
   assert.equal(clash.jobs.release.result, 'failure');
   assert.match(failureLog(clash), /Duplicate release asset basename: paper\.pdf/);
-  assert.throws(() => workflowOf(config([{ id: 'paper', root: 'paper.tex' }]) ), /Unknown release artifact: project_slides_pdfs/);
+  assert.throws(() => workflowOf(config([{ id: 'paper', root: 'paper.tex' }])), /Unknown release artifact: project_slides_pdfs/);
   assert.throws(() => workflowOf({ ...config([{ id: 'paper', root: 'paper.tex' }]), release: { ...release, artifact: [] } }), /release artifact/);
 });
 

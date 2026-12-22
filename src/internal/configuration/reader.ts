@@ -14,7 +14,7 @@ export function parseConfiguration(text: string, source: string): Configuration 
             value = JSON.parse(text);
         }
         catch (e) {
-            throw new Error(`${source}: invalid JSON: ${(e as Error).message}`);
+            throw new Error(`${source}: invalid JSON: ${(e as Error).message}`, { cause: e });
         }
     }
     else if (/\.ya?ml$/i.test(source)) {
@@ -26,7 +26,7 @@ export function parseConfiguration(text: string, source: string): Configuration 
             value = doc.toJS({ maxAliasCount: 50 });
         }
         catch (e) {
-            throw new Error(`${source}: invalid YAML: ${(e as Error).message}`);
+            throw new Error(`${source}: invalid YAML: ${(e as Error).message}`, { cause: e });
         }
     }
     else

@@ -69,10 +69,10 @@ async function main(): Promise<number> {
     }
     if (positionals.length !== 1)
         throw new Error('Expected one command');
-    const cmd = positionals[0], root = resolve(values.root!);
+    const cmd = positionals[0], root = resolve(values.root);
     const existing = configurationFiles.filter(f => existsSync(join(root, f)));
     if (cmd === 'secrets')
-        return secrets(root, resolve(root, values.file!), { stub: values.stub === true, set: values.set === true });
+        return secrets(root, resolve(root, values.file), { stub: values.stub === true, set: values.set === true });
     if (cmd === 'inspect') {
         console.log(JSON.stringify(inspectRepository(root), null, 2));
         return 0;

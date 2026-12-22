@@ -28,7 +28,7 @@ function edit(text) {
   return text
     .replace(`${pin[1]}@${pin[2]} # ${pin[3]}`, `${pin[1]}@${'c'.repeat(40)} # v100.0.0`)
     .replace('run: echo world', 'run: echo world --loudly')
-    .replace(/(\n      - name: echo hello\n)/, '\n      - name: Warm up\n        run: echo warming up\n$1')
+    .replace(/(\n {6}- name: echo hello\n)/, '\n      - name: Warm up\n        run: echo warming up\n$1')
     + extraJob;
 }
 

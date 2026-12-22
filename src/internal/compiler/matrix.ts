@@ -16,7 +16,7 @@ function template(job: Job, cell: Readonly<Record<string, string>>): string {
     const byValue = new Map<string, string>();
     for (const [key, value] of Object.entries(cell))
         if (value && !byValue.has(value))
-            byValue.set(value, key);
+            byValue.set(value, key); // eslint-disable-line sonarjs/arguments-order -- a map from values back to their keys
     const values = [...byValue.keys()].sort((a, b) => b.length - a.length).map(escape);
     // Tokens: not inside identifiers or longer versions (`3.1` is not part of `3.12`, `26` not of `26.04`).
     const token = new RegExp(`(?<![A-Za-z0-9.])(?:${values.join('|')})(?![A-Za-z0-9]|\\.\\d)`, 'g');
@@ -55,7 +55,7 @@ export function foldMatrices(plan: ExecutionPlan, jobs: Readonly<Record<string, 
         const runner = varying.includes('os') ? placeholder('image') : job['runs-on'];
         // The runner label only matters where the job uses it besides `runs-on`, which takes the resolved image.
         const keys = varying.flatMap(k => k !== 'os' ? [k] : JSON.stringify({ ...job, 'runs-on': runner }).includes(placeholder('os')) ? ['image', 'os'] : ['image']);
-        const include = cells.map(c => Object.fromEntries(keys.map(k => [k, k === 'image' ? resolveRunner(c.os!) : c[k]!])));
+        const include = cells.map(c => Object.fromEntries(keys.map(k => [k, k === 'image' ? resolveRunner(c['os']!) : c[k]!])));
         folded.set(group[0]!.id, { ...job, 'runs-on': runner, strategy: { 'fail-fast': failFast, matrix: { include } } });
         members.set(group[0]!.id, group);
         for (const p of group.slice(1))

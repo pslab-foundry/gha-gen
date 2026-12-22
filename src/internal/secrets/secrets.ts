@@ -10,7 +10,7 @@ const name = /^[A-Za-z_][A-Za-z0-9_]*$/;
 export function referencedSecrets(workflows: Readonly<Record<string, string>>): Map<string, SecretUse[]> {
     const result = new Map<string, SecretUse[]>();
     for (const [workflow, text] of Object.entries(workflows).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
-        const jobs = (parse(text) as { jobs?: Record<string, { environment?: unknown }> } | null)?.jobs ?? {};
+        const jobs = (parse(text) as { jobs?: Record<string, { environment?: unknown } | null> } | null)?.jobs ?? {};
         for (const [job, body] of Object.entries(jobs)) {
             // A job calling a reusable workflow only forwards secrets; the called jobs' own scopes decide where they must be set.
             if (typeof (body as { uses?: unknown } | null)?.uses === 'string')
@@ -51,7 +51,7 @@ export function parseEnvFile(text: string): Map<string, string> {
             while (!closing.test(body)) {
                 if (++i >= lines.length)
                     throw new Error(`Unterminated quoted value starting at env file line ${start + 1}`);
-                body += '\n' + lines[i];
+                body += '\n' + lines[i]!;
             }
             const end = body.search(closing) + (closing.exec(body)![0].length - 1);
             value = body.slice(0, end);

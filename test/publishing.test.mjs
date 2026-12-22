@@ -21,7 +21,7 @@ const config = {
       npmjs: { type: 'npm', component: 'web' },
       pypi: { type: 'pypi', component: 'py' },
       'maven-central': { type: 'gradle', component: 'jvm', tasks: ['publishToMavenCentral'], secrets: { ORG_GRADLE_PROJECT_mavenCentralPassword: 'MAVEN_CENTRAL_PASSWORD' } },
-      dockerhub: { type: 'docker', image: 'docker.io/example/app', secrets: { username: 'DOCKERHUB_USERNAME', password: 'DOCKERHUB_TOKEN' } },
+      dockerhub: { type: 'docker', image: 'docker.io/example/app', secrets: { username: 'DOCKERHUB_USERNAME', password: 'DOCKERHUB_TOKEN' } }, // eslint-disable-line sonarjs/no-hardcoded-passwords -- names of secrets, not their values
     },
   },
 };
@@ -40,7 +40,7 @@ test('a managed semantic-release configuration with changelog, GitHub release as
   assert.deepEqual(plugin('@semantic-release/git')[1].assets, ['CHANGELOG.md']);
   assert.deepEqual(plugin('@semantic-release/github')[1].assets, [{ path: '.release-assets/**' }]);
   assert.match(plugin('@semantic-release/exec')[1].successCmd, /GITHUB_OUTPUT/);
-  assert.equal(parse(generateFiles({ ...config, release: { ...config.release, changelog: false } })['.releaserc.yaml']).plugins.some(p => /changelog|git$/.test(Array.isArray(p) ? p[0] : p)), false);
+  assert.equal(parse(generateFiles({ ...config, release: { ...config.release, changelog: false } })['.releaserc.yaml']).plugins.some(p => /(?:changelog|git)$/.test(Array.isArray(p) ? p[0] : p)), false);
 });
 
 test('one publication workflow per destination, callable by CI and dispatchable for a given tag', () => {

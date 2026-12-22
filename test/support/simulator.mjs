@@ -21,11 +21,13 @@ function tokenize(source) {
   while (i < source.length) {
     const rest = source.slice(i);
     let m;
+    /* eslint-disable sonarjs/no-nested-assignment -- a tokenizer tries each pattern in turn */
     if ((m = /^\s+/.exec(rest))) { i += m[0].length; continue; }
     if ((m = /^'((?:[^']|'')*)'/.exec(rest))) tokens.push({ t: 'str', v: m[1].replaceAll("''", "'") });
     else if ((m = /^(?:0x[0-9a-f]+|-?\d+(?:\.\d+)?(?:e[+-]?\d+)?)/i.exec(rest))) tokens.push({ t: 'num', v: Number(m[0]) });
     else if ((m = /^[A-Za-z_][A-Za-z0-9_-]*/.exec(rest))) tokens.push({ t: 'id', v: m[0] });
     else if ((m = /^(?:==|!=|<=|>=|&&|\|\||[<>!()[\].,])/.exec(rest))) tokens.push({ t: 'op', v: m[0] });
+    /* eslint-enable sonarjs/no-nested-assignment */
     else throw new Error(`Invalid expression at "${rest}" in: ${source}`);
     i += m[0].length;
   }
@@ -36,7 +38,10 @@ function parseExpression(source) {
   const tokens = tokenize(source);
   let pos = 0;
   const peek = v => tokens[pos]?.t === 'op' && tokens[pos].v === v;
-  const expect = v => { if (!peek(v)) throw new Error(`Invalid expression: expected ${v} in: ${source}`); pos++; };
+  const consume = v => {
+    if (!peek(v)) throw new Error(`Invalid expression: expected ${v} in: ${source}`);
+    pos++;
+  };
   const binary = (next, ops) => () => {
     let left = next();
     while (ops.some(peek)) { const op = tokens[pos++].v; const right = next(); const l = left; left = { op, l, r: right }; }
@@ -46,14 +51,14 @@ function parseExpression(source) {
     const tok = tokens[pos++];
     if (!tok) throw new Error(`Invalid expression: unexpected end in: ${source}`);
     if (tok.t === 'num' || tok.t === 'str') return { lit: tok.v };
-    if (tok.t === 'op' && tok.v === '(') { const e = or(); expect(')'); return e; }
+    if (tok.t === 'op' && tok.v === '(') { const e = or(); consume(')'); return e; }
     if (tok.t !== 'id') throw new Error(`Invalid expression: unexpected ${tok.v} in: ${source}`);
     if (['true', 'false', 'null'].includes(tok.v)) return { lit: JSON.parse(tok.v) };
     if (peek('(')) {
       pos++;
       const args = [];
       if (!peek(')')) { args.push(or()); while (peek(',')) { pos++; args.push(or()); } }
-      expect(')');
+      consume(')');
       return { call: tok.v.toLowerCase(), args };
     }
     return { ctx: tok.v };
@@ -61,8 +66,13 @@ function parseExpression(source) {
   const primaryPostfix = base => {
     let e = base;
     for (;;) {
-      if (peek('.')) { pos++; const tok = tokens[pos++]; if (tok?.t !== 'id') throw new Error(`Invalid expression: bad property in: ${source}`); e = { get: e, key: { lit: tok.v } }; }
-      else if (peek('[')) { pos++; const key = or(); expect(']'); e = { get: e, key }; }
+      if (peek('.')) {
+        pos++;
+        const tok = tokens[pos++];
+        if (tok?.t !== 'id') throw new Error(`Invalid expression: bad property in: ${source}`);
+        e = { get: e, key: { lit: tok.v } };
+      }
+      else if (peek('[')) { pos++; const key = or(); consume(']'); e = { get: e, key }; }
       else return e;
     }
   };
@@ -171,10 +181,12 @@ function readKeyValueFile(file) {
     const heredoc = /^([^=<]+)<<(.+)$/.exec(line);
     if (heredoc) {
       const body = [];
-      for (i++; i < lines.length && lines[i] !== heredoc[2]; i++) body.push(lines[i]);
+      // The heredoc body consumes the lines up to its delimiter.
+      for (i++; i < lines.length && lines[i] !== heredoc[2]; i++) body.push(lines[i]); // eslint-disable-line sonarjs/updated-loop-counter
       if (i >= lines.length) throw new Error(`Unterminated heredoc ${heredoc[2]} in ${file}`);
       result[heredoc[1]] = body.join('\n');
-    } else {
+    }
+    else {
       const eq = line.indexOf('=');
       if (eq < 1) throw new Error(`Invalid line in ${file}: ${line}`);
       result[line.slice(0, eq)] = line.slice(eq + 1);
@@ -301,7 +313,7 @@ const globToRegExp = pattern => {
 };
 /** Whether the workflow's `on` section selects this event and ref (branch/tag filters for push and pull_request). */
 export function triggered(on, event, ref) {
-  const triggers = typeof on === 'string' ? { [on] : {} } : Array.isArray(on) ? Object.fromEntries(on.map(e => [e, {}])) : on ?? {};
+  const triggers = typeof on === 'string' ? { [on]: {} } : Array.isArray(on) ? Object.fromEntries(on.map(e => [e, {}])) : on ?? {};
   if (!Object.hasOwn(triggers, event)) return false;
   const filters = triggers[event] ?? {};
   if (event !== 'push') return true; // pull_request filters apply to the base branch, which is not modelled
@@ -339,7 +351,8 @@ export function simulate(text, options = {}) {
     runWorkflow(workflow, { github, handlers, root, bin, store, log, artifacts, options }, { inputs: options.inputs ?? {}, secrets: options.secrets ?? {}, prefix: '' }, results);
     const calls = readFileSync(log, 'utf8').split('\n').filter(Boolean);
     return { triggered: true, jobs: results, artifacts, calls, root };
-  } finally {
+  }
+  finally {
     if (!options.keep) rmSync(root, { recursive: true, force: true });
   }
 }
@@ -400,7 +413,7 @@ function runWorkflow(workflow, shared, scope, results) {
   for (const id of order) results[id].name = interpolate(toText(workflow.jobs[id].name ?? id), { github, inputs: scope.inputs, secrets: scope.secrets, vars: {}, env: {} });
 }
 
-function runJob(id, job, { workflow, base, handlers, root, bin, store, log, artifacts, options }) {
+function runJob(id, job, { base, handlers, root, bin, store, log, artifacts, options }) {
   const workspace = join(root, 'jobs', id, 'workspace'), temp = join(root, 'jobs', id, 'temp');
   mkdirSync(workspace, { recursive: true }); mkdirSync(temp, { recursive: true });
   // Repository files only reach jobs that check the repository out; `files` stand for the runner's environment.
@@ -445,7 +458,8 @@ function runJob(id, job, { workflow, base, handlers, root, bin, store, log, arti
           const r = bash(interpolate(step.run, ctx), { cwd, env: processEnv, strict: shell === 'bash' });
           record.log = r.log;
           record.outcome = r.status === 0 ? 'success' : 'failure';
-        } else if (typeof step.uses === 'string') {
+        }
+        else if (typeof step.uses === 'string') {
           const action = step.uses.replace(/@.*$/, '');
           const handler = handlers[action];
           if (!handler) throw new Error(`No simulator handler for action ${action}`);
@@ -453,8 +467,10 @@ function runJob(id, job, { workflow, base, handlers, root, bin, store, log, arti
           const result = handler({ with: withValues, env: processEnv, workspace, cwd, temp, store, artifacts, exec, setEnv: (k, v) => { envFile[k] = v; } }) ?? {};
           record.outcome = result.outcome ?? 'success';
           record.outputs = { ...(result.outputs ?? {}) };
-        } else throw new Error(`Step ${index} of ${id} has neither run nor uses`);
-      } catch (e) {
+        }
+        else throw new Error(`Step ${index} of ${id} has neither run nor uses`);
+      }
+      catch (e) {
         record.outcome = 'failure';
         record.log += `\n[simulator] ${e instanceof Error ? e.message : String(e)}`;
       }

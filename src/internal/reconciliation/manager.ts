@@ -98,7 +98,7 @@ function loadLock(raw: string | null): Lock {
     const actions = 'actions' in lock ? lock.actions : {};
     if (typeof actions !== 'object' || actions === null || Array.isArray(actions))
         throw new Error('Invalid managed-file lock schema');
-    for (const [p, refs] of Object.entries(actions)) {
+    for (const [p, refs] of Object.entries(actions as Record<string, unknown>)) {
         managedPath(p);
         if (typeof refs !== 'object' || refs === null || Array.isArray(refs) || Object.values(refs).some(r => typeof r !== 'string'))
             throw new Error(`Invalid lock action refs for ${p}`);

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { simulate, simulateGenerated } from './support/simulator.mjs';
+import { simulateGenerated } from './support/simulator.mjs';
 
 const base = { schemaVersion: 1, profile: 'generic', options: { commands: ['make ci'] }, release: { provider: 'semantic-release' } };
 
@@ -43,6 +43,6 @@ test('execution.groups pins tasks to named jobs in the generated workflow', () =
   const { workflow, plan } = compile(config);
   assert.deepEqual(plan.jobs.find(j => j.id === 'tests').tasks.map(t => t.id), ['test.ubuntu.py3.11', 'test.ubuntu.py3.12']);
   assert.ok(workflow.jobs.tests && workflow.jobs.build);
-  assert.throws(() => compile({ ...config, execution: { groups: { 'gate': ['test.*'] } } }), /reserved|collides/i);
+  assert.throws(() => compile({ ...config, execution: { groups: { gate: ['test.*'] } } }), /reserved|collides/i);
   assert.throws(() => compile({ ...config, execution: { groups: { tests: 'test.*' } } }), /groups/i);
 });

@@ -19,12 +19,12 @@ function renovate(setting: unknown): string | undefined {
         $schema: 'https://docs.renovatebot.com/renovate-schema.json',
         extends: ['config:recommended'],
         customManagers: [{
-                customType: 'regex',
-                description: 'SHA-pinned actions in gha-gen configuration',
-                managerFilePatterns: ['/(^|/)gha\\.config\\.ya?ml$/'],
-                matchStrings: ['uses: (?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>\\S+)'],
-                datasourceTemplate: 'github-tags',
-            }],
+            customType: 'regex',
+            description: 'SHA-pinned actions in gha-gen configuration',
+            managerFilePatterns: ['/(^|/)gha\\.config\\.ya?ml$/'],
+            matchStrings: ['uses: (?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>\\S+)'],
+            datasourceTemplate: 'github-tags',
+        }],
         ...overrides,
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';

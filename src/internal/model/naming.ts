@@ -33,9 +33,9 @@ export function jobIds(groups: readonly (readonly LogicalTask[])[], fixed: reado
         if (fixed[i] !== undefined)
             return id;
         const base = validId(id) ? id : `job-${id}`;
-        let unique = base;
-        for (let n = 2; used.has(unique); n++)
-            unique = `${base}-${n}`;
+        let unique = base, n = 2;
+        while (used.has(unique))
+            unique = `${base}-${n++}`;
         used.add(unique);
         return unique;
     });

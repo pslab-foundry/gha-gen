@@ -78,7 +78,7 @@ export function setup(v: unknown, where: string): Step[] {
     return v.map(item => {
         const s = object(item, where);
         keys(s, ['name', 'run', 'uses', 'with', 'env', 'shell', 'working-directory'], where);
-        const step: Step = { ...(s.run !== undefined ? { run: string(s.run, where) } : {}), ...(s.uses !== undefined ? { uses: string(s.uses, where) } : {}), ...(s.name !== undefined ? { name: string(s.name, where) } : {}), ...(s.shell !== undefined ? { shell: string(s.shell, where) } : {}), ...(s['working-directory'] !== undefined ? { 'working-directory': path(s['working-directory'], where) } : {}), ...(s.env !== undefined ? { env: env(s.env, where) } : {}), ...(s.with !== undefined ? { with: scalarMap(s.with, where) } : {}) };
+        const step: Step = { ...(s['run'] !== undefined ? { run: string(s['run'], where) } : {}), ...(s['uses'] !== undefined ? { uses: string(s['uses'], where) } : {}), ...(s['name'] !== undefined ? { name: string(s['name'], where) } : {}), ...(s['shell'] !== undefined ? { shell: string(s['shell'], where) } : {}), ...(s['working-directory'] !== undefined ? { 'working-directory': path(s['working-directory'], where) } : {}), ...(s['env'] !== undefined ? { env: env(s['env'], where) } : {}), ...(s['with'] !== undefined ? { with: scalarMap(s['with'], where) } : {}) };
         if (Boolean(step.run) === Boolean(step.uses))
             throw new Error(`${where}: step must have exactly one run/uses`);
         return step;
@@ -94,8 +94,11 @@ export function scalarMap(v: unknown, where: string): Record<string, string | nu
     return result;
 }
 export function runnerList(v: unknown, where: string, fallback: readonly string[]): string[] {
-    return strings(v, where, fallback).map(r => { if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(r))
-        throw new Error(`${where}: invalid runner ${r}`); return r; });
+    return strings(v, where, fallback).map(r => {
+        if (!/^[A-Za-z0-9][A-Za-z0-9_.-]*$/.test(r))
+            throw new Error(`${where}: invalid runner ${r}`);
+        return r;
+    });
 }
 export function token(v: string, where: string): string {
     if (!/^[A-Za-z0-9][A-Za-z0-9_.:-]*$/.test(v))

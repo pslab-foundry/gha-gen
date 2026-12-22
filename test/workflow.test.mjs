@@ -3,27 +3,27 @@ import assert from 'node:assert/strict';
 import { parse } from 'yaml';
 import { emitYaml, validateWorkflow, expression, compile } from '../dist/api/index.js';
 import { referenceConfigs } from './support/configs.mjs';
-const workflow = { name: 'CI', on: {push: {}, pull_request: {}}, permissions: {'contents':'read'}, jobs: {
-  build: {'runs-on':'ubuntu-latest', steps:[{name:'compile',run:'echo "hello"\nexit 0',env:{FLAG:'true',VERSION:'3.10'}}]},
-  gate: {'runs-on':'ubuntu-latest',needs:['build'],steps:[{run:'true'}]}
+const workflow = { name: 'CI', on: {push: {}, pull_request: {}}, permissions: {contents: 'read'}, jobs: {
+  build: {'runs-on': 'ubuntu-latest', steps: [{name: 'compile', run: 'echo "hello"\nexit 0', env: {FLAG: 'true', VERSION: '3.10'}}]},
+  gate: {'runs-on': 'ubuntu-latest', needs: ['build'], steps: [{run: 'true'}]},
 }};
 test('serializes YAML deterministically without coercing strings or expressions', () => {
-  const yaml=emitYaml(workflow);
-  assert.equal(emitYaml(workflow),yaml);
-  assert.match(yaml,/^jobs:\n  build:\n    runs-on: ubuntu-latest\n    steps:\n      - name: compile\n/m,'idiomatic block style with unquoted plain keys');
-  assert.match(yaml,/VERSION: "3\.10"/);
-  assert.match(yaml,/FLAG: "true"/);
-  assert.match(yaml,/echo "hello"\n\s+exit 0/);
+  const yaml = emitYaml(workflow);
+  assert.equal(emitYaml(workflow), yaml);
+  assert.match(yaml, /^jobs:\n {2}build:\n {4}runs-on: ubuntu-latest\n {4}steps:\n {6}- name: compile\n/m, 'idiomatic block style with unquoted plain keys');
+  assert.match(yaml, /VERSION: "3\.10"/);
+  assert.match(yaml, /FLAG: "true"/);
+  assert.match(yaml, /echo "hello"\n\s+exit 0/);
   assert.equal(expression('github.sha'), '${{ github.sha }}');
-  assert.throws(()=>expression('foo }} bar'),/expression/);
+  assert.throws(() => expression('foo }} bar'), /expression/);
 });
-test('rejects graph cycles, unknown references and invalid steps',()=>{
-  assert.doesNotThrow(()=>validateWorkflow(workflow));
-  const clone=()=>structuredClone(workflow);
-  let w=clone(); w.jobs.build.needs=['gate']; assert.throws(()=>validateWorkflow(w),/cycle/i);
-  w=clone(); w.jobs.gate.needs=['missing']; assert.throws(()=>validateWorkflow(w),/missing/);
-  w=clone(); w.jobs.build.steps=[{run:'true',uses:'a/b@v1'}]; assert.throws(()=>validateWorkflow(w),/exactly one/);
-  w=clone(); w.jobs.build.steps=[{id:'foo',run:'true'},{id:'foo',run:'true'}]; assert.throws(()=>validateWorkflow(w),/duplicate/i);
+test('rejects graph cycles, unknown references and invalid steps', () => {
+  assert.doesNotThrow(() => validateWorkflow(workflow));
+  const clone = () => structuredClone(workflow);
+  let w = clone(); w.jobs.build.needs = ['gate']; assert.throws(() => validateWorkflow(w), /cycle/i);
+  w = clone(); w.jobs.gate.needs = ['missing']; assert.throws(() => validateWorkflow(w), /missing/);
+  w = clone(); w.jobs.build.steps = [{run: 'true', uses: 'a/b@v1'}]; assert.throws(() => validateWorkflow(w), /exactly one/);
+  w = clone(); w.jobs.build.steps = [{id: 'foo', run: 'true'}, {id: 'foo', run: 'true'}]; assert.throws(() => validateWorkflow(w), /duplicate/i);
 });
 test('strings that YAML 1.1 or 1.2 parsers could coerce survive a round trip unchanged', () => {
   const tricky = ['on', 'off', 'yes', 'no', 'y', 'N', 'true', 'False', 'null', '~', '', ' padded ', '3.10', '0755', '0x1F', '1e3', '1_000', '1:20', '2026-12-04', '.inf', '.NaN', '- item', '#hash', 'a: b', '*alias', '&anchor', '!tag', '%directive', '@at', '`tick', '{x}', '[x]', '"quoted"', "'single'", 'tab\there', 'trailing\n', 'two\n\nblank', '\nleading', 'line\r\nending', '${{ github.sha }}', 'ünïcödé'];

@@ -44,7 +44,7 @@ export function inspectRepository(root: string): Discovery {
     const tex = readdirSync(root).filter(p => p.endsWith('.tex'));
     if (tex.length) {
         profiles.push('latex-paper');
-        evidence.push('Top-level TeX sources: ' + tex.sort().join(', '));
+        evidence.push('Top-level TeX sources: ' + tex.toSorted().join(', '));
     }
     if (has('package.json') && !profiles.length) {
         profiles.push('typescript-npm');

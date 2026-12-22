@@ -11,7 +11,7 @@ test('expressions follow GitHub semantics for literals, comparison and logical o
   assert.equal(evaluate("needs.a.outputs.run == 'true' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')", ctx), true);
   assert.equal(evaluate("needs.missing.result == 'success'", ctx), false);
   assert.equal(evaluate("false && 'x' || 'y'", ctx), 'y');
-  assert.equal(evaluate("!(1 == 2)", ctx), true);
+  assert.equal(evaluate('!(1 == 2)', ctx), true);
   assert.equal(evaluate("contains('hello', 'ELL') && startsWith(github.ref, 'refs/') && endsWith('a.yml', '.YML')", ctx), true);
   assert.equal(evaluate("format('{0}-{1}', 'a', 2)", ctx), 'a-2');
   assert.deepEqual(JSON.parse(evaluate('toJSON(needs)', ctx)), ctx.needs);
@@ -124,13 +124,13 @@ test('artifacts uploaded by one job can be downloaded by a dependent job', () =>
 });
 
 test('runs only for events and refs selected by the workflow triggers', () => {
-  const text = `name: t\non:\n  push: {branches: ['**']}\n  pull_request: {}\njobs:\n  j: {runs-on: u, steps: [{run: 'true'}]}\n`;
+  const text = 'name: t\non:\n  push: {branches: [\'**\']}\n  pull_request: {}\njobs:\n  j: {runs-on: u, steps: [{run: \'true\'}]}\n';
   assert.equal(simulate(text, { event: 'push', ref: 'refs/heads/feature/x' }).triggered, true);
   assert.equal(simulate(text, { event: 'push', ref: 'refs/tags/v1.0.0' }).triggered, false);
   assert.deepEqual(simulate(text, { event: 'push', ref: 'refs/tags/v1.0.0' }).jobs, {});
   assert.equal(simulate(text, { event: 'pull_request', ref: 'refs/pull/1/merge' }).triggered, true);
   assert.equal(simulate(text, { event: 'schedule' }).triggered, false);
-  const tags = `name: t\non: {push: {tags: ['v*'], branches-ignore: ['wip/*']}}\njobs:\n  j: {runs-on: u, steps: [{run: 'true'}]}\n`;
+  const tags = 'name: t\non: {push: {tags: [\'v*\'], branches-ignore: [\'wip/*\']}}\njobs:\n  j: {runs-on: u, steps: [{run: \'true\'}]}\n';
   assert.equal(simulate(tags, { event: 'push', ref: 'refs/tags/v2' }).triggered, true);
   assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a' }).triggered, false);
   assert.equal(simulate(tags, { event: 'push', ref: 'refs/heads/wip/a/b' }).triggered, true, '* does not cross /');

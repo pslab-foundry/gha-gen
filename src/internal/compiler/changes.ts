@@ -8,7 +8,12 @@ export function selectValidation(files: unknown, ignore: readonly string[]): boo
     function ignored(p: unknown): boolean {
         return typeof p === 'string' && ignore.some(pattern => pattern.endsWith('/**') ? p.startsWith(pattern.slice(0, -2)) : p === pattern);
     }
-    return files.some(f => typeof f !== 'object' || f === null || !ignored(f.filename) || (f.status === 'renamed' && typeof f.previous_filename !== 'string') || (f.previous_filename !== undefined && !ignored(f.previous_filename)));
+    return (files as unknown[]).some(entry => {
+        if (typeof entry !== 'object' || entry === null)
+            return true;
+        const f = entry as { filename?: unknown; status?: unknown; previous_filename?: unknown };
+        return !ignored(f.filename) || (f.status === 'renamed' && typeof f.previous_filename !== 'string') || (f.previous_filename !== undefined && !ignored(f.previous_filename));
+    });
 }
 // Writes a Markdown digest to the job summary and the log: a heading with the outcome, then one grid per stage
 // (rows: component and platform; columns: variant) from the downloaded task records, and the jobs without tasks.
@@ -43,7 +48,7 @@ export function dispatcher(raw: unknown): Job | undefined {
         return;
     const c = object(raw, 'changes');
     keys(c, ['ignore'], 'changes');
-    const ignore = strings(c.ignore, 'ignore patterns').map(p => {
+    const ignore = strings(c['ignore'], 'ignore patterns').map(p => {
         const plain = p.endsWith('/**') ? p.slice(0, -3) : p;
         if (!/^[A-Za-z0-9_.-][A-Za-z0-9_./-]*$/.test(plain) || plain === '.' || plain.split('/').includes('..') || plain.startsWith('.github/') || plain === '.github' || /^gha\.config\.(json|ya?ml)$/.test(plain))
             throw new Error(`Invalid ignore pattern: ${p}`);
@@ -69,7 +74,7 @@ export function requireValidation(job: Job): Job {
 }
 /** Node reads the script from a quoted heredoc, so it stays readable in the generated script file. */
 // A team pull request's run defers to the run of its branch push, which validates the same commits.
-const deferred = `if (process.env.TEAM==="true") { const out="## CI ⏭ validated on push\\n\\nThis pull request comes from a branch of this repository: the branch push run validates it."; console.log(out); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,out+"\\n"); process.exit(0); }`;
+const deferred = 'if (process.env.TEAM==="true") { const out="## CI ⏭ validated on push\\n\\nThis pull request comes from a branch of this repository: the branch push run validates it."; console.log(out); require("node:fs").appendFileSync(process.env.GITHUB_STEP_SUMMARY,out+"\\n"); process.exit(0); }';
 export const gateCommand = (withDispatcher: boolean, deferrable = false): string => `node - <<'JS'\n${deferrable ? deferred + '\n' : ''}${withDispatcher ? gateScript : ordinaryGateScript}\nJS`;
 /** True in a run started by a pull request from a branch of the repository itself (not a fork). */
 export const teamPullRequest = "github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository";

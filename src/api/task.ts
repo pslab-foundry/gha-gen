@@ -34,7 +34,7 @@ export interface LogicalTask {
     /** Stage the task belongs to; defaults to `test`. Jobs never mix stages. */
     readonly stage?: Stage;
     /** Component id, in repositories with several components. */
-    readonly component?: string;
+    readonly component?: string | undefined;
     /** Set when the task is one of per-platform replicas: its runner is part of its identity. */
     readonly platform?: boolean;
     readonly variant?: Variant;

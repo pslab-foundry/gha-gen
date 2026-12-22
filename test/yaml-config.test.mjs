@@ -55,4 +55,3 @@ test('reserved prototype keys survive parsing and are rejected by validation', (
   assert.ok(Object.hasOwn(parsed.options, '__proto__'));
   assert.throws(() => compile(parsed), /reserved key/);
 });
-

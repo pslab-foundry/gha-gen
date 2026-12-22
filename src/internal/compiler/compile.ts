@@ -31,16 +31,17 @@ export interface Compilation {
 }
 const jobKeys = ['name', 'runs-on', 'needs', 'if', 'strategy', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
 const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
-function reorder<T extends object>(value: T, order: readonly string[]): T {
+/** `value` with its keys in `order` and its undefined values dropped. */
+function reorder<T extends object>(value: { readonly [K in keyof T]?: T[K] | undefined }, order: readonly string[]): T {
     const entries = Object.entries(value).filter(([, v]) => v !== undefined);
     const rank = (k: string) => (order.indexOf(k) + order.length + 1) % (order.length + 1);
-    return Object.fromEntries(entries.sort(([a], [b]) => rank(a) - rank(b))) as T;
+    return Object.fromEntries(entries.toSorted(([a], [b]) => rank(a) - rank(b))) as T;
 }
 const nonEmpty = <T extends object>(map: T | undefined): T | undefined => map && Object.keys(map).length ? map : undefined;
 /** Concrete runner images; conventional key order for review; drop defaults that GitHub rejects or that add noise (empty env/with, working-directory '.'). */
 function conventional(jobs: Readonly<Record<string, Job>>): Record<string, Job> {
-    const step = (s: Step): Step => reorder({ ...s, env: nonEmpty(s.env), with: nonEmpty(s.with), 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys);
-    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder({ ...job, 'runs-on': resolveRunner(job['runs-on']), steps: job.steps.map(step) }, jobKeys)]));
+    const step = (s: Step): Step => reorder<Step>({ ...s, env: nonEmpty(s.env), with: nonEmpty(s.with), 'working-directory': s['working-directory'] === '.' ? undefined : s['working-directory'] }, stepKeys);
+    return Object.fromEntries(Object.entries(jobs).map(([id, job]) => [id, reorder<Job>({ ...job, 'runs-on': resolveRunner(job['runs-on']), steps: job.steps.map(step) }, jobKeys)]));
 }
 /** Branch glob filters for push triggers (`*` within a path segment, `**` across segments); `source` keeps the glob. */
 function pushFilters(v: unknown, fallback: readonly string[]): { source: string; test(branch: string): boolean }[] {
@@ -64,51 +65,51 @@ export const builtinModules: readonly EcosystemModule[] = [gradleModule, pythonM
 /** One summary per phase (the gate's, the release's): setup-gradle adds none unless a step asks for one. */
 function quiet(jobs: Record<string, Job>): Record<string, Job> {
     const step = (s: Step): Step => s.uses?.startsWith('gradle/actions/setup-gradle@') ? { ...s, with: { 'add-job-summary': 'never', ...s.with } } : s;
-    return Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, j.steps ? { ...j, steps: j.steps.map(step) } : j]));
+    return Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, { ...j, steps: j.steps.map(step) }]));
 }
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
     keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
-    if (config.schemaVersion !== 1)
+    if (config['schemaVersion'] !== 1)
         throw new Error('Unsupported schemaVersion; expected 1');
-    const catalog = object(config.actions ?? {}, 'actions');
+    const catalog = object(config['actions'] ?? {}, 'actions');
     const overrides: Record<string, string> = {};
     for (const [key, value] of Object.entries(catalog))
         overrides[key] = string(value, 'action');
     const action = actionResolver(overrides);
-    const execution = object(config.execution ?? {}, 'execution');
+    const execution = object(config['execution'] ?? {}, 'execution');
     keys(execution, ['strategy', 'failFast', 'buildFirst', 'cancelSuperseded', 'timeoutMinutes', 'timeouts', 'groups', 'expectedFailures'], 'execution');
-    const expectedFailures = strings(execution.expectedFailures, 'execution expectedFailures', []);
-    const groups = Object.fromEntries(Object.entries(object(execution.groups ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
-    const cancelSuperseded = boolean(execution.cancelSuperseded, 'cancelSuperseded', true);
-    const timeout = execution.timeoutMinutes;
+    const expectedFailures = strings(execution['expectedFailures'], 'execution expectedFailures', []);
+    const groups = Object.fromEntries(Object.entries(object(execution['groups'] ?? {}, 'execution groups')).map(([g, globs]) => [g, strings(globs, `execution groups ${g}`)]));
+    const cancelSuperseded = boolean(execution['cancelSuperseded'], 'cancelSuperseded', true);
+    const timeout = execution['timeoutMinutes'];
     if (timeout !== undefined && (typeof timeout !== 'number' || !Number.isInteger(timeout) || timeout < 1 || timeout > 360))
         throw new Error('timeoutMinutes must be an integer in 1..360');
-    const timeouts = Object.entries(object(execution.timeouts ?? {}, 'execution timeouts')).map(([glob, minutes]) => {
+    const timeouts = Object.entries(object(execution['timeouts'] ?? {}, 'execution timeouts')).map(([glob, minutes]) => {
         if (typeof minutes !== 'number' || !Number.isInteger(minutes) || minutes < 1 || minutes > 360)
             throw new Error(`execution timeouts ${glob}: expected an integer in 1..360`);
         return { glob, minutes };
     });
-    const strategy = choice(execution.strategy, 'strategy', ['parallel', 'by-runtime', 'compact', 'matrix'] as const, 'by-runtime');
-    const failFast = boolean(execution.failFast, 'failFast');
-    const buildFirst = boolean(execution.buildFirst, 'buildFirst', true);
-    const branches = object(config.branches ?? {}, 'branches');
+    const strategy = choice(execution['strategy'], 'strategy', ['parallel', 'by-runtime', 'compact', 'matrix'] as const, 'by-runtime');
+    const failFast = boolean(execution['failFast'], 'failFast');
+    const buildFirst = boolean(execution['buildFirst'], 'buildFirst', true);
+    const branches = object(config['branches'] ?? {}, 'branches');
     keys(branches, ['stable', 'push'], 'branches');
-    const stable = branchList(branches.stable);
-    const release = config.release === undefined ? undefined : object(config.release, 'release');
-    const releaseBranches = release?.branches === undefined ? [] : branchList(release.branches);
+    const stable = branchList(branches['stable']);
+    const release = config['release'] === undefined ? undefined : object(config['release'], 'release');
+    const releaseBranches = release?.['branches'] === undefined ? [] : branchList(release['branches']);
     // Other branches are validated by their pull requests; validating their pushes too would run everything twice.
     // Validating every branch push and only external pull requests runs each change once; `all` validates every pull request, so pushes default to the branches that deliver.
-    const external = choice(config.pullRequests, 'pullRequests', ['external', 'all'] as const, 'external') === 'external';
-    const push = pushFilters(branches.push, external ? ['**'] : [...new Set([...stable, ...releaseBranches])]);
+    const external = choice(config['pullRequests'], 'pullRequests', ['external', 'all'] as const, 'external') === 'external';
+    const push = pushFilters(branches['push'], external ? ['**'] : [...new Set([...stable, ...releaseBranches])]);
     if (external && !push.some(p => p.source === '**'))
         throw new Error('branches.push must include "**" when pullRequests is external: a pull request from an unlisted branch would be validated by neither run. Set pullRequests: all to validate pull requests instead');
     for (const [kind, list] of [['stable', stable], ['release', releaseBranches]] as const)
         for (const b of list)
             if (!push.some(p => p.test(b)))
                 throw new Error(`${kind} branch ${b} is not matched by branches.push, so it could never be delivered`);
-    const components: Record<string, unknown> = config.components !== undefined ? object(config.components, 'components') : { project: { profile: config.profile, options: config.options } };
-    if (config.components !== undefined && (config.profile !== undefined || config.options !== undefined))
+    const components: Record<string, unknown> = config['components'] !== undefined ? object(config['components'], 'components') : { project: { profile: config['profile'], options: config['options'] } };
+    if (config['components'] !== undefined && (config['profile'] !== undefined || config['options'] !== undefined))
         throw new Error('Choose profile/options or components, not both');
     if (!Object.keys(components).length)
         throw new Error('At least one component required');
@@ -118,11 +119,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         id(name, 'component id');
         const c = object(raw, 'component');
         keys(c, ['profile', 'path', 'options'], 'component');
-        const profile = string(c.profile, 'profile');
+        const profile = string(c['profile'], 'profile');
         const mod = modules.filter(m => m.profiles.includes(profile));
         if (mod.length !== 1)
             throw new Error(`Unknown or ambiguous profile: ${profile}`);
-        const context: ModuleContext = { id: name, path: path(c.path, 'component path'), profile, options: object(c.options ?? {}, 'options'), action };
+        const context: ModuleContext = { id: name, path: path(c['path'], 'component path'), profile, options: object(c['options'] ?? {}, 'options'), action };
         infos[name] = { profile, path: context.path };
         tasks.push(...mod[0]!.contribute(context));
     }
@@ -162,23 +163,23 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const reserved = ['gate', 'docs', 'pages', 'release', 'release-summary', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
-    const docs = documentationJobs(config.documentation, stable, action);
+    const docs = documentationJobs(config['documentation'], stable, action);
     if (docs.build) {
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(docs.build)))
             throw new Error('Documentation validation must not request secrets');
         const buildJobs = plan.jobs.filter(j => j.tasks.some(t => t.stage === 'build')).map(j => j.id);
-        jobs.docs = buildFirst && buildJobs.length ? { ...docs.build, needs: buildJobs } : docs.build;
+        jobs['docs'] = buildFirst && buildJobs.length ? { ...docs.build, needs: buildJobs } : docs.build;
     }
-    const managed = release?.managed === true ? managedRelease(config.release, stable, jobs, infos, action) : undefined;
-    if (release && release.managed !== undefined && typeof release.managed !== 'boolean')
+    const managed = release?.['managed'] === true ? managedRelease(config['release'], stable, jobs, infos, action) : undefined;
+    if (release && release['managed'] !== undefined && typeof release['managed'] !== 'boolean')
         throw new Error('release managed: expected boolean');
-    if (!managed && release?.publish !== undefined)
+    if (!managed && release?.['publish'] !== undefined)
         throw new Error('release publish requires a managed semantic-release (managed: true)');
-    const delivery = managed ? managed.job : releaseJob(config.release, stable, jobs, action);
+    const delivery = managed ? managed.job : releaseJob(config['release'], stable, jobs, action);
     for (const key of Object.keys(managed?.calls ?? {}))
         if (Object.hasOwn(jobs, key))
             throw new Error(`Job ${key} collides with a publication job`);
-    const dispatch = dispatcher(config.changes);
+    const dispatch = dispatcher(config['changes']);
     // Team pull requests skip validation; with a dispatcher, skipping it skips every job that requires it.
     const unlessTeam = (job: Job): Job => {
         const condition = job.if?.startsWith('${{ ') ? job.if.slice(4, -3).trim() : job.if;
@@ -187,7 +188,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (dispatch) {
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = requireValidation(job);
-        jobs.dispatch = external ? unlessTeam(dispatch) : dispatch;
+        jobs['dispatch'] = external ? unlessTeam(dispatch) : dispatch;
     }
     else if (external)
         for (const [key, job] of Object.entries(jobs))
@@ -211,25 +212,25 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     // Matrix job names hold matrix expressions, which the gate cannot evaluate, so task jobs are named from their tasks.
     const names = Object.fromEntries(needs.filter(k => k !== 'dispatch').map(k => { const p = plan.jobs.find(j => j.id === k); return [k, p ? jobName(p.tasks, naming) : jobs[k]!.name ?? k]; }));
     const gate: Job = { name: external ? expression(`(${teamPullRequest}) && 'Gate · on push' || 'Gate'`) : 'Gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
-            // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
-            { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
-            { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(grid), JOBS: JSON.stringify(names), ...(external ? { TEAM: expression(teamPullRequest) } : {}) }, run: gateCommand(Boolean(dispatch), external) },
-        ] };
-    jobs.gate = gate;
+        // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
+        { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
+        { name: 'All required jobs succeeded', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), REPORTS: `${expression('runner.temp')}/gha-gen-reports`, TASKS: JSON.stringify(grid), JOBS: JSON.stringify(names), ...(external ? { TEAM: expression(teamPullRequest) } : {}) }, run: gateCommand(Boolean(dispatch), external) },
+    ] };
+    jobs['gate'] = gate;
     if (delivery)
-        jobs.release = dispatch ? requireValidation(delivery) : delivery;
+        jobs['release'] = dispatch ? requireValidation(delivery) : delivery;
     if (docs.deploy)
-        jobs.pages = dispatch ? requireValidation(docs.deploy) : docs.deploy;
+        jobs['pages'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
     // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
     const triggers: Record<string, YamlValue> = { push: { branches: push.map(p => p.source) }, pull_request: {}, workflow_dispatch: {} };
-    if (boolean(config.mergeQueue, 'mergeQueue'))
-        triggers.merge_group = {};
-    if (config.scheduled !== undefined)
-        triggers.schedule = [{ cron: string(config.scheduled, 'scheduled cron') }];
+    if (boolean(config['mergeQueue'], 'mergeQueue'))
+        triggers['merge_group'] = {};
+    if (config['scheduled'] !== undefined)
+        triggers['schedule'] = [{ cron: string(config['scheduled'], 'scheduled cron') }];
     // A newer commit supersedes a pull request or a non-stable branch; runs of branches that deliver always finish.
     const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
     const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
-    const workflow: Workflow = { name: string(config.name, 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(jobs)), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
+    const workflow: Workflow = { name: string(config['name'], 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(jobs)), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
     const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet(w.jobs as Record<string, Job>)) }]));
     for (const w of Object.values(workflows))
