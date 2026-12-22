@@ -42,10 +42,12 @@ secrets [--file F] [--stub] [--set]
 timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
+--script-width N overrides scripts.width (default 80): one-line commands longer than N by more than a tenth
+become scripts under .github/scripts (diff, check, generate and the other commands that generate files).
 Configuration is trusted repository YAML (or JSON). Generated workflows are committed.
 `;
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, expand: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, expand: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, 'script-width': { type: 'string' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -88,7 +90,10 @@ async function main(): Promise<number> {
     if (values.config === undefined && existing.length !== 1)
         throw new Error(existing.length ? `Multiple configuration files (${existing.join(', ')}); choose one with --config` : `No configuration file; expected one of ${configurationFiles.join(', ')}`);
     const configPath = resolve(root, values.config ?? existing[0]!);
-    const config = parseConfiguration(readFileSync(configPath, 'utf8'), configPath);
+    const parsed = parseConfiguration(readFileSync(configPath, 'utf8'), configPath), width = values['script-width'];
+    if (width !== undefined && !/^[1-9]\d*$/.test(width))
+        throw new Error('--script-width must be a positive integer');
+    const config: Configuration = width === undefined ? parsed : { ...parsed, scripts: { ...parsed.scripts, width: Number(width) } };
     if (cmd === 'ui') {
         const port = Number(values.port ?? '4173');
         if (!Number.isInteger(port) || port < 0 || port > 65535)

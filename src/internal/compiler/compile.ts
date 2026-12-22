@@ -67,11 +67,21 @@ function quiet(jobs: Record<string, Job>): Record<string, Job> {
     const step = (s: Step): Step => s.uses?.startsWith('gradle/actions/setup-gradle@') ? { ...s, with: { 'add-job-summary': 'never', ...s.with } } : s;
     return Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, { ...j, steps: j.steps.map(step) }]));
 }
+/** The width above which (by more than a tenth) one-line commands become scripts. */
+export function scriptWidth(config: Configuration): number {
+    const scripts = object(config.scripts ?? {}, 'scripts');
+    keys(scripts, ['width'], 'scripts');
+    const width = scripts['width'] ?? 80;
+    if (typeof width !== 'number' || !Number.isInteger(width) || width < 1)
+        throw new Error('scripts.width must be a positive integer');
+    return width;
+}
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
-    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate'], 'configuration');
+    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate', 'scripts'], 'configuration');
     if (config['schemaVersion'] !== 1)
         throw new Error('Unsupported schemaVersion; expected 1');
+    scriptWidth(input);
     const catalog = object(config['actions'] ?? {}, 'actions');
     const overrides: Record<string, string> = {};
     for (const [key, value] of Object.entries(catalog))

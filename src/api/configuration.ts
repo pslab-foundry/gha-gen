@@ -74,6 +74,8 @@ export interface Configuration {
     /** `external` (default): validate pull requests from forks only; `all`: every pull request. */
     readonly pullRequests?: 'external' | 'all';
     readonly release?: ReleaseConfig;
+    /** Commands moved to `.github/scripts`: one-line bash commands longer than `width` (80) by more than a tenth. */
+    readonly scripts?: { readonly width?: number };
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
     readonly changes?: {

@@ -3,10 +3,11 @@ import { isCallJob } from '../../api/workflow.js';
 /** Kebab-case file stem from an id or name. */
 const stem = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'script';
 /**
- * Move every multi-line bash script of the workflow into `.github/scripts/*.sh`, one file per distinct script,
- * and check out those files in jobs that would otherwise not have them. Other shells keep inline scripts.
+ * Move every multi-line bash script of the workflow into `.github/scripts/*.sh`, and every one-line command longer
+ * than `width` by more than a tenth, one file per distinct script, and check out those files in jobs that would
+ * otherwise not have them. Other shells keep inline scripts.
  */
-export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string): { workflow: Workflow; scripts: Record<string, string> } {
+export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string, width = 80): { workflow: Workflow; scripts: Record<string, string> } {
     const files: Record<string, string> = { ...scripts };
     const byContent = new Map(Object.entries(files).map(([p, text]) => [text, p]));
     const file = (text: string, name: string): string => {
@@ -21,7 +22,8 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
         return path;
     };
     // Script files are not evaluated as expressions, so text with expressions (e.g. matrix values) stays inline.
-    const multiline = (text: unknown): text is string => typeof text === 'string' && text.trim().includes('\n') && !text.includes('${{');
+    const long = (text: string): boolean => text.trim().includes('\n') || text.trim().length > Math.floor(width * 1.1);
+    const multiline = (text: unknown): text is string => typeof text === 'string' && long(text) && !text.includes('${{');
     const jobs: Record<string, Job | CallJob> = {};
     for (const [id, job] of Object.entries(workflow.jobs)) {
         if (isCallJob(job)) {

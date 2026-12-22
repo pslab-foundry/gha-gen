@@ -1,5 +1,5 @@
 import type { Configuration, EcosystemModule } from '../../api/configuration.js';
-import { compile } from '../compiler/compile.js';
+import { compile, scriptWidth } from '../compiler/compile.js';
 import { emitYaml } from '../model/yaml.js';
 import { pinnedVersions } from '../compiler/catalog.js';
 import { object } from '../compiler/input.js';
@@ -43,7 +43,7 @@ export function generateFiles(config: Configuration, modules?: readonly Ecosyste
     let scripts: Record<string, string> = { ...compilation.scripts };
     // Scripts are shared across workflows: identical scripts get one file.
     for (const [file, raw] of Object.entries({ 'ci.yml': compilation.workflow, ...compilation.workflows })) {
-        const result = externalize(raw, scripts, checkout);
+        const result = externalize(raw, scripts, checkout, scriptWidth(config));
         files[`.github/workflows/${file}`] = generatedHeader + pinComments(emitYaml(result.workflow));
         scripts = { ...scripts, ...result.scripts };
         for (const [path, script] of Object.entries(result.scripts))
