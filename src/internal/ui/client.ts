@@ -119,7 +119,8 @@ const pointers = new Map<number, [number, number]>();
 let moved = 0, pinch: { distance: number; mid: [number, number] } | undefined, pressed: string | undefined;
 const targetOf = (e: Event): Element => e.target as Element;
 canvas.addEventListener('pointerdown', e => {
-    if (targetOf(e).closest('#zoom, #details') || e.button !== 0)
+    // Controls over the canvas keep their clicks: capturing the pointer would send them to the canvas.
+    if (targetOf(e).closest('#zoom, #details, #stale') || e.button !== 0)
         return;
     canvas.setPointerCapture(e.pointerId);
     pointers.set(e.pointerId, [e.clientX, e.clientY]);
