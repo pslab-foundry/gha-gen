@@ -1,6 +1,7 @@
 import { createServer } from 'node:http';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import { readFileSync, writeFileSync } from 'node:fs';
+import { isIP } from 'node:net';
 import { basename } from 'node:path';
 import { parseDocument } from 'yaml';
 import { compile } from '../compiler/compile.js';
@@ -63,7 +64,11 @@ function text(value: unknown): string {
 const modules = new Map(['ui/client.js', 'ui/logic.js', 'graph/levels.js'].map(m => [`/${m}`, readFileSync(new URL(`../${m}`, import.meta.url), 'utf8')]));
 /** Host as written in URLs: IPv6 addresses in brackets. */
 const name = (host: string): string => host.includes(':') ? `[${host}]` : host;
+/** The host name of a Host header, without port or IPv6 brackets. */
+const hostOf = (header: string): string => header.replace(/:\d+$/, '').replace(/^\[(.*)\]$/, '$1');
 const body = async (req: IncomingMessage): Promise<unknown> => {
+    // Decoded as a stream, so that a character split across chunks survives.
+    req.setEncoding('utf8');
     let text = '';
     for await (const chunk of req) {
         text += String(chunk);
@@ -85,8 +90,10 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
     const server = createServer((req, res) => {
         const address = server.address();
         const own = typeof address === 'object' && address ? ['127.0.0.1', 'localhost', '[::1]', name(host)].map(h => `${h}:${address.port}`) : [];
-        // Off loopback, any machine of the network reaches the server directly, so host names guard nothing.
-        const trusted = !loopback || own.includes(req.headers.host ?? '');
+        // Off loopback, it answers to addresses and to the name it was given (SSH tunnels reach it as localhost). A
+        // DNS-rebinding page can only send a host name of its own, so other names are refused there too.
+        const named = hostOf(req.headers.host ?? '');
+        const trusted = loopback ? own.includes(req.headers.host ?? '') : isIP(named) > 0 || named === 'localhost' || named === host;
         // Only this page may call the API: other sites can neither name this host (DNS rebinding) nor post JSON without a preflight.
         if (!trusted || (req.method === 'POST' && !(req.headers['content-type'] ?? '').startsWith('application/json'))) { send(res, 403, { error: 'Forbidden' }); return; }
         // A base to parse the path with, never fetched.
