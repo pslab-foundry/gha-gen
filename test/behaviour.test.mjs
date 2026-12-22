@@ -51,7 +51,7 @@ test('every reference workflow succeeds on a stable-branch push when all tools s
     });
     for (const [job, result] of Object.entries(results(run))) {
       if (job === 'release' && config.release?.provider === 'timestamp' && bashMajor < 4) continue; // needs bash >= 4
-      assert.equal(result, 'success', `${name}: job ${job}\n${failureLog(run)}`);
+      assert.equal(result, job === 'release-dry-run' ? 'skipped' : 'success', `${name}: job ${job}\n${failureLog(run)}`);
     }
   }
 });
@@ -61,9 +61,19 @@ test('on pull requests every validation job runs, while release, publication and
     const run = simulateConfig(config, { event: 'pull_request', ref: 'refs/pull/1/merge' });
     const r = results(run);
     assert.equal(r['gate'], 'success', `${name}\n${failureLog(run)}`);
-    const privileged = job => ['release', 'release-summary', 'pages'].includes(job) || job.startsWith('publish-');
+    const privileged = job => ['release', 'release-dry-run', 'release-summary', 'pages'].includes(job) || job.startsWith('publish-');
     for (const [job, result] of Object.entries(r)) assert.equal(result, privileged(job) ? 'skipped' : 'success', `${name}: ${job}`);
   }
+});
+
+test('pushes to other branches preview the release instead of making it', () => {
+  const self = referenceConfigs().find(c => c.config.release?.dryRun);
+  assert.ok(self, 'a reference configuration previews releases');
+  const run = simulateConfig(self.config, { event: 'push', ref: 'refs/heads/develop' });
+  const r = results(run);
+  assert.equal(r['release-dry-run'], 'success', failureLog(run));
+  assert.equal(r['release'], 'skipped');
+  assert.ok(run.calls.some(c => /semantic-release --dry-run --no-ci --branches develop$/.test(c)), run.calls.filter(c => /semantic/.test(c)).join('\n'));
 });
 
 const python = (extra = {}) => ({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.10', '3.11', '3.12'], coverage: false }, ...extra });
