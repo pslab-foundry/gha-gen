@@ -54,3 +54,9 @@ test('the configuration schema accepts the version property of Gradle publicatio
   assert.ok(validate(with_({ ...gradle, versionProperty: 'forceVersion' })), JSON.stringify(validate.errors));
   assert.equal(validate(with_({ ...gradle, versionProperty: 'x y' })), false);
 });
+
+test('the configuration schema accepts the script width', () => {
+  const base = { schemaVersion: 1, profile: 'generic' };
+  assert.ok(validate({ ...base, scripts: { width: 120 } }), JSON.stringify(validate.errors));
+  for (const width of [0, 'wide', 1.5]) assert.equal(validate({ ...base, scripts: { width } }), false, String(width));
+});

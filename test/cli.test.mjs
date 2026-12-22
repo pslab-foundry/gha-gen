@@ -32,3 +32,16 @@ test('CLI discovers YAML configuration and rejects ambiguous configuration files
   const ambiguous = run(root, 'check'); assert.equal(ambiguous.status, 1); assert.match(ambiguous.stderr, /multiple configuration files/i);
   assert.equal(run(root, 'check', '--config', 'gha.config.json').status, 1); assert.equal(run(root, 'generate', '--config', 'gha.config.json').status, 0);
 });
+
+test('--script-width overrides the configured script width for generate, diff and check', t => {
+  const root = mkdtempSync(join(tmpdir(), 'gha-cli-')); t.after(() => rmSync(root, {recursive: true, force: true}));
+  const command = `echo ${'x'.repeat(95)}`;
+  writeFileSync(join(root, 'gha.config.yaml'), `schemaVersion: 1\nprofile: generic\noptions:\n  commands: ['${command}']\n`);
+  assert.equal(run(root, 'generate', '--script-width', '200').status, 0);
+  assert.match(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'), new RegExp(`run: ${command}`), 'kept inline');
+  assert.equal(run(root, 'check', '--script-width', '200').status, 0);
+  assert.equal(run(root, 'check').status, 1, 'the configured width (80) would move it to a script');
+  assert.match(run(root, 'diff').stdout, /\.github\/scripts\//);
+  const bad = run(root, 'check', '--script-width', 'wide');
+  assert.equal(bad.status, 1); assert.match(bad.stderr, /--script-width/);
+});

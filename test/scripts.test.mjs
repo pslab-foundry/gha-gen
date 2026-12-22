@@ -57,3 +57,18 @@ test('scripts are reconciled like other managed files and removed when obsolete'
   const next = reconcile(dir, generateFiles({ schemaVersion: 1, profile: 'generic', options: { commands: ['echo one'] } }));
   assert.ok(next.changes.some(c => c.path === script && c.kind === 'delete'));
 });
+
+const generic = (command, scripts) => ({ schemaVersion: 1, profile: 'generic', options: { commands: [command] }, ...(scripts ? { scripts } : {}) });
+const runs = files => Object.values(parse(files[workflow]).jobs).flatMap(job => (job.steps ?? []).map(s => s.run)).filter(Boolean);
+const command = n => `echo ${'x'.repeat(n - 5)}`;
+
+test('one-line commands longer than the script width (80, with a tenth of tolerance) become scripts', () => {
+  assert.equal(command(100).length, 100);
+  const long = generateFiles(generic(command(100)));
+  assert.ok(Object.values(long).some(text => text.includes(command(100))) && !runs(long).includes(command(100)), 'a long command moves to a script');
+  assert.ok(runs(generateFiles(generic(command(88)))).includes(command(88)), 'within the tolerance it stays inline');
+  assert.ok(runs(generateFiles(generic(command(100), { width: 120 }))).includes(command(100)), 'the width is configurable');
+  assert.ok(runs(generateFiles(generic(command(30), { width: 20 }))).every(r => r !== command(30)));
+  const expression = `echo \${{ github.sha }} ${'x'.repeat(100)}`;
+  assert.ok(runs(generateFiles(generic(expression))).includes(expression), 'commands with expressions stay inline');
+});
