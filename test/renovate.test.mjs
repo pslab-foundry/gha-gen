@@ -24,3 +24,10 @@ test('Renovate tracks every catalog pin by release tag and digest', () => {
 test('Renovate tracks SHA-pinned setup actions in the self-hosting configuration', () => {
   assert.deepEqual(captures('gha.config.yaml').map(({ depName, currentValue }) => [depName, currentValue]), [['astral-sh/setup-uv', 'v10.4.0']]);
 });
+
+test('Renovate updates only action pins in this repository\'s generated workflows, and ignores the lock', () => {
+  const rule = renovate.packageRules.find(r => r.enabled === false && r.matchManagers?.includes('github-actions'));
+  assert.deepEqual(rule?.matchDepTypes.toSorted(), ['github-runner', 'uses-with']);
+  assert.ok(rule.matchFileNames.includes('.github/workflows/ci.yml'));
+  assert.deepEqual(renovate.ignorePaths, ['.github/gha-gen.lock.yaml']);
+});

@@ -45,3 +45,15 @@ test('the Renovate configuration is reconciled like any managed file', t => {
   writeFileSync(join(other, path), '{}');
   assert.throws(() => reconcile(other, generateFiles(config)), /unmanaged/i);
 });
+
+test('Renovate updates only action pins in generated workflows: runtime versions and runners come from the configuration', () => {
+  const release = { ...config, branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, publish: { npmjs: { type: 'command', command: 'echo publish' } } } };
+  const files = generateFiles(release);
+  const rules = body(files[path]).packageRules.filter(r => r.enabled === false);
+  assert.equal(rules.length, 1);
+  assert.deepEqual(rules[0].matchManagers, ['github-actions']);
+  assert.deepEqual(rules[0].matchDepTypes.toSorted(), ['github-runner', 'uses-with'], 'action pins stay updatable');
+  assert.deepEqual(rules[0].matchFileNames, Object.keys(files).filter(p => p.startsWith('.github/workflows/')).toSorted(), 'only the generated workflows');
+  const custom = body(generateFiles({ ...release, renovate: { packageRules: [{ matchPackageNames: ['x'], automerge: true }] } })[path]).packageRules;
+  assert.ok(custom.some(r => r.enabled === false) && custom.some(r => r.automerge), 'packageRules of the configuration are added to it');
+});
