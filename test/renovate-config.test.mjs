@@ -30,6 +30,11 @@ test('the Renovate configuration can be disabled or have top-level settings repl
   assert.deepEqual(custom.extends, ['config:best-practices']);
   assert.equal(custom.automerge, true);
   assert.ok(custom.customManagers.length);
+  const mine = { customType: 'regex', managerFilePatterns: ['/^x$/'], matchStrings: ['x'], datasourceTemplate: 'npm' };
+  const added = body(generateFiles({ ...config, renovate: { customManagers: [mine] } })[path]);
+  assert.deepEqual(added.customManagers.at(-1), mine, 'custom managers come after gha-gen\'s own');
+  assert.ok(added.customManagers.length > 1);
+  assert.throws(() => generateFiles({ ...config, renovate: { customManagers: {} } }), /customManagers must be a list/);
   for (const bad of ['yes', [], { __proto__: null, constructor: 1 }])
     assert.throws(() => generateFiles({ ...config, renovate: bad }), /renovate/);
 });
