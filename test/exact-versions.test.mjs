@@ -100,3 +100,40 @@ test('regeneration follows the configuration when it fixes a version or changes 
   const again = bumped(t, node(['22']), latest, newer);
   assert.deepEqual(regenerate(again, node(['24'])), [latestReleases.node['24']], 'a new release line wins');
 });
+
+const later = (version, part) => version.split('.').map((n, i) => i === part ? String(Number(n) + 7) : i > part ? '0' : n).join('.');
+
+test('a version added or removed beside a bumped release does not stop regeneration from keeping it', t => {
+  const latest = latestReleases.node['22'], newer = later(latest, 2);
+  for (const strategy of ['parallel', 'compact']) {
+    const at = versions => ({ ...node(versions), execution: { strategy } });
+    // Renovate and gha-gen both move 22.20.0, while the configuration adds a line.
+    const dir = bumped(t, at(['22.20.0']), '22.20.0', newer);
+    assert.deepEqual(regenerate(dir, at(['22', '24'])).toSorted(), [newer, latestReleases.node['24']].toSorted(), strategy);
+    assert.deepEqual(regenerate(dir, at(['22'])), [newer], strategy);
+  }
+});
+
+test('regeneration undoes a bump that the configuration no longer allows, even when gha-gen\'s release is unchanged', t => {
+  const latest = latestReleases.node['22'];
+  assert.deepEqual(regenerate(bumped(t, node(['22']), latest, later(latest, 2)), node([latest])), [latest], 'pinned to the release gha-gen had written');
+  assert.deepEqual(regenerate(bumped(t, node(['22']), latest, later(latest, 1)), node([latest.split('.').slice(0, 2).join('.')])), [latest], 'narrowed to its minor line');
+});
+
+test('a release shared by an open and a fixed version follows the fixed one', t => {
+  const latest = latestReleases.node['22'];
+  assert.deepEqual(regenerate(bumped(t, node(['22', latest]), latest, later(latest, 2)), node(['22', latest])), [latest, latest]);
+});
+
+/** What Renovate does with a release of `dep`: the settings of the last matching rules win. */
+const effective = (rules, dep, value) => Object.assign({}, ...rules.filter(r => r.matchDepNames?.includes(dep) && (!r.matchCurrentValue || new RegExp(r.matchCurrentValue.slice(1, -1)).test(value))));
+const renovateRules = config => JSON.parse(generateFiles(config)['.github/renovate.json5'].split('\n').filter(l => !l.startsWith('//')).join('\n')).packageRules;
+
+test('Renovate leaves alone releases gha-gen did not resolve, and gives shared releases the strictest constraint', () => {
+  const latest = latestReleases.node['22'], minor = latest.split('.').slice(0, 2).join('.');
+  const pinned = { ...node(['22']), options: { ...node(['22']).options, setup: [{ uses: 'actions/setup-node@v6', with: { 'node-version': '20.10.0' } }] } };
+  assert.equal(effective(renovateRules(pinned), 'node', '20.10.0').enabled, false, 'a setup step pin');
+  assert.equal(effective(renovateRules(pinned), 'node', latest).enabled, true);
+  assert.equal(effective(renovateRules(node(['22', latest])), 'node', latest).enabled, false, 'open 22 and fixed 22.y.z share a release');
+  assert.equal(effective(renovateRules(node(['22', minor])), 'node', latest).allowedVersions, `/^${minor.replace('.', '\\.')}\\./`, 'open 22 and 22.y share a release');
+});
