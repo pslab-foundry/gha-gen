@@ -25,7 +25,7 @@ test('graph prints a Mermaid flowchart of workflows, stages and jobs by default 
   assert.doesNotMatch(out, /digraph/);
   assert.match(out, /subgraph wf_ci\["📄 ci\.yml · CI\/CD"\]/);
   assert.match(out, /subgraph wf_ci__Test\["🧪 Test"\]/);
-  assert.match(out, /job_ci__test_windows\("⚙️ Windows 2025<br>Python 3\.13–3\.14<br>▸ \d+ steps"\)/, 'jobs are rounded cards that tell what expanding them shows');
+  assert.match(out, /job_ci__test_windows\("⚙️ Windows 2025<br>Python 3\.13–3\.14<br>⏱ wave 2<br>▸ \d+ steps"\)/, 'jobs are rounded cards that tell when they run and what expanding them shows');
   assert.match(out, /^  classDef stage_Test /m, 'stages have their own colours');
   assert.match(out, /^  class [\w,]*job_ci__test_windows[\w,]* stage_Test$/m);
   assert.match(out, /job_ci__test_ubuntu --> job_ci__gate/);
@@ -86,4 +86,13 @@ test('--expand opens one block by one level and --expand on an open block collap
   const step = ok(graph(t, python, '--detail', 'physical,+steps', '--expand', 'job_ci__build__s1'));
   assert.match(step, /job_ci__build__s1\["🧩 Set up uv<br>astral-sh\/setup-uv@v[\d.]+<br>enable-cache: true/, 'a step opens onto its action and inputs');
   assert.doesNotMatch(step, /job_ci__test_ubuntu__s1\["[^"]*enable-cache/);
+});
+
+test('graph shows which jobs run in parallel: their wave, and matrix jobs as stacked cards with their cell count', t => {
+  const out = ok(graph(t, fileURLToPath(new URL('../examples/matrix.yaml', import.meta.url))));
+  assert.match(out, /job_ci__build_jvm\("⚙️ jvm<br>⏱ wave 1<br>▸ 3 steps"\)/);
+  assert.match(out, /job_ci__test_jvm\("⚙️ jvm<br>[^"]*<br>⏱ wave 2 · ×4 in parallel<br>▸ 3 steps"\)/);
+  assert.match(out, /job_ci__gate\("⚙️ Gate<br>⏱ wave 3<br>/);
+  assert.match(out, /^  job_ci__test_jvm@\{ shape: procs \}$/m, 'matrix jobs are stacked cards');
+  assert.doesNotMatch(out, /job_ci__gate@\{/);
 });

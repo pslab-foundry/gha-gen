@@ -64,6 +64,40 @@ test('ui saves the configuration and optionally regenerates the workflows', asyn
   assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), changed, 'invalid configurations are not saved');
 });
 
+test('ui regenerates the workflows from the edited configuration without saving it', async t => {
+  const { root, post } = await start(t);
+  const r = await post('api/save', { yaml: config.replace('echo hello', 'echo what-if'), config: false, generate: true });
+  assert.equal(r.status, 200, await r.clone().text());
+  assert.equal((await r.json()).saved, undefined);
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config);
+  assert.match(readFileSync(join(root, '.github/workflows/ci.yml'), 'utf8'), /echo what-if/);
+});
+
+test('ui offers the configuration schema, so that unset keys show with their defaults, and unsets keys', async t => {
+  const { url, post } = await start(t);
+  const { schema } = await (await fetch(new URL('api/state', url))).json();
+  assert.equal(schema.properties.execution.properties.strategy.default, 'by-runtime');
+  assert.equal(schema.properties.mergeQueue.default, false);
+  assert.deepEqual(schema.properties.branches.properties.stable.default, ['master', 'main']);
+  const r = await (await post('api/render', { yaml: config + 'mergeQueue: true\n', set: { path: ['mergeQueue'], delete: true } })).json();
+  assert.equal(r.error, undefined);
+  assert.equal(r.config.mergeQueue, undefined);
+  assert.match(r.yaml, /# my comment/);
+});
+
+test('ui compares execution strategies by their jobs, runners, waves and peak parallelism', async t => {
+  const { post } = await start(t);
+  const yaml = readFileSync(new URL('../examples/matrix.yaml', import.meta.url), 'utf8');
+  const r = await (await post('api/render', { yaml })).json();
+  assert.equal(r.error, undefined);
+  assert.deepEqual(Object.keys(r.compare), ['parallel', 'by-runtime', 'compact', 'matrix']);
+  assert.deepEqual(r.stats, r.compare.matrix, 'the configured strategy');
+  for (const s of Object.values(r.compare)) for (const k of ['jobs', 'runners', 'waves', 'peak']) assert.equal(typeof s[k], 'number', JSON.stringify(s));
+  assert.ok(r.compare.matrix.jobs < r.compare.parallel.jobs, 'matrix jobs gather cells');
+  assert.equal(r.compare.matrix.runners, r.compare.parallel.runners, 'but run as many runners');
+  assert.equal(r.compare.matrix.waves, 3);
+});
+
 test('ui refuses cross-site requests', async t => {
   const { root, url, post } = await start(t);
   // A DNS-rebinding page reaches the port under its own host name.
