@@ -6,6 +6,7 @@ import { parse, stringify } from 'yaml';
 import { generateFiles } from '../dist/api/index.js';
 import { simulate, simulateGenerated } from './support/simulator.mjs';
 import { referenceConfigs } from './support/configs.mjs';
+import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
 const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
 const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
@@ -84,14 +85,14 @@ test('a failing suite fails its grouped job and the gate, but independent suites
   assert.equal(run.jobs['test-ubuntu'].result, 'failure');
   // The gate's grid reports each suite of the grouped job.
   assert.match(run.jobs.gate.summary, /\| Ubuntu 26\.04 \| ❌ \| ✅ \| ✅ \|/);
-  assert.ok(run.calls.includes('uv run --locked --python 3.12 poe test'));
+  assert.ok(run.calls.includes(`uv run --locked --python ${latestReleases.python['3.12']} poe test`));
   assert.equal(run.jobs['gate'].result, 'failure');
   assert.equal(run.jobs.release.result, 'skipped');
 });
 
 test('failFast stops the remaining suites of a job after the first failure', () => {
   const run = simulateConfig(python({ execution: { failFast: true } }), { commands: failOn310 });
-  assert.ok(!run.calls.some(c => c.includes('--python 3.12 poe test')), run.calls.join('\n'));
+  assert.ok(!run.calls.some(c => c.includes(`--python ${latestReleases.python['3.12']} poe test`)), run.calls.join('\n'));
   assert.equal(run.jobs['gate'].result, 'failure');
 });
 
