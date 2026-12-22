@@ -2,10 +2,14 @@ import { createHash, randomUUID } from 'node:crypto';
 import { lstatSync, readFileSync, realpathSync, mkdirSync, writeFileSync, renameSync, unlinkSync } from 'node:fs';
 import { join, resolve, dirname } from 'node:path';
 import { deflateRawSync, inflateRawSync } from 'node:zlib';
+import { parse, stringify } from 'yaml';
 import type { ChangePlan, FileChange } from '../../api/reconciliation.js';
 import { headerFor } from './files.js';
 import { merge3 } from './merge.js';
-const lockPath = '.github/gha-gen.lock.json';
+const lockPath = '.github/gha-gen.lock.yaml';
+/** Lock of gha-gen 2.3 and earlier: read when there is no YAML lock, and replaced by it. */
+const legacyLockPath = '.github/gha-gen.lock.json';
+const parseLock = (raw: string): unknown => parse(raw, { version: '1.2', schema: 'core', uniqueKeys: true });
 const version = (JSON.parse(readFileSync(new URL('../../../package.json', import.meta.url), 'utf8')) as {
     version: string;
 }).version;
@@ -26,7 +30,7 @@ function managedPath(path: string): void {
         throw new Error(`Invalid managed path: ${path}`);
 }
 function safeTarget(root: string, relative: string): string {
-    if (relative !== lockPath)
+    if (relative !== lockPath && relative !== legacyLockPath)
         managedPath(relative);
     let target = root;
     const parts = relative.split('/');
@@ -82,10 +86,10 @@ function loadLock(raw: string | null): Lock {
         return { files: result, actions: {}, bases: new Map() };
     let lock: unknown;
     try {
-        lock = JSON.parse(raw);
+        lock = parseLock(raw);
     }
     catch {
-        throw new Error('Invalid managed-file lock JSON');
+        throw new Error('Invalid managed-file lock YAML');
     }
     if (typeof lock !== 'object' || lock === null || !('schemaVersion' in lock) || lock.schemaVersion !== 1 || !('files' in lock) || typeof lock.files !== 'object' || lock.files === null || Array.isArray(lock.files))
         throw new Error('Invalid managed-file lock schema');
@@ -139,7 +143,8 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
         if (!text.startsWith(headerFor(p)))
             throw new Error(`Missing generated header for ${p}`);
     }
-    const oldLock = read(root, lockPath), { files: old, actions: oldActions, bases } = loadLock(oldLock);
+    const oldLock = read(root, lockPath), legacyLock = read(root, legacyLockPath);
+    const { files: old, actions: oldActions, bases } = loadLock(oldLock ?? legacyLock);
     const paths = [...new Set([...old.keys(), ...Object.keys(files)])].sort();
     const changes: FileChange[] = [], conflicts: string[] = [];
     for (const p of paths) {
@@ -173,9 +178,11 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
     const lock = { schemaVersion: 1, generatorVersion: version, files: Object.fromEntries(sorted.map(p => [p, hash(normalize(files[p]!))])), actions: Object.fromEntries(sorted.map(p => [p, actionRefs(files[p]!)])) };
     const plain = JSON.stringify({ ...lock, bases: Object.fromEntries(sorted.map(p => [p, files[p]!])) });
     // An equivalent lock is kept byte for byte, whatever the local zlib's encoding of the bases.
-    const same = oldLock !== null && (() => { const parsed = JSON.parse(oldLock) as Record<string, unknown>; return JSON.stringify({ ...parsed, bases: Object.fromEntries(bases) }) === plain; })();
-    const newLock = same ? oldLock : JSON.stringify({ ...lock, bases: Object.fromEntries(sorted.map(p => [p, encode(files[p]!)])) }, null, 2) + '\n';
+    const same = oldLock !== null && (() => { const parsed = parseLock(oldLock) as Record<string, unknown>; return JSON.stringify({ ...parsed, bases: Object.fromEntries(bases) }) === plain; })();
+    const newLock = same ? oldLock : stringify({ ...lock, bases: Object.fromEntries(sorted.map(p => [p, encode(files[p]!)])) }, { lineWidth: 0 });
     changes.push(change(lockPath, oldLock, newLock));
+    if (legacyLock !== null)
+        changes.push(change(legacyLockPath, legacyLock, null));
     return { root, changes, conflicts };
 }
 /** Apply a preflighted plan. Check all snapshots again; individual replacements are atomic. */

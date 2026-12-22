@@ -89,6 +89,10 @@ Goal: a deterministic, language-independent CI/CD compiler for GitHub Actions, w
 ## M8 — Lifecycle
 - [x] Generate/diff/check with managed-file ownership, conflicts and obsolete-file removal
 - [x] Plan/explain/graph/inspect/init CLI
+  - [x] YAML by default: `init`, `plan`/`inspect` output and the managed-file lock (JSON locks migrate)
+  - [x] Mermaid graph with logical/physical presets and stage, workflow, job, step and action levels
+  - [x] Local explorer UI: interactive graph, what-if configuration edits, save and regenerate
+  - [x] Explorer compares execution strategies, shows parallel waves and matrix cells, and offers unset keys with their defaults
 - [ ] Action catalog and pinned overrides; automatic update and migration tooling
   - [x] Central version catalog and explicit ref overrides
   - [x] SHA-pinned catalog with release-tag comments; maintainer script verifies tag-to-SHA pins and refreshes action metadata

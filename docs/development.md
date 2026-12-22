@@ -9,6 +9,7 @@ npm run format          # fix what ESLint can, formatting included
 npm run bugfind         # tsc type-check with the strictest flags
 npm test
 npm run test:coverage   # c8 coverage of src/, child processes included, in coverage/
+npm run test:e2e        # the explorer in Chrome (playwright-core; needs Chrome and network access for Mermaid)
 npm run static-checks   # lint and bugfind
 npm run install-hooks   # local Git hooks (npm ci installs them too); uninstall-hooks removes them
 npm run generate

@@ -10,15 +10,26 @@ import type { Configuration } from './api/configuration.js';
 import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, generateFiles, inspectRepository, parseConfiguration, reconcile } from './api/index.js';
 import type { HistoricJob } from './api/index.js';
 import { configurationFiles } from './internal/configuration/reader.js';
-import { jobParts, namingFor, stageRank } from './internal/compiler/naming.js';
+import { detailLevels, mermaid } from './internal/graph/mermaid.js';
+import { serveUi } from './internal/ui/server.js';
 import { describeUses, parseEnvFile, referencedSecrets, stubEnvFile } from './internal/secrets/secrets.js';
 const help = `gha-gen <command> [--root DIR] [--config FILE]
 
-init [--profile NAME]  Write a new configuration (gha.config.json, or YAML via --config gha.config.yaml); never overwrite
-inspect               Detect candidate profiles and evidence
-plan                  Print logical-to-physical allocation as JSON
+init [--profile NAME]  Write a new configuration (gha.config.yaml, or JSON via --config gha.config.json); never overwrite
+inspect               Detect candidate profiles and evidence (YAML)
+plan                  Print logical-to-physical allocation as YAML
 explain               Explain job grouping and dependencies
-graph                 Export the physical workflow graph (DOT)
+graph [--detail D]    Print the workflows as a Mermaid flowchart. D lists presets and levels, each optionally
+                      prefixed with + or - (default physical): presets logical (stages, workflows) and physical
+                      (workflows, stages, jobs); levels stages, workflows, jobs, steps, actions (with their inputs).
+                      E.g. --detail physical,+steps,+actions or --detail logical,+jobs.
+                      --expand ID,... opens those blocks one level deeper (or closes open ones); a closed
+                      block's id is the one on its line of the output
+ui [--host H] [--port N]
+                      Serve an explorer of the graph, with what-if edits of the configuration that can be
+                      saved, and the workflows regenerated (default 127.0.0.1:4173; port 0 picks a free one).
+                      --host 0.0.0.0 serves every interface, e.g. on a machine reached over ssh: anyone on
+                      its network can then edit the configuration (ssh -L 4173:127.0.0.1:4173 avoids that)
 validate [--actionlint] [--zizmor]  Validate compiled workflows
 render                Print generated YAML to stdout
 diff                  Preview managed-file changes (no writes)
@@ -31,32 +42,10 @@ secrets [--file F] [--stub] [--set]
 timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of ci.yml (needs an authenticated gh)
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
-Configuration is trusted repository YAML or JSON. Generated workflows are committed.
+Configuration is trusted repository YAML (or JSON). Generated workflows are committed.
 `;
-/** DOT graph of the workflow: one cluster per stage, nodes labelled with what their cluster does not say, the gate as a diamond. */
-function graph(c: ReturnType<typeof compile>): string {
-    const q = JSON.stringify;
-    const naming = namingFor(c.tasks);
-    const lines = ['digraph workflow {', '  rankdir=LR;'];
-    const clusters = new Map<string, string[]>();
-    for (const job of [...c.plan.jobs].sort((a, b) => stageRank(a.tasks[0]!) - stageRank(b.tasks[0]!))) {
-        const { stage, parts, note } = jobParts(job.tasks, naming);
-        const label = (parts.length ? parts.join('\\n') : stage) + note;
-        clusters.set(stage, [...clusters.get(stage) ?? [], `    ${q(job.id)} [label=${q(label).replaceAll('\\\\', '\\')}];`]);
-    }
-    for (const [stage, nodes] of clusters)
-        lines.push(`  subgraph ${q('cluster_' + stage.toLowerCase().replace(/[^a-z0-9]+/g, '_'))} {`, `    label=${q(stage)};`, ...nodes, '  }');
-    for (const [id, job] of Object.entries(c.workflow.jobs))
-        if (!c.plan.jobs.some(j => j.id === id))
-            lines.push(`  ${q(id)} [label=${q(id === 'gate' ? 'Gate' : job.name ?? id)}${id === 'gate' ? ', shape=diamond' : ''}];`);
-    for (const [id, job] of Object.entries(c.workflow.jobs))
-        for (const n of job.needs ?? [])
-            lines.push(`  ${q(n)} -> ${q(id)};`);
-    return [...lines, '}'].join('\n');
-}
-
 async function main(): Promise<number> {
-    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
+    const { positionals, values } = parseArgs({ allowPositionals: true, options: { root: { type: 'string', default: '.' }, config: { type: 'string' }, profile: { type: 'string' }, detail: { type: 'string' }, expand: { type: 'string' }, port: { type: 'string' }, host: { type: 'string', default: '127.0.0.1' }, runs: { type: 'string' }, overwrite: { type: 'boolean' }, file: { type: 'string', default: '.env' }, stub: { type: 'boolean' }, set: { type: 'boolean' }, actionlint: { type: 'boolean' }, zizmor: { type: 'boolean' }, help: { type: 'boolean', short: 'h' }, version: { type: 'boolean', short: 'v' } } });
     if (values.version) {
         console.log((JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')) as {
             version: string;
@@ -74,7 +63,7 @@ async function main(): Promise<number> {
     if (cmd === 'secrets')
         return secrets(root, resolve(root, values.file), { stub: values.stub === true, set: values.set === true });
     if (cmd === 'inspect') {
-        console.log(JSON.stringify(inspectRepository(root), null, 2));
+        process.stdout.write(emitYaml(inspectRepository(root)));
         return 0;
     }
     if (cmd === 'init') {
@@ -87,7 +76,7 @@ async function main(): Promise<number> {
             throw new Error(`Unknown profile: ${profile}`);
         if (existing.length)
             throw new Error(`Configuration already exists: ${existing.join(', ')}`);
-        const configPath = resolve(root, values.config ?? 'gha.config.json');
+        const configPath = resolve(root, values.config ?? 'gha.config.yaml');
         const options = profile === 'generic' ? { commands: ['echo configure-me'] } : discovery.options[profile];
         const config: Configuration = { schemaVersion: 1, profile, ...(options ? { options } : {}) };
         const text = /\.ya?ml$/i.test(configPath) ? stringify(config) : JSON.stringify(config, null, 2) + '\n';
@@ -100,13 +89,23 @@ async function main(): Promise<number> {
         throw new Error(existing.length ? `Multiple configuration files (${existing.join(', ')}); choose one with --config` : `No configuration file; expected one of ${configurationFiles.join(', ')}`);
     const configPath = resolve(root, values.config ?? existing[0]!);
     const config = parseConfiguration(readFileSync(configPath, 'utf8'), configPath);
+    if (cmd === 'ui') {
+        const port = Number(values.port ?? '4173');
+        if (!Number.isInteger(port) || port < 0 || port > 65535)
+            throw new Error('--port must be an integer in 0..65535');
+        const host = values.host;
+        if (!['127.0.0.1', 'localhost', '::1'].includes(host))
+            console.error(`warning: serving on ${host}: anyone who can reach it can change ${configPath} and the workflows`);
+        serveUi(root, configPath, host, port, url => { console.log(`gha-gen explorer at ${url} (Ctrl+C to stop)`); });
+        return 0;
+    }
     const compilation = compile(config);
     switch (cmd) {
         case 'render':
             process.stdout.write(emitYaml(compilation.workflow));
             return 0;
         case 'plan':
-            console.log(JSON.stringify(compilation.plan, null, 2));
+            process.stdout.write(emitYaml(compilation.plan));
             return 0;
         case 'explain': {
             console.log(`${compilation.tasks.length} logical tasks → ${compilation.plan.jobs.length} validation jobs (${compilation.plan.strategy}); ${Object.keys(compilation.workflow.jobs).length} total workflow jobs.`);
@@ -115,7 +114,7 @@ async function main(): Promise<number> {
             return 0;
         }
         case 'graph': {
-            console.log(graph(compilation));
+            process.stdout.write(mermaid(compilation, detailLevels(values.detail), new Set(values.expand?.split(',').map(s => s.trim()).filter(Boolean))).text);
             return 0;
         }
         case 'validate': {

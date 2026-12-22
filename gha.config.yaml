@@ -13,8 +13,8 @@ options:
   os: [ubuntu-latest, windows-latest, macos-latest]
   # Every supported LTS line from the engines minimum up; new LTS lines join on regeneration.
   versions: ['lts>=22']
-  # Once, before the tests: lint (ESLint), bugfind (strict tsc) and the build.
-  build: [lint, bugfind, build]
+  # Once, before the tests: lint (ESLint), bugfind (strict tsc), the build, and the explorer's end-to-end tests in Chrome.
+  build: [lint, bugfind, build, 'test:e2e']
   scripts: [test, check]
   # Ubuntu with the oldest version measures coverage instead, summarized in the run summary.
   coverage: test:coverage

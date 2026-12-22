@@ -53,13 +53,18 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' }}
         run: npm run build
         shell: bash
+      - name: Test:e2e
+        id: task_0_5
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && steps.task_0_4.outcome == 'success' }}
+        run: npm run test:e2e
+        shell: bash
       - name: Report
         if: "!cancelled()"
         run: bash .github/scripts/report-task.sh
         shell: bash
         env:
           TASK: build
-          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && steps.task_0_4.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && steps.task_0_4.outcome == 'success' && steps.task_0_5.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
