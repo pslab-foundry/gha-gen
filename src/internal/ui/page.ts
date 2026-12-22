@@ -117,7 +117,7 @@ export const page = String.raw`<!DOCTYPE html>
 <div id="app">
   <aside id="side">
     <section><h2>⚖️ Execution strategies</h2><table id="compare"></table>
-      <p class="note">How each strategy would run CI: jobs, runners (each matrix cell takes one), waves (jobs that wait for one another), and peak runners at once. Click a row to try it.</p></section>
+      <p class="note">How each strategy would run CI: jobs, runners (each matrix cell takes one), waves (jobs that wait for one another), and the runners of the widest wave. Click a row to try it.</p></section>
     <section><h2>🧪 What if… <label class="check" title="Keys absent from the configuration, shown with their defaults"><input type="checkbox" id="show-defaults" checked> unset keys</label></h2><div id="form"></div></section>
     <section><h2 id="file">📝 Configuration</h2><textarea id="yaml" spellcheck="false" aria-label="Configuration YAML"></textarea></section>
     <section id="actions">

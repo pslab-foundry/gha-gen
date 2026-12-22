@@ -7,7 +7,8 @@ import type { FieldType, Schema, Stats, View } from './logic.js';
 type Key = string | number;
 interface Edit { readonly path: readonly Key[]; readonly value?: unknown; readonly delete?: true }
 interface Rendered {
-    readonly yaml: string;
+    /** Missing from some errors. */
+    readonly yaml?: string;
     readonly error?: string;
     readonly config: unknown;
     readonly mermaid: string;
@@ -105,6 +106,8 @@ const centre = (): [number, number] => {
 };
 const zoom = (factor: number, [px, py] = centre()): void => { apply(zoomAt(view, px, py, factor)); };
 canvas.addEventListener('wheel', e => {
+    if (targetOf(e).closest('#details'))
+        return;
     e.preventDefault();
     const b = canvas.getBoundingClientRect();
     // Trackpad pinches arrive as wheel events with ctrlKey; plain scrolling pans, like GitHub's run graph.
@@ -244,7 +247,7 @@ async function update(options: UpdateOptions = {}): Promise<void> {
     }
     if (id !== sequence)
         return;
-    if (yaml.value !== r.yaml && document.activeElement !== yaml)
+    if (r.yaml !== undefined && yaml.value !== r.yaml && document.activeElement !== yaml)
         yaml.value = r.yaml;
     if (r.error) {
         status(`⚠️ ${r.error}`, 'error');
@@ -342,6 +345,15 @@ function select(id: string, toggle: boolean): void {
     }
 }
 
+/**
+ * Edits apply to the configuration the server last answered with, so they wait for one another: otherwise an edit made
+ * before the previous one is answered would be sent without it, and lost.
+ */
+let edits = Promise.resolve();
+function edit(options: UpdateOptions): void {
+    edits = edits.then(() => update(options));
+}
+
 // ---- Toolbar -----------------------------------------------------------------------------------------------------
 for (const level of levels) {
     const button = Object.assign(document.createElement('button'), { id: `level-${level}`, textContent: `${icons[level]} ${level}`, title: `Show ${level}` });
@@ -388,12 +400,12 @@ function node(key: string, declared: Schema, value: unknown, present: boolean, p
     const reset = present && !required
         ? [element('button', { className: 'reset', type: 'button', textContent: '×', title: `Unset ${id}: fall back to the default`, onclick: e => {
                 e.preventDefault();
-                void update({ set: { path, delete: true } });
+                edit({ set: { path, delete: true } });
             } })]
         : [];
     if (f.type === 'group') {
         const group = element('details', { className: `field-group${present ? '' : ' default'}`, open: opened.get(id) ?? (present && path.length < 2) },
-            element('summary', { textContent: key + (Array.isArray(f.shown) ? ` [${f.shown.length}]` : ''), title: hint }), ...entries(f.schema, f.shown, path));
+            element('summary', { textContent: key + (Array.isArray(f.shown) ? ` [${f.shown.length}]` : ''), title: hint }, ...reset), ...entries(f.schema, f.shown, path));
         group.ontoggle = () => opened.set(id, group.open);
         return group;
     }
@@ -403,8 +415,8 @@ function node(key: string, declared: Schema, value: unknown, present: boolean, p
     const control = inputFor(f.type, f.schema, f.shown, f.fallback, present ? value : undefined);
     control.dataset['path'] = id;
     control.onchange = () => {
-        const edit = parse(f.type, control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked : control.value);
-        void update({ set: { path, ...edit } });
+        const change = parse(f.type, control instanceof HTMLInputElement && control.type === 'checkbox' ? control.checked : control.value);
+        edit({ set: { path, ...change } });
     };
     return element('label', { className: `field${present ? '' : ' default'}`, title: hint }, name, control, ...reset);
 }
@@ -420,7 +432,7 @@ function inputFor(type: FieldType, schema: Schema, shown: unknown, fallback: unk
 input('show-defaults').onchange = () => $('form').classList.toggle('hide-defaults', !input('show-defaults').checked);
 
 // ---- Strategies: how parallel CI would be under each -------------------------------------------------------------
-const columns = [['jobs', 'Jobs in the CI workflows'], ['runners', 'Runners, one per job or matrix cell'], ['waves', 'Waves: the longest chain of jobs waiting for one another'], ['peak', 'Most runners at once']] as const;
+const columns = [['jobs', 'Jobs in the CI workflows'], ['runners', 'Runners, one per job or matrix cell'], ['waves', 'Waves: the longest chain of jobs waiting for one another'], ['widest', 'Runners in the widest wave; jobs taking unequal times can overlap more']] as const;
 function comparison(r: Rendered): void {
     const fewest = best(r.compare);
     $('compare').replaceChildren(
@@ -429,8 +441,8 @@ function comparison(r: Rendered): void {
             const row = element('tr', { className: name === r.strategy ? 'current' : '', title: `Try execution.strategy: ${name}` },
                 element('td', { textContent: name }), ...'error' in s
                     ? [element('td', { className: 'error', colSpan: 4, textContent: s.error })]
-                    : columns.map(([c]) => element('td', { textContent: String(s[c]), className: c !== 'peak' && s[c] === fewest[c] ? 'best' : '' })));
-            row.onclick = () => { void update({ set: { path: ['execution', 'strategy'], value: name }, draw: true, refit: true }); };
+                    : columns.map(([c]) => element('td', { textContent: String(s[c]), className: c !== 'widest' && s[c] === fewest[c] ? 'best' : '' })));
+            row.onclick = () => { edit({ set: { path: ['execution', 'strategy'], value: name }, draw: true, refit: true }); };
             return row;
         })));
 }
@@ -444,6 +456,7 @@ $('yaml').addEventListener('input', () => {
 interface Saved { readonly saved?: string; readonly changed: readonly string[]; readonly error?: string }
 async function save(generate: boolean, config: boolean): Promise<void> {
     message(generate ? 'Regenerating the workflows…' : 'Saving…');
+    await edits;
     const [ok, r] = await post<Saved>('api/save', { yaml: $('yaml', HTMLTextAreaElement).value, generate, config });
     if (!ok) {
         message(`⚠️ ${r.error ?? 'Not saved'}`, 'error');
