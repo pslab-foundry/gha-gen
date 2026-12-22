@@ -261,7 +261,8 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         ? {
                 name: 'Release · dry run', 'runs-on': runner, needs: ['gate'],
                 if: expression(`github.event_name == 'push' && ${branches.map(b => `github.ref != 'refs/heads/${b}'`).join(' && ')}`),
-                permissions: { contents: 'read' },
+                // semantic-release checks with `git push --dry-run` that it could push, even in a dry run, which pushes nothing.
+                permissions: { contents: 'write' },
                 steps: [
                     { ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } },
                     node,
