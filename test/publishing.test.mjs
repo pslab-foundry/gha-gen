@@ -180,7 +180,7 @@ test('a managed release can dry-run on other branches, computing the next releas
   const job = r.workflow.jobs['release-dry-run'];
   assert.ok(job, Object.keys(r.workflow.jobs).join(', '));
   assert.deepEqual(job.needs, ['gate']);
-  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.deepEqual(job.permissions, { contents: 'write' }, 'semantic-release checks that it may push, even in a dry run');
   assert.match(job.if, /github\.event_name == 'push'/);
   assert.match(job.if, /github\.ref != 'refs\/heads\/main'/, 'release branches release for real');
   const step = job.steps.find(s => /semantic-release/.test(s.run ?? ''));
