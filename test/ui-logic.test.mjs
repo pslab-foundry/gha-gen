@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { best, blockOf, field, fit, label, parse, resolve, shapeOf, summary, wheelZoom, zoomAt } from '../dist/internal/ui/logic.js';
+import { best, blockOf, field, fit, label, parse, resolve, shapeOf, highlight, summary, wheelZoom, zoomAt } from '../dist/internal/ui/logic.js';
 
 const schema = JSON.parse(readFileSync(new URL('../schemas/config.schema.json', import.meta.url), 'utf8'));
 const prop = (...path) => path.reduce((s, k) => resolve(schema, s).properties[k], schema);
@@ -92,4 +92,33 @@ test('the strategy table marks the fewest jobs, runners and waves', () => {
   const compare = { parallel: { jobs: 15, runners: 15, waves: 3, widest: 12 }, matrix: { jobs: 7, runners: 15, waves: 3, widest: 12 }, broken: { error: 'x' } };
   assert.deepEqual(best(compare), { jobs: 7, runners: 15, waves: 3 });
   assert.equal(summary(compare.matrix), '7 jobs · 15 runners · 3 waves · 12 in the widest wave');
+});
+
+test('YAML is highlighted, with run blocks as Bash, and its text is escaped and kept whole', () => {
+  const text = [
+    '# CI <job>',
+    'name: "Build & test"',
+    'timeout-minutes: 30',
+    'if: ${{ github.event_name == \'push\' }}',
+    'steps:',
+    '  - run: |',
+    '      # set up',
+    '      if [ -n "$TOKEN" ]; then echo ${HOME} \'x\'; fi',
+    '    env: {CI: true}',
+    '  - with:',
+    '      script: |',
+    '        not bash: $X',
+  ].join('\n');
+  const html = highlight(text);
+  const strip = h => h.replaceAll(/<[^>]+>/g, '').replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+  assert.equal(strip(html), text, 'only markup is added');
+  assert.doesNotMatch(html, /<job>/, 'text is escaped');
+  for (const [kind, token] of [
+    ['comment', '# CI &lt;job&gt;'], ['key', 'name'], ['string', '"Build &amp; test"'], ['literal', '30'], ['expr', '${{ github.event_name == \'push\' }}'],
+    ['key', 'run'], ['comment', '# set up'], ['keyword', 'if'], ['string', '"$TOKEN"'], ['variable', '${HOME}'], ['string', '\'x\''], ['keyword', 'fi'],
+    ['key', 'env'], ['literal', 'true'], ['key', 'script'],
+  ]) assert.ok(html.includes(`<span class="hl-${kind}">${token}</span>`), `${kind}: ${token}`);
+  assert.ok(html.includes('hl-key">env</span>'), 'the block ends where its indentation does');
+  assert.doesNotMatch(html, /hl-variable">\$X/, 'only run blocks are Bash');
+  assert.ok(html.includes('<span class="hl-block">        not bash: $X</span>'), 'other block scalars are text');
 });

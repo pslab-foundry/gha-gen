@@ -185,3 +185,18 @@ test('optional groups of keys can be unset from the form', { skip }, async t => 
   await page.waitForFunction(() => !/^execution:/m.test(document.querySelector('#yaml').value));
   assert.equal(await page.textContent('#compare tr.current td'), 'by-runtime');
 });
+
+test('YAML is coloured in the block details and in the editor, which still edits', { skip }, async t => {
+  const { page } = await open(t);
+  await click(page, 'job_ci__test_jvm');
+  await page.waitForSelector('#details-yaml .hl-key');
+  assert.ok(await page.$('#details-yaml .hl-keyword, #details-yaml .hl-variable'), 'run blocks are Bash');
+  assert.ok(await page.$('#yaml-colours .hl-key'), 'the editor is coloured');
+  await page.click('#yaml');
+  await page.keyboard.press('ControlOrMeta+End');
+  await page.keyboard.type('\n# typed here');
+  await page.waitForSelector('#yaml-colours .hl-comment:text-is("# typed here")');
+  assert.match(await yaml(page), /# typed here$/);
+  const colour = sel => page.$eval(sel, e => getComputedStyle(e).color);
+  assert.notEqual(await colour('#details-yaml .hl-key'), await colour('#details-yaml'), 'keys stand out');
+});
