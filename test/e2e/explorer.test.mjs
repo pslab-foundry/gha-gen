@@ -208,7 +208,7 @@ test('the scripts a block runs are shown under its YAML, coloured', { skip }, as
   assert.deepEqual(await page.$$eval('#details-scripts .script h4', hs => hs.map(h => h.textContent)), ['📜 .github/scripts/report-task.sh']);
   assert.ok(await page.$('#details-scripts .script pre .hl-variable'));
   await click(page, 'job_ci__gate');
-  await page.waitForSelector('#details-scripts h4:has-text("gate-all-required-jobs-succeeded.sh")');
-  assert.equal(await page.$$eval('#details-scripts .script', s => s.length), 1, 'only the selected block\'s scripts');
+  await page.waitForFunction(() => !document.querySelector('#details-scripts .script'));
+  assert.match(await page.textContent('#details-yaml'), /node - <<'JS'/, 'inline scripts show in the YAML itself');
   assert.deepEqual(errors, []);
 });
