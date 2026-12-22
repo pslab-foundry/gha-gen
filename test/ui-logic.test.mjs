@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { best, blockOf, field, fit, label, parse, resolve, shapeOf, highlight, summary, wheelZoom, zoomAt } from '../dist/internal/ui/logic.js';
+import { best, blockOf, field, fit, label, parse, resolve, shapeOf, highlight, highlightBash, scriptsIn, summary, wheelZoom, zoomAt } from '../dist/internal/ui/logic.js';
 
 const schema = JSON.parse(readFileSync(new URL('../schemas/config.schema.json', import.meta.url), 'utf8'));
 const prop = (...path) => path.reduce((s, k) => resolve(schema, s).properties[k], schema);
@@ -124,4 +124,13 @@ test('YAML is highlighted, with run blocks as Bash, and its text is escaped and 
   assert.match(highlight('v: [22, 24]\n- 3'), /\[<span class="hl-literal">22<\/span>, <span class="hl-literal">24<\/span>\][^]*- <span class="hl-literal">3</);
   assert.match(highlight('  - run: bash x.sh "$A" # go'), /hl-key">run<\/span>: bash x\.sh <span class="hl-string">"\$A"<\/span> <span class="hl-comment"># go/, 'one-line commands are Bash too');
   assert.ok(html.includes('<span class="hl-block">        not bash: $X</span>'), 'other block scalars are text');
+});
+
+test('the scripts a block runs are found by their paths, once each, and coloured as Bash', () => {
+  const scripts = { '.github/scripts/a.sh': 'echo "$A"', '.github/scripts/b.sh': 'exit 0' };
+  const yaml = 'steps:\n  - run: bash .github/scripts/a.sh\n  - run: bash .github/scripts/a.sh x\n  - run: bash .github/scripts/missing.sh';
+  assert.deepEqual(scriptsIn(yaml, scripts), [['.github/scripts/a.sh', 'echo "$A"']]);
+  assert.deepEqual(scriptsIn('run: echo', scripts), []);
+  assert.equal(highlightBash('#!/bin/sh\nif [ -n "$X" ]; then\n  cat <a>\nfi'),
+    '<span class="hl-comment">#!/bin/sh</span>\n<span class="hl-keyword">if</span> [ -n <span class="hl-string">"$X"</span> ]; <span class="hl-keyword">then</span>\n  cat &lt;a&gt;\n<span class="hl-keyword">fi</span>');
 });

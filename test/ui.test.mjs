@@ -104,6 +104,15 @@ test('ui compares execution strategies by their jobs, runners, waves and widest 
   assert.equal(r.compare.matrix.waves, 3);
 });
 
+test('ui sends the scripts that steps run, by the path they run them by', async t => {
+  const { post } = await start(t);
+  const r = await (await post('api/render', { yaml: readFileSync(new URL('../examples/matrix.yaml', import.meta.url), 'utf8') })).json();
+  const used = new Set(Object.values(r.details).flatMap(yaml => yaml.match(/\.github\/scripts\/[\w.-]+\.sh/g) ?? []));
+  assert.ok(used.has('.github/scripts/report-task.sh'));
+  for (const path of used) assert.equal(typeof r.scripts[path], 'string', path);
+  assert.match(r.scripts['.github/scripts/report-task.sh'], /GITHUB_STEP_SUMMARY|RUNNER_TEMP/);
+});
+
 test('ui counts no runner for reusable-workflow calls, only for the jobs they call', async t => {
   const { post } = await start(t);
   const r = await (await post('api/render', { yaml: readFileSync(new URL('../gha.config.yaml', import.meta.url), 'utf8') })).json();

@@ -200,3 +200,15 @@ test('YAML is coloured in the block details and in the editor, which still edits
   const colour = sel => page.$eval(sel, e => getComputedStyle(e).color);
   assert.notEqual(await colour('#details-yaml .hl-key'), await colour('#details-yaml'), 'keys stand out');
 });
+
+test('the scripts a block runs are shown under its YAML, coloured', { skip }, async t => {
+  const { page, errors } = await open(t);
+  await click(page, 'job_ci__test_py');
+  await page.waitForSelector('#details-scripts .script');
+  assert.deepEqual(await page.$$eval('#details-scripts .script h4', hs => hs.map(h => h.textContent)), ['📜 .github/scripts/report-task.sh']);
+  assert.ok(await page.$('#details-scripts .script pre .hl-variable'));
+  await click(page, 'job_ci__gate');
+  await page.waitForSelector('#details-scripts h4:has-text("gate-all-required-jobs-succeeded.sh")');
+  assert.equal(await page.$$eval('#details-scripts .script', s => s.length), 1, 'only the selected block\'s scripts');
+  assert.deepEqual(errors, []);
+});
