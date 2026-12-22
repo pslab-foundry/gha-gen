@@ -34,7 +34,7 @@ const compare = (config: Configuration): Record<string, unknown> => Object.fromE
 }));
 /** Apply an edit to the configuration text, keeping its comments and layout, then compile and draw it. */
 function render(request: RenderRequest): Record<string, unknown> {
-    let yaml = request.yaml;
+    let yaml = text(request.yaml);
     if (request.set) {
         const doc = parseDocument(yaml, { version: '1.2', schema: 'core' });
         if (request.set.delete)
@@ -52,6 +52,12 @@ function render(request: RenderRequest): Record<string, unknown> {
     catch (e) {
         return { yaml, error: (e as Error).message };
     }
+}
+/** A request field that must be text: requests come from the browser, so their shape is checked, not assumed. */
+function text(value: unknown): string {
+    if (typeof value !== 'string')
+        throw new Error('Expected the configuration text');
+    return value;
 }
 /** Host as written in URLs: IPv6 addresses in brackets. */
 const name = (host: string): string => host.includes(':') ? `[${host}]` : host;
@@ -90,14 +96,14 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
             const request = input as RenderRequest & { generate?: boolean; config?: boolean };
             const write = request.config !== false;
             if (route === 'POST /api/render') { send(res, 200, render(request)); return; }
-            const config = parseConfiguration(request.yaml, 'gha.config.yaml');
+            const config = parseConfiguration(text(request.yaml), 'gha.config.yaml');
             compile(config);
             const files = request.generate ? generateFiles(config) : undefined;
             const plan = files && reconcile(root, files);
             if (plan?.conflicts.length)
                 throw new Error(`Not regenerated: your edits to ${plan.conflicts.join(', ')} conflict; run gha-gen generate to resolve them`);
             if (write)
-                writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : request.yaml);
+                writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : text(request.yaml));
             if (plan)
                 applyChanges(plan);
             const changed = plan?.changes.filter(c => c.kind !== 'unchanged').map(c => `${c.kind} ${c.path}`) ?? [];
