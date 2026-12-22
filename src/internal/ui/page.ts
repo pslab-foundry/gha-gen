@@ -102,7 +102,9 @@ export const page = String.raw`<!DOCTYPE html>
   #details[hidden] { display: none; }
   #details header { padding: .4rem .5rem .4rem .75rem; border-bottom: 1px solid var(--line); }
   #details h3 { margin: 0; font-size: .9rem; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  #details pre { margin: 0; padding: .6rem .75rem; overflow: auto; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #details-body { overflow: auto; min-height: 0; }
+  #details pre { margin: 0; padding: .6rem .75rem; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  #details .script h4 { margin: 0; padding: .4rem .75rem; font-size: .8rem; font-weight: 600; border-top: 1px solid var(--line); background: var(--chip); position: sticky; top: 0; }
   @media (max-width: 800px) {
     #app { grid-template-columns: 0 0 1fr; }
     aside { position: absolute; inset: 0 auto 0 0; width: min(90vw, var(--side)); z-index: 2; box-shadow: 0 8px 24px #0004; }
@@ -153,7 +155,7 @@ export const page = String.raw`<!DOCTYPE html>
     </div>
     <section id="details" hidden aria-label="Block details">
       <header><h3 id="details-title"></h3><button class="icon" id="close-details" aria-label="Close details">✕</button></header>
-      <pre id="details-yaml"></pre>
+      <div id="details-body"><pre id="details-yaml"></pre><div id="details-scripts"></div></div>
     </section>
   </main>
 </div>

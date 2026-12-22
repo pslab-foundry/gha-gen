@@ -1,7 +1,7 @@
 /** The explorer page's script: draws the graph with Mermaid, moves and zooms it, and edits the configuration. */
 import { levels, presets } from '../graph/levels.js';
 import type { Level } from '../graph/levels.js';
-import { best, blockOf, field, fit as fitView, highlight, isObject, label, parse, summary, wheelZoom, zoomAt } from './logic.js';
+import { best, blockOf, field, fit as fitView, highlight, highlightBash, isObject, label, parse, scriptsIn, summary, wheelZoom, zoomAt } from './logic.js';
 import type { FieldType, Schema, Stats, View } from './logic.js';
 
 type Key = string | number;
@@ -14,6 +14,8 @@ interface Rendered {
     readonly mermaid: string;
     readonly details: Readonly<Record<string, string>>;
     readonly expandable: readonly string[];
+    /** Scripts that steps run, by path. */
+    readonly scripts: Readonly<Record<string, string>>;
     readonly stats: Stats;
     readonly compare: Readonly<Record<string, Stats | { readonly error: string }>>;
     readonly strategy: string;
@@ -36,7 +38,7 @@ const input = (id: string): HTMLInputElement => $(id, HTMLInputElement);
 const icons: Readonly<Record<Level, string>> = { stages: '🏗️', workflows: '📄', jobs: '⚙️', steps: '▶️', actions: '🧩' };
 const state = {
     shown: new Set<Level>(presets['physical']), expand: new Set<string>(), selected: undefined as string | undefined,
-    details: {} as Readonly<Record<string, string>>, expandable: new Set<string>(), config: '', text: '', schema: {} as Schema,
+    details: {} as Readonly<Record<string, string>>, scripts: {} as Readonly<Record<string, string>>, expandable: new Set<string>(), config: '', text: '', schema: {} as Schema,
 };
 let view: View = { x: 0, y: 0, k: 1 }, fitted = false;
 
@@ -266,6 +268,7 @@ async function update(options: UpdateOptions = {}): Promise<void> {
         return;
     }
     state.details = r.details;
+    state.scripts = r.scripts;
     state.expandable = new Set(r.expandable);
     await mermaidReady;
     if (!mermaid || id !== sequence)
@@ -336,6 +339,11 @@ function select(id: string, toggle: boolean): void {
     state.selected = id;
     $('details-title').textContent = title(id);
     $('details-yaml').innerHTML = highlight(state.details[id] ?? '');
+    $('details-scripts').replaceChildren(...scriptsIn(state.details[id] ?? '', state.scripts).map(([path, script]) => {
+        const code = element('pre', {});
+        code.innerHTML = highlightBash(script);
+        return element('section', { className: 'script' }, element('h4', { textContent: `📜 ${path}` }), code);
+    }));
     $('details').hidden = false;
     mark();
     if (toggle && state.expandable.has(id)) {

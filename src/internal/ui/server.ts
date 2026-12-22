@@ -48,7 +48,7 @@ function render(request: RenderRequest): Record<string, unknown> {
         const config = parseConfiguration(yaml, 'gha.config.yaml');
         const compilation = compile(config);
         const graph = mermaid(compilation, detailLevels(request.detail), new Set(Array.isArray(request.expand) ? request.expand.map(String) : []));
-        return { yaml, config, mermaid: graph.text, details: graph.details, expandable: graph.expandable, stats: parallelism(compilation), compare: compare(config), strategy: config.execution?.strategy ?? strategy.default };
+        return { yaml, config, mermaid: graph.text, details: graph.details, expandable: graph.expandable, scripts: compilation.scripts, stats: parallelism(compilation), compare: compare(config), strategy: config.execution?.strategy ?? strategy.default };
     }
     catch (e) {
         return { yaml, error: (e as Error).message };
