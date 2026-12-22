@@ -145,10 +145,10 @@ test('the wheel scrolls the block details, not the graph', { skip }, async t => 
   await page.waitForSelector('#details:not([hidden])');
   await page.setViewportSize({ width: 1400, height: 400 });
   const before = await page.$eval('#viewport', e => e.style.transform);
-  const box = await page.locator('#details pre').boundingBox();
+  const box = await page.locator('#details-body').boundingBox();
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
   await page.mouse.wheel(0, 300);
-  await page.waitForFunction(() => document.querySelector('#details pre').scrollTop > 0);
+  await page.waitForFunction(() => document.querySelector('#details-body').scrollTop > 0);
   assert.equal(await page.$eval('#viewport', e => e.style.transform), before);
 });
 
@@ -207,7 +207,13 @@ test('the scripts a block runs are shown under its YAML, coloured', { skip }, as
   await page.waitForSelector('#details-scripts .script');
   assert.deepEqual(await page.$$eval('#details-scripts .script h4', hs => hs.map(h => h.textContent)), ['📜 .github/scripts/report-task.sh']);
   assert.ok(await page.$('#details-scripts .script pre .hl-variable'));
+  await page.waitForSelector('[data-block="job_ci__test_py__s0"]');
+  await settled(page);
+  await page.click('#close-details');
+  await page.click('#fit');
+  await page.waitForFunction(() => document.querySelector('[data-block="job_ci__gate"]').getBoundingClientRect().right < innerWidth);
   await click(page, 'job_ci__gate');
+  await page.waitForSelector('#details:not([hidden])');
   await page.waitForFunction(() => !document.querySelector('#details-scripts .script'));
   assert.match(await page.textContent('#details-yaml'), /node - <<'JS'/, 'inline scripts show in the YAML itself');
   assert.deepEqual(errors, []);
