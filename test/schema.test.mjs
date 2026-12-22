@@ -41,3 +41,9 @@ test('the configuration schema accepts which pull requests to validate', () => {
   for (const pullRequests of ['external', 'all']) assert.ok(validate({ ...base, pullRequests }), JSON.stringify(validate.errors));
   assert.equal(validate({ ...base, pullRequests: 'forks' }), false);
 });
+
+test('the configuration schema accepts a managed release dry run', () => {
+  const base = { schemaVersion: 1, profile: 'generic', release: { provider: 'semantic-release', managed: true } };
+  assert.ok(validate({ ...base, release: { ...base.release, dryRun: true } }), JSON.stringify(validate.errors));
+  assert.equal(validate({ ...base, release: { ...base.release, dryRun: 'yes' } }), false);
+});

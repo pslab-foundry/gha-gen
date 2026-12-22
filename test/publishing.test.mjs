@@ -174,3 +174,18 @@ test('command publications choose their runner, may write release assets and get
   assert.deepEqual(other.permissions, { contents: 'read' });
   assert.throws(() => compile({ ...config, release: { ...config.release, publish: { x: { type: 'command', command: 'true', permissions: { actions: true } } } } }), /actions/);
 });
+
+test('a managed release can dry-run on other branches, computing the next release without publishing it', () => {
+  const r = compile({ ...config, release: { ...config.release, dryRun: true } });
+  const job = r.workflow.jobs['release-dry-run'];
+  assert.ok(job, Object.keys(r.workflow.jobs).join(', '));
+  assert.deepEqual(job.needs, ['gate']);
+  assert.deepEqual(job.permissions, { contents: 'read' });
+  assert.match(job.if, /github\.event_name == 'push'/);
+  assert.match(job.if, /github\.ref != 'refs\/heads\/main'/, 'release branches release for real');
+  const step = job.steps.find(s => /semantic-release/.test(s.run ?? ''));
+  assert.match(step.run, /semantic-release --dry-run --no-ci --branches "\$BRANCH"/);
+  assert.equal(step.env.BRANCH, '${{ github.ref_name }}', 'the branch reaches the shell through the environment, never inline');
+  assert.equal(r.workflow.jobs['release-summary'].needs.includes('release-dry-run'), false);
+  assert.equal(compile(config).workflow.jobs['release-dry-run'], undefined, 'off unless asked');
+});
