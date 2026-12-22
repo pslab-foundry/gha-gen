@@ -91,17 +91,43 @@ test('ui offers the configuration schema, so that unset keys show with their def
   assert.match(r.yaml, /# my comment/);
 });
 
-test('ui compares execution strategies by their jobs, runners, waves and peak parallelism', async t => {
+test('ui compares execution strategies by their jobs, runners, waves and widest wave', async t => {
   const { post } = await start(t);
   const yaml = readFileSync(new URL('../examples/matrix.yaml', import.meta.url), 'utf8');
   const r = await (await post('api/render', { yaml })).json();
   assert.equal(r.error, undefined);
   assert.deepEqual(Object.keys(r.compare), ['parallel', 'by-runtime', 'compact', 'matrix']);
   assert.deepEqual(r.stats, r.compare.matrix, 'the configured strategy');
-  for (const s of Object.values(r.compare)) for (const k of ['jobs', 'runners', 'waves', 'peak']) assert.equal(typeof s[k], 'number', JSON.stringify(s));
+  for (const s of Object.values(r.compare)) for (const k of ['jobs', 'runners', 'waves', 'widest']) assert.equal(typeof s[k], 'number', JSON.stringify(s));
   assert.ok(r.compare.matrix.jobs < r.compare.parallel.jobs, 'matrix jobs gather cells');
   assert.equal(r.compare.matrix.runners, r.compare.parallel.runners, 'but run as many runners');
   assert.equal(r.compare.matrix.waves, 3);
+});
+
+test('ui counts no runner for reusable-workflow calls, only for the jobs they call', async t => {
+  const { post } = await start(t);
+  const r = await (await post('api/render', { yaml: readFileSync(new URL('../gha.config.yaml', import.meta.url), 'utf8') })).json();
+  assert.equal(r.error, undefined);
+  const calls = Object.entries(r.details).filter(([id, yaml]) => id.startsWith('job_ci__') && /^uses: \.\/\.github\/workflows\//m.test(yaml)).length;
+  assert.ok(calls > 0);
+  assert.equal(r.stats.runners, r.stats.jobs - calls);
+});
+
+test('ui decodes request bodies as UTF-8 even when a character spans two chunks', async t => {
+  const { url } = await start(t);
+  const body = Buffer.from(JSON.stringify({ yaml: config.replace('my comment', 'caffè') }));
+  const cut = body.indexOf(Buffer.from('è')) + 1;
+  const r = await new Promise((resolve, reject) => {
+    const req = request(new URL('api/render', url), { method: 'POST', headers: { 'content-type': 'application/json' } }, res => {
+      let text = '';
+      res.setEncoding('utf8');
+      res.on('data', d => { text += d; });
+      res.on('end', () => { resolve(JSON.parse(text)); });
+    }).on('error', reject);
+    req.write(body.subarray(0, cut));
+    setTimeout(() => req.end(body.subarray(cut)), 50);
+  });
+  assert.match(r.yaml, /# caffè/);
 });
 
 test('ui refuses cross-site requests', async t => {
@@ -115,11 +141,12 @@ test('ui refuses cross-site requests', async t => {
 
 const get = (url, host) => new Promise((resolve, reject) => request(url, { headers: { host } }, res => resolve(res.statusCode)).on('error', reject).end());
 
-test('ui listens on another interface with --host, for use over ssh, answering to any host name there', async t => {
+test('ui listens on another interface with --host, for use over ssh, answering to addresses but not to other host names', async t => {
   const { url } = await start(t, '--host', '0.0.0.0');
-  const port = new URL(url).port;
+  const port = new URL(url).port, state = `http://127.0.0.1:${port}/api/state`;
   assert.match(url, /^http:\/\/0\.0\.0\.0:\d+\/$/);
-  assert.equal(await get(`http://127.0.0.1:${port}/api/state`, `build-box.example:${port}`), 200);
+  for (const host of [`192.168.1.20:${port}`, `[fe80::1]:${port}`, `localhost:${port}`]) assert.equal(await get(state, host), 200, host);
+  assert.equal(await get(state, `build-box.example:${port}`), 403, 'a DNS-rebinding page names the server by its own host name');
   const named = await start(t, '--host', '127.0.0.1');
   assert.equal(await get(new URL('api/state', named.url), 'evil.example'), 403, 'loopback still refuses other host names');
 });

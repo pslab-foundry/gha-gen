@@ -97,6 +97,20 @@ test('graph shows which jobs run in parallel: their wave, and matrix jobs as sta
   assert.doesNotMatch(out, /job_ci__gate@\{/);
 });
 
+test('jobs whose ids read the same once slugged still get blocks of their own', t => {
+  const config = { ...python, options: { ...python.options, versions: ['3.13'] }, execution: { groups: { 'tests-a': ['test.ubuntu*'], tests_a: ['test.windows*'] } } };
+  const ids = [...ok(graph(t, config)).matchAll(/^\s+(job_ci__tests_a\w*)\(/gm)].map(m => m[1]);
+  assert.equal(ids.length, 2);
+  assert.equal(new Set(ids).size, 2, ids.join());
+});
+
+test('jobs needing a reusable-workflow call wait for the called workflow to finish', t => {
+  const out = ok(graph(t, fileURLToPath(new URL('../gha.config.yaml', import.meta.url))));
+  const wave = id => Number(new RegExp(`${id}\\("[^"]*⏱ wave (\\d+)`).exec(out)?.[1]);
+  assert.ok(wave('job_publish_npmjs__publish') > wave('job_ci__publish_npmjs'), 'the called jobs start after the call');
+  assert.ok(wave('job_ci__release_summary') > wave('job_publish_npmjs__publish'), 'the summary waits for publication');
+});
+
 test('the release dry run is staged with the release', t => {
   const config = { ...python, branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, dryRun: true } };
   const out = ok(graph(t, config));

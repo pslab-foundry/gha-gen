@@ -64,7 +64,7 @@ const settled = page => page.waitForFunction(() => !document.querySelector('#sta
 test('the graph is drawn, with its parallelism and every strategy compared', { skip }, async t => {
   const { page, errors } = await open(t);
   assert.ok((await blocks(page)).includes('job_ci__test_jvm'));
-  assert.equal(await status(page), '7 jobs · 15 runners · 3 waves · up to 12 at once');
+  assert.equal(await status(page), '7 jobs · 15 runners · 3 waves · 12 in the widest wave');
   assert.deepEqual(await page.$$eval('#compare tbody tr td:first-child', tds => tds.map(td => td.textContent)), ['parallel', 'by-runtime', 'compact', 'matrix']);
   assert.equal(await page.textContent('#compare tr.current td'), 'matrix');
   assert.match(await page.textContent('#viewport'), /×4 in parallel/);
@@ -137,4 +137,51 @@ test('without live redrawing, edits wait for Redraw; workflows regenerate withou
   assert.ok(existsSync(join(root, '.github/workflows/ci.yml')));
   assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), readFileSync(example, 'utf8'));
   assert.deepEqual(errors, []);
+});
+
+test('the wheel scrolls the block details, not the graph', { skip }, async t => {
+  const { page } = await open(t);
+  await click(page, 'job_ci__test_jvm');
+  await page.waitForSelector('#details:not([hidden])');
+  await page.setViewportSize({ width: 1400, height: 400 });
+  const before = await page.$eval('#viewport', e => e.style.transform);
+  const box = await page.locator('#details pre').boundingBox();
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
+  await page.mouse.wheel(0, 300);
+  await page.waitForFunction(() => document.querySelector('#details pre').scrollTop > 0);
+  assert.equal(await page.$eval('#viewport', e => e.style.transform), before);
+});
+
+test('form edits made before the server answers are all kept', { skip }, async t => {
+  const { page, errors } = await open(t);
+  await page.route('**/api/render', async route => {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await page.check('[data-path="mergeQueue"]');
+  await page.selectOption('[data-path="execution.strategy"]', 'parallel');
+  await page.waitForFunction(() => /strategy: parallel/.test(document.querySelector('#yaml').value));
+  await settled(page);
+  assert.match(await yaml(page), /mergeQueue: true/);
+  assert.deepEqual(errors, []);
+});
+
+test('a form edit on unparsable YAML keeps the draft and reports the error', { skip }, async t => {
+  const { page } = await open(t);
+  const draft = `${await yaml(page)}\noops: [\n`;
+  await page.fill('#yaml', draft);
+  await page.waitForFunction(() => document.querySelector('#status').classList.contains('error'));
+  const answered = page.waitForResponse('**/api/render');
+  await page.check('[data-path="mergeQueue"]');
+  await answered;
+  await settled(page);
+  assert.equal(await yaml(page), draft);
+  assert.match(await status(page), /⚠️/);
+});
+
+test('optional groups of keys can be unset from the form', { skip }, async t => {
+  const { page } = await open(t);
+  await page.click('#form summary:has-text("execution") button.reset');
+  await page.waitForFunction(() => !/^execution:/m.test(document.querySelector('#yaml').value));
+  assert.equal(await page.textContent('#compare tr.current td'), 'by-runtime');
 });

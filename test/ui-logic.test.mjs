@@ -37,6 +37,8 @@ test('values without a schema, like ecosystem options, are typed by what they ho
   assert.equal(field(schema, {}, 'x', true).type, 'text');
   assert.equal(field(schema, {}, 3, true).type, 'number');
   assert.equal(field(schema, {}, ['ubuntu-latest', 'windows-latest'], true).type, 'list');
+  assert.equal(field(schema, {}, ['echo hello,world'], true).type, 'group', 'elements holding commas are edited one by one, not split');
+  assert.equal(field(schema, prop('branches', 'stable'), ['a,b'], true).type, 'group');
   assert.equal(field(schema, {}, { versions: ['17'] }, true).type, 'group');
   assert.equal(field(schema, {}, [{ uses: 'a' }], true).type, 'group');
 });
@@ -87,7 +89,7 @@ test('block titles drop the hint of what opening them shows', () => {
 });
 
 test('the strategy table marks the fewest jobs, runners and waves', () => {
-  const compare = { parallel: { jobs: 15, runners: 15, waves: 3, peak: 12 }, matrix: { jobs: 7, runners: 15, waves: 3, peak: 12 }, broken: { error: 'x' } };
+  const compare = { parallel: { jobs: 15, runners: 15, waves: 3, widest: 12 }, matrix: { jobs: 7, runners: 15, waves: 3, widest: 12 }, broken: { error: 'x' } };
   assert.deepEqual(best(compare), { jobs: 7, runners: 15, waves: 3 });
-  assert.equal(summary(compare.matrix), '7 jobs · 15 runners · 3 waves · up to 12 at once');
+  assert.equal(summary(compare.matrix), '7 jobs · 15 runners · 3 waves · 12 in the widest wave');
 });
