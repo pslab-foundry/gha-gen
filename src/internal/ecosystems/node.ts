@@ -6,6 +6,7 @@ import { artifacts, command, runners, task } from './common.js';
 /** Totals of an Istanbul `json-summary` report (c8, nyc, Jest, Vitest), as a Markdown table in the job summary. */
 const coverageSummary = `node - "$REPORT" <<'JS'
 const fs = require("node:fs");
+if (!fs.existsSync(process.argv[2])) { console.log("::warning::No coverage summary at " + process.argv[2] + ": the coverage script must write an Istanbul json-summary report"); process.exit(0); }
 const total = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).total;
 const rows = ["lines", "statements", "functions", "branches"].map(k => "| " + k[0].toUpperCase() + k.slice(1) + " | " + total[k].pct + " % | " + total[k].covered + " / " + total[k].total + " |");
 const out = ["## Coverage", "", "| Metric | Covered | Count |", "| --- | ---: | ---: |", ...rows].join("\\n");
