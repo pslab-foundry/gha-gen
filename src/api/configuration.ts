@@ -32,6 +32,8 @@ export interface ReleaseConfig {
     readonly assets?: readonly string[];
     /** Commit `CHANGELOG.md` with each release (default true). */
     readonly changelog?: boolean;
+    /** Preview the next release on pushes to other branches (semantic-release `--dry-run`). */
+    readonly dryRun?: boolean;
     /** Publication destinations by id: `type` (npm, pypi, gradle, docker, command) and its settings. */
     readonly publish?: Readonly<Record<string, Readonly<Record<string, unknown>> & { readonly type: string }>>;
 }

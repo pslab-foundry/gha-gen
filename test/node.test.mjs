@@ -36,7 +36,7 @@ test('Node coverage runs on one cell in place of the test script, and its totals
   assert.match(covered[0]['runs-on'], /ubuntu/);
   const steps = covered[0].steps;
   assert.ok(steps.some(s => s.uses?.startsWith('actions/upload-artifact@') && /coverage/.test(s.with.path)), 'the report is uploaded');
-  const summary = steps.find(s => s.name === 'Coverage summary');
+  const summary = steps.find(s => / › Coverage summary$|^Coverage summary$/.test(s.name));
   assert.ok(summary, steps.map(s => s.name).join(', '));
   const cwd = mkdtempSync(join(tmpdir(), 'gha-gen-node-'));
   t.after(() => rmSync(cwd, { recursive: true, force: true }));

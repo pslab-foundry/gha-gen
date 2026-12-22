@@ -15,6 +15,8 @@ export interface ManagedRelease {
     readonly calls: Readonly<Record<string, CallJob>>;
     /** CI job summarizing the release and every publication. */
     readonly summary: Job;
+    /** CI job previewing the next release on other branches: semantic-release in dry-run mode. */
+    readonly dryRun?: Job;
     /** Publication workflows by file name. */
     readonly workflows: Readonly<Record<string, Workflow>>;
     /** Other generated YAML files by repository path. */
@@ -188,7 +190,7 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
  */
 export function managedRelease(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): ManagedRelease {
     const r = object(raw, 'release');
-    keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'assets', 'changelog', 'publish', 'nodeVersion'], 'managed release');
+    keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'assets', 'changelog', 'publish', 'nodeVersion', 'dryRun'], 'managed release');
     if (r['provider'] !== 'semantic-release')
         throw new Error('A managed release requires provider semantic-release');
     const runner = runnerList([string(r['runner'], 'release runner', 'ubuntu-latest')], 'release runner', [])[0]!;
@@ -234,6 +236,8 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         destinations[`publish-${id}`] = [id, file];
     }
     const download: Step[] = assets.map(name => ({ name: `Download release asset ${name}`, uses: action('download'), with: { name, path: `${assetsDir}/${name}` } }));
+    const tools = `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release`;
+    const node: Step = { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r['nodeVersion'], 'Node release version', '26'), 'Node version') } };
     const job: Job = {
         name: 'Release', 'runs-on': runner, needs: ['gate'], if: publishCondition(branches, boolean(r['manual'], 'release manual')),
         permissions: { contents: 'write' },
@@ -242,9 +246,9 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         steps: [
             { ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } },
             // semantic-release 26 requires Node >= 26.13.
-            { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r['nodeVersion'], 'Node release version', '26'), 'Node version') } },
+            node,
             ...download,
-            { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release` },
+            { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: tools },
         ],
     };
     // Re-running failed publications re-runs this job too, so the summary follows the latest attempts.
@@ -252,5 +256,18 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         name: 'Release summary', 'runs-on': 'ubuntu-latest', needs: ['release', ...Object.keys(calls)], if: expression("always() && needs.release.result != 'skipped'"), permissions: {},
         steps: [{ name: 'Summarize the release', shell: 'bash', env: { NEEDS: expression('toJSON(needs)'), TAG: expression('needs.release.outputs.tag'), DESTINATIONS: JSON.stringify(destinations) }, run: summaryScript }],
     };
-    return { job, calls, summary, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r['changelog'], 'release changelog', true)) } };
+    // Treating the pushed branch as a release branch computes its next version and notes; a dry run publishes nothing.
+    const dryRun: Job | undefined = boolean(r['dryRun'], 'release dryRun')
+        ? {
+                name: 'Release · dry run', 'runs-on': runner, needs: ['gate'],
+                if: expression(`github.event_name == 'push' && ${branches.map(b => `github.ref != 'refs/heads/${b}'`).join(' && ')}`),
+                permissions: { contents: 'read' },
+                steps: [
+                    { ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } },
+                    node,
+                    { name: 'Preview the release with semantic-release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token'), BRANCH: expression('github.ref_name') }, run: `${tools} --dry-run --no-ci --branches "$BRANCH"` },
+                ],
+            }
+        : undefined;
+    return { job, calls, summary, ...dryRun ? { dryRun } : {}, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r['changelog'], 'release changelog', true)) } };
 }

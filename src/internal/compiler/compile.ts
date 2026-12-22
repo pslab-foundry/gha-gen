@@ -160,7 +160,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
     const lowered = lowerPlan(planned, action, failFast);
     const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
-    const reserved = ['gate', 'docs', 'pages', 'release', 'release-summary', 'dispatch'];
+    const reserved = ['gate', 'docs', 'pages', 'release', 'release-dry-run', 'release-summary', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
     const docs = documentationJobs(config['documentation'], stable, action);
@@ -219,6 +219,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     jobs['gate'] = gate;
     if (delivery)
         jobs['release'] = dispatch ? requireValidation(delivery) : delivery;
+    if (managed?.dryRun)
+        jobs['release-dry-run'] = dispatch ? requireValidation(managed.dryRun) : managed.dryRun;
     if (docs.deploy)
         jobs['pages'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
     // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
