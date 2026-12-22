@@ -53,3 +53,14 @@ test('Node coverage runs on one cell in place of the test script, and its totals
   const others = jobs.filter(j => j !== covered[0] && /npm run check/.test(text(r, j)));
   for (const j of others) assert.match(text(r, j), /npm run test\b(?!:)/, 'other cells run the plain tests');
 });
+
+test('a missing coverage report warns instead of failing the job', t => {
+  const r = compile(config);
+  const summary = Object.values(r.workflow.jobs).flatMap(j => j.steps).find(s => / › Coverage summary$|^Coverage summary$/.test(s.name));
+  const cwd = mkdtempSync(join(tmpdir(), 'gha-gen-node-'));
+  t.after(() => rmSync(cwd, { recursive: true, force: true }));
+  for (const [p, s] of Object.entries(r.scripts)) { mkdirSync(dirname(join(cwd, p)), { recursive: true }); writeFileSync(join(cwd, p), s); }
+  const ran = spawnSync('bash', ['-e', '-c', summary.run], { cwd, env: { ...process.env, ...summary.env, GITHUB_STEP_SUMMARY: join(cwd, 'summary') }, encoding: 'utf8' });
+  assert.equal(ran.status, 0, ran.stderr);
+  assert.match(ran.stdout, /^::warning::No coverage summary at coverage\/coverage-summary\.json/m);
+});
