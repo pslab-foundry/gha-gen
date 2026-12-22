@@ -2,8 +2,11 @@
 // 3.12.z, and `22.21.1` runs just that. Names and task ids keep what the configuration says.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { parse } from 'yaml';
-import { compile, generateFiles } from '../dist/api/index.js';
+import { applyChanges, compile, generateFiles, reconcile } from '../dist/api/index.js';
 import { latestReleases, resolveVersion } from '../dist/internal/compiler/runtimes.js';
 
 const node = (versions, extra = {}) => ({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions, scripts: ['test'] }, ...extra });
@@ -60,4 +63,40 @@ test('release and publication tools run exact releases too', () => {
   const versions = all.flatMap(s => s.with?.['node-version'] === undefined ? [] : [String(s.with['node-version'])]);
   assert.ok(versions.length > 1);
   for (const v of versions) assert.match(v, /^\d+\.\d+\.\d+$|^\$\{\{/, v);
+});
+
+const workflow = '.github/workflows/ci.yml';
+/** A generated repository whose workflow Renovate then edits: `from` → `to` in every setup step. */
+function bumped(t, config, from, to) {
+  const dir = mkdtempSync(join(tmpdir(), 'gha-gen-exact-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  applyChanges(reconcile(dir, generateFiles(config), compile(config).versions));
+  const file = join(dir, workflow);
+  writeFileSync(file, readFileSync(file, 'utf8').replaceAll(`node-version: ${from}`, `node-version: ${to}`));
+  return dir;
+}
+const regenerate = (dir, config) => {
+  const plan = reconcile(dir, generateFiles(config), compile(config).versions);
+  assert.deepEqual(plan.conflicts, []);
+  applyChanges(plan);
+  return nodeVersionsIn(readFileSync(join(dir, workflow), 'utf8'));
+};
+const nodeVersionsIn = text => [...text.matchAll(/node-version: "?([\d.]+)/g)].map(m => m[1]);
+
+test('regeneration keeps the newer of Renovate\'s release and gha-gen\'s, within what the configuration leaves open', t => {
+  const latest = latestReleases.node['22'], newer = latest.replace(/\d+$/, n => String(Number(n) + 7));
+  const older = node(['22.20.0']);
+  const dir = bumped(t, older, '22.20.0', newer);
+  assert.equal(reconcile(dir, generateFiles(older), compile(older).versions).conflicts.length, 0);
+  assert.deepEqual(regenerate(dir, node(['22'])), [newer], 'gha-gen moved to its latest, Renovate had a newer one: no conflict, the newer stays');
+  assert.deepEqual(regenerate(dir, node(['22'])), [newer], 'and check finds nothing to change');
+});
+
+test('regeneration follows the configuration when it fixes a version or changes the release line', t => {
+  const latest = latestReleases.node['22'], newer = latest.replace(/\d+$/, n => String(Number(n) + 7));
+  const dir = bumped(t, node(['22']), latest, newer);
+  assert.deepEqual(regenerate(dir, node(['22'])), [newer], 'Renovate\'s bump survives an unchanged configuration');
+  assert.deepEqual(regenerate(dir, node(['22.10.3'])), ['22.10.3'], 'a version written in full wins');
+  const again = bumped(t, node(['22']), latest, newer);
+  assert.deepEqual(regenerate(again, node(['24'])), [latestReleases.node['24']], 'a new release line wins');
 });
