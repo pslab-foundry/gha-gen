@@ -501,7 +501,7 @@ jobs:
           node-version: "26"
       - name: Create the release with semantic-release
         id: release
-        run: npx --yes --package semantic-release@26.0.3 --package @semantic-release/changelog@8.0.0 --package @semantic-release/exec@8.0.1 --package @semantic-release/git@12.0.0 --package conventional-changelog-conventionalcommits@9.3.1 semantic-release
+        run: bash .github/scripts/release-create-the-release-with-semantic-release.sh
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -525,7 +525,7 @@ jobs:
         with:
           node-version: "26"
       - name: Preview the release with semantic-release
-        run: npx --yes --package semantic-release@26.0.3 --package @semantic-release/changelog@8.0.0 --package @semantic-release/exec@8.0.1 --package @semantic-release/git@12.0.0 --package conventional-changelog-conventionalcommits@9.3.1 semantic-release --dry-run --no-ci --branches "$BRANCH"
+        run: bash .github/scripts/release-dry-run-preview-the-release-with-semantic-release.sh
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
