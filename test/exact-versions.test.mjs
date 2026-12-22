@@ -1,0 +1,63 @@
+// What the configuration leaves open, gha-gen resolves to the latest release it knows: `22` runs 22.y.z, `3.12` runs
+// 3.12.z, and `22.21.1` runs just that. Names and task ids keep what the configuration says.
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parse } from 'yaml';
+import { compile, generateFiles } from '../dist/api/index.js';
+import { latestReleases, resolveVersion } from '../dist/internal/compiler/runtimes.js';
+
+const node = (versions, extra = {}) => ({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions, scripts: ['test'] }, ...extra });
+const python = (versions, extra = {}) => ({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions, coverage: false }, ...extra });
+const steps = config => Object.values(parse(generateFiles(config)['.github/workflows/ci.yml']).jobs).flatMap(j => (j.steps ?? []).map(s => ({ job: j, step: s })));
+const nodeVersions = config => steps(config).flatMap(({ step }) => step.with?.['node-version'] === undefined ? [] : [String(step.with['node-version'])]);
+
+test('versions resolve to the latest known release of what they leave open, and stay as written otherwise', () => {
+  const latest22 = latestReleases.node['22'], latest312 = latestReleases.python['3.12'];
+  assert.match(latest22, /^22\.\d+\.\d+$/);
+  assert.match(latest312, /^3\.12\.\d+$/);
+  assert.deepEqual(resolveVersion('node', '22'), { exact: latest22, fixed: '22' });
+  assert.deepEqual(resolveVersion('python', '3.12'), { exact: latest312, fixed: '3.12' });
+  assert.deepEqual(resolveVersion('node', '22.10.3'), { exact: '22.10.3', fixed: '22.10.3' }, 'fully written: nothing left open');
+  const minor = latest22.split('.').slice(0, 2).join('.');
+  assert.deepEqual(resolveVersion('node', minor), { exact: latest22, fixed: minor }, 'x.y of the latest minor');
+  assert.deepEqual(resolveVersion('node', '22.0'), { exact: '22.0', fixed: '22.0' }, 'an older minor the catalog does not know stays as written');
+  assert.deepEqual(resolveVersion('node', '99'), { exact: '99', fixed: '99' }, 'an unknown release line stays as written');
+  assert.deepEqual(resolveVersion('java', '21'), { exact: '21', fixed: '21' }, 'Java is left to setup-java');
+});
+
+test('setup steps run the exact release, while names and task ids keep the release line', () => {
+  const config = node(['22', '24']);
+  assert.deepEqual(nodeVersions(config).toSorted(), [latestReleases.node['22'], latestReleases.node['24']]);
+  const names = steps(config).map(({ job }) => job.name);
+  assert.ok(names.some(n => /Node 22\b/.test(n)) && !names.some(n => n.includes(latestReleases.node['22'])), names.join());
+  assert.ok(compile(config).tasks.some(t => t.id.endsWith('node22')));
+  assert.deepEqual(nodeVersions(node(['22.10.3'])), ['22.10.3']);
+  const runs = steps(python(['3.12'])).map(({ step }) => step.run ?? '');
+  assert.ok(runs.some(r => r.includes(`--python ${latestReleases.python['3.12']}`)), runs.join('\n'));
+  assert.ok(!runs.some(r => /--python 3\.12(?!\.)/.test(r)));
+});
+
+test('matrix cells carry the release line and the exact release, and still fold into one job', () => {
+  const config = node(['22', '24'], { options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['22', '24'], scripts: ['test'] }, execution: { strategy: 'matrix' } });
+  const jobs = Object.values(parse(generateFiles(config)['.github/workflows/ci.yml']).jobs).filter(j => j.strategy?.matrix);
+  const include = jobs.flatMap(j => j.strategy.matrix.include);
+  assert.ok(include.some(c => c.node === '22' && c['node-version'] === latestReleases.node['22']), JSON.stringify(include));
+  const cells = include.filter(c => c.node);
+  assert.ok(cells.length >= 3, 'cells of different versions and runners share a job');
+  assert.ok(jobs.some(j => j.steps.some(s => s.with?.['node-version'] === '${{ matrix.node-version }}')));
+});
+
+test('the compilation records what each resolved version fixes, for the Renovate rules', () => {
+  const versions = compile(python(['3.12', '3.13.2'])).versions;
+  assert.deepEqual(versions.filter(v => v.runtime === 'python').toSorted((a, b) => a.fixed.localeCompare(b.fixed)),
+    [{ runtime: 'python', fixed: '3.12', exact: latestReleases.python['3.12'] }, { runtime: 'python', fixed: '3.13.2', exact: '3.13.2' }]);
+});
+
+test('release and publication tools run exact releases too', () => {
+  const config = { ...node(['22']), branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, publish: { npmjs: { type: 'npm', component: 'project' } } } };
+  const files = generateFiles(config);
+  const all = Object.entries(files).filter(([p]) => p.startsWith('.github/workflows/')).flatMap(([, text]) => Object.values(parse(text).jobs).flatMap(j => j.steps ?? []));
+  const versions = all.flatMap(s => s.with?.['node-version'] === undefined ? [] : [String(s.with['node-version'])]);
+  assert.ok(versions.length > 1);
+  for (const v of versions) assert.match(v, /^\d+\.\d+\.\d+$|^\$\{\{/, v);
+});
