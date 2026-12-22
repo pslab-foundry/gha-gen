@@ -91,7 +91,9 @@ Runner options accept GitHub's floating labels. Generation resolves them to the 
 | `">=3.13"`, `">=3.13.x"` | every supported minor from 3.13 up to the latest | Python `3.13`, `3.14`, `3.15` |
 | `"lts>=17"` | every supported LTS line from 17 up to the latest | Java `17`, `21`, `25` |
 
-Known lines: Node 22, 24, 26 (all LTS); Python 3.11–3.15 (no LTS, so `lts>=` is rejected); Java 8, 11, 17, 21, 25 (LTS) and 27. End-of-life lines below a bound are skipped. A set that matches no known line is an error. Entries combine in order without duplicates, and the first resulting version stays the baseline (e.g. for Python coverage). The release lines ship with gha-gen releases, so regenerate after upgrading gha-gen to pick up new lines. Setup actions still resolve each line to its latest patch release at run time.
+Known lines: Node 22, 24, 26 (all LTS); Python 3.11–3.15 (no LTS, so `lts>=` is rejected); Java 8, 11, 17, 21, 25 (LTS) and 27. End-of-life lines below a bound are skipped. A set that matches no known line is an error. Entries combine in order without duplicates, and the first resulting version stays the baseline (e.g. for Python coverage). The release lines ship with gha-gen releases, so regenerate after upgrading gha-gen to pick up new lines.
+
+What a version leaves open, gha-gen fills in with the latest release it knows, so that the workflows say exactly what they run: Node `22` runs the latest `22.y.z`, `22.21` the latest `22.21.z` if gha-gen knows it, Python `3.12` the latest `3.12.z`, and a full version such as `22.21.1` runs as written. Job names and task ids keep the version as configured (`Node 22`); matrix cells carry both (`node` and `node-version`). Versions gha-gen does not know (an older minor, an unknown line) stay as written, for the setup action to resolve at run time, and so do Java versions, whose numbering differs by vendor.
 
 ## Gradle profiles
 
