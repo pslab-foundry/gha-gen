@@ -125,8 +125,29 @@
       "matchDepNames": [
         "node"
       ],
+      "enabled": false
+    },
+    {
+      "matchManagers": [
+        "custom.regex"
+      ],
+      "matchFileNames": [
+        ".github/scripts/gate-all-required-jobs-succeeded.sh",
+        ".github/scripts/release-create-the-release-with-semantic-release.sh",
+        ".github/scripts/release-dry-run-preview-the-release-with-semantic-release.sh",
+        ".github/scripts/release-summary-summarize-the-release.sh",
+        ".github/scripts/report-task.sh",
+        ".github/scripts/test-ubuntu-22-coverage-coverage-summary.sh",
+        ".github/workflows/ci.yml",
+        ".github/workflows/publish-github-npm.yml",
+        ".github/workflows/publish-npmjs.yml"
+      ],
+      "matchDepNames": [
+        "node"
+      ],
       "matchCurrentValue": "/^22\\./",
-      "allowedVersions": "/^22\\./"
+      "allowedVersions": "/^22\\./",
+      "enabled": true
     },
     {
       "matchManagers": [
@@ -147,7 +168,8 @@
         "node"
       ],
       "matchCurrentValue": "/^24\\./",
-      "allowedVersions": "/^24\\./"
+      "allowedVersions": "/^24\\./",
+      "enabled": true
     },
     {
       "matchManagers": [
@@ -168,7 +190,8 @@
         "node"
       ],
       "matchCurrentValue": "/^26\\./",
-      "allowedVersions": "/^26\\./"
+      "allowedVersions": "/^26\\./",
+      "enabled": true
     },
     {
       "matchManagers": [
