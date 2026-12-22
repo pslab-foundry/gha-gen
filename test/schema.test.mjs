@@ -47,3 +47,10 @@ test('the configuration schema accepts a managed release dry run', () => {
   assert.ok(validate({ ...base, release: { ...base.release, dryRun: true } }), JSON.stringify(validate.errors));
   assert.equal(validate({ ...base, release: { ...base.release, dryRun: 'yes' } }), false);
 });
+
+test('the configuration schema accepts the version property of Gradle publications', () => {
+  const gradle = { type: 'gradle', component: 'jvm', tasks: ['publish'] };
+  const with_ = destination => ({ schemaVersion: 1, profile: 'kotlin-jvm', release: { provider: 'semantic-release', managed: true, publish: { central: destination } } });
+  assert.ok(validate(with_({ ...gradle, versionProperty: 'forceVersion' })), JSON.stringify(validate.errors));
+  assert.equal(validate(with_({ ...gradle, versionProperty: 'x y' })), false);
+});

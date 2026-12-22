@@ -189,3 +189,11 @@ test('a managed release can dry-run on other branches, computing the next releas
   assert.equal(r.workflow.jobs['release-summary'].needs.includes('release-dry-run'), false);
   assert.equal(compile(config).workflow.jobs['release-dry-run'], undefined, 'off unless asked');
 });
+
+test('Gradle publications pass the version under the property the build reads', () => {
+  const withProperty = property => ({ ...config, release: { ...config.release, publish: { ...config.release.publish, 'maven-central': { ...config.release.publish['maven-central'], ...property } } } });
+  const run = cfg => parse(generateFiles(cfg)['.github/workflows/publish-maven-central.yml']).jobs.publish.steps.find(s => /gradlew/.test(s.run ?? '')).run;
+  assert.match(run(withProperty({ versionProperty: 'forceVersion' })), /^\.\/gradlew -PforceVersion="\$VERSION" publishToMavenCentral$/);
+  assert.match(run(withProperty({})), /-Pversion="\$VERSION"/, 'version by default');
+  assert.throws(() => generateFiles(withProperty({ versionProperty: 'x" ; rm -rf /' })), /versionProperty/);
+});
