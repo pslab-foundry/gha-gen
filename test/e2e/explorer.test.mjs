@@ -188,9 +188,9 @@ test('optional groups of keys can be unset from the form', { skip }, async t => 
 
 test('YAML is coloured in the block details and in the editor, which still edits', { skip }, async t => {
   const { page } = await open(t);
-  await click(page, 'job_ci__test_jvm');
+  await click(page, 'job_ci__test_py');
   await page.waitForSelector('#details-yaml .hl-key');
-  assert.ok(await page.$('#details-yaml .hl-keyword, #details-yaml .hl-variable'), 'run blocks are Bash');
+  assert.ok(await page.$('#details-yaml .hl-expr'), 'expressions stand out, in commands too');
   assert.ok(await page.$('#yaml-colours .hl-key'), 'the editor is coloured');
   await page.click('#yaml');
   await page.keyboard.press('ControlOrMeta+End');
