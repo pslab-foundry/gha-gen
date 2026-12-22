@@ -28,7 +28,13 @@ test('ui serves a page and the current configuration', async t => {
   const { url } = await start(t);
   const page = await fetch(url);
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /mermaid/);
+  assert.match(await page.text(), /<script type="module" src="ui\/client\.js"><\/script>/);
+  const client = await fetch(new URL('ui/client.js', url));
+  assert.equal(client.status, 200);
+  assert.match(client.headers.get('content-type'), /^text\/javascript/);
+  assert.match(await client.text(), /mermaid[\s\S]*from '\.\/logic\.js'|from '\.\/logic\.js'[\s\S]*mermaid/);
+  for (const module of ['ui/logic.js', 'graph/levels.js']) assert.equal((await fetch(new URL(module, url))).status, 200, module);
+  for (const other of ['ui/server.js', 'cli.js', 'ui/client.js.map', '../package.json']) assert.equal((await fetch(new URL(other, url))).status, 404, other);
   const state = await (await fetch(new URL('api/state', url))).json();
   assert.equal(state.yaml, config);
   assert.equal(state.path, 'gha.config.yaml');
