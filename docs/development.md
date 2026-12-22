@@ -4,13 +4,17 @@ Node.js 22+ and npm are required. The compiler uses TypeScript 5.8, strict check
 
 ```sh
 npm ci
+npm run lint            # ESLint (typescript-eslint strict, sonarjs, style); any warning fails
+npm run format          # fix what ESLint can, formatting included
+npm run bugfind         # tsc type-check with the strictest flags
 npm test
+npm run test:coverage   # c8 coverage of src/, child processes included, in coverage/
 npm run generate
 npm run check
 npm pack
 ```
 
-`npm test` builds JavaScript and declarations into `dist/` and runs the tests under `test/`. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests every supported Node LTS line from 22 up (`lts>=22`, gha-gen's `engines` minimum) on Ubuntu, Windows and macOS. Its managed semantic-release releases every eligible push to `master` and publishes the package to npm with trusted publishing (`.github/workflows/publish-npmjs.yml`, trusted for the calling `ci.yml` in the `npmjs` environment) and to GitHub Packages (`.github/workflows/publish-github-npm.yml`).
+`npm test` builds JavaScript and declarations into `dist/` (`tsconfig.build.json`) and runs the tests under `test/`. `tsconfig.json` holds the compiler flags (`exactOptionalPropertyTypes`, `noPropertyAccessFromIndexSignature`, `noUncheckedIndexedAccess` and the like). `eslint.config.js` lists the rules turned off, each with its reason. The public package entry point is `dist/api/index.js`; the CLI is `dist/cli.js`. Build output and node_modules are not tracked. The repository's validation workflow is generated using its own Node profile and tests every supported Node LTS line from 22 up (`lts>=22`, gha-gen's `engines` minimum) on Ubuntu, Windows and macOS. Its managed semantic-release releases every eligible push to `master` and publishes the package to npm with trusted publishing (`.github/workflows/publish-npmjs.yml`, trusted for the calling `ci.yml` in the `npmjs` environment) and to GitHub Packages (`.github/workflows/publish-github-npm.yml`).
 
 ## Contribution conventions
 

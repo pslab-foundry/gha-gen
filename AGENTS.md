@@ -6,4 +6,4 @@
 - Use conventional commits. Prefer small, cohesive changes. Keep each primary public type in an appropriate file.
 - Generated workflows are deterministic. Do not edit them directly; change configuration and regenerate.
 - Update PLAN.md checkboxes only for completed, verified work. Keep README and docs user-facing, not progress reports.
-- Use `npm ci`, `npm test`, `npm run generate`, `npm run check`.
+- Use `npm ci`, `npm run lint`, `npm run bugfind`, `npm test`, `npm run generate`, `npm run check`; `npm run format` fixes style.

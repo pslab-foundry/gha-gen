@@ -1,0 +1,8 @@
+{
+  "all": true,
+  "src": ["src"],
+  "include": ["dist/**/*.js", "src/**/*.ts"],
+  "exclude": ["dist/**/*.d.ts"],
+  "reporter": ["text", "json-summary", "lcov"],
+  "report-dir": "coverage"
+}
