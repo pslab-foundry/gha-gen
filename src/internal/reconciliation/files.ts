@@ -11,6 +11,12 @@ export const generatedHeader = `# ${notice}`;
 /** The ownership notice in the comment syntax of the file type. */
 export const headerFor = (path: string): string => path.endsWith('.json5') ? `// ${notice}` : generatedHeader;
 const renovatePath = '.github/renovate.json5';
+/** A list setting of the Renovate overrides, which gha-gen appends to its own. */
+function list(value: unknown, key: string): unknown[] {
+    if (value !== undefined && !Array.isArray(value))
+        throw new Error(`renovate.${key} must be a list`);
+    return (value ?? []) as unknown[];
+}
 const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
 /** Where the generated files write exact runtime releases: setup inputs, matrix cells and uv commands. */
 const configurationManager = {
@@ -34,7 +40,7 @@ function runtimeRules(files: readonly string[], versions: readonly ResolvedVersi
         customType: 'regex', description: `Exact ${runtime} releases in generated files`, managerFilePatterns: files.map(f => `/^${escapeRegex(f)}$/`),
         matchStrings: [runtimeManagers[runtime].match], depNameTemplate: runtime, datasourceTemplate: runtimeManagers[runtime].datasource, versioningTemplate: runtimeManagers[runtime].versioning,
     }));
-    const rule = (v: ResolvedVersion, current: string, rest: object): object => ({ matchManagers: ['custom.regex'], matchDepNames: [v.runtime], matchCurrentValue: current, ...rest });
+    const rule = (v: ResolvedVersion, current: string, rest: object): object => ({ matchManagers: ['custom.regex'], matchFileNames: files, matchDepNames: [v.runtime], matchCurrentValue: current, ...rest });
     const open = exact.filter(v => v.fixed !== v.exact).map(v => rule(v, `/^${escapeRegex(v.fixed)}\\./`, { allowedVersions: `/^${escapeRegex(v.fixed)}\\./` }));
     const fixed = exact.filter(v => v.fixed === v.exact).map(v => rule(v, `/^${escapeRegex(v.exact)}$/`, { enabled: false }));
     return { managers, rules: [...open, ...fixed] };
@@ -47,9 +53,6 @@ function renovate(setting: unknown, workflows: readonly string[], files: readonl
     if (setting === false)
         return undefined;
     const overrides = setting === undefined || setting === true ? {} : object(setting, 'renovate');
-    const custom: unknown = overrides['packageRules'] ?? [];
-    if (!Array.isArray(custom))
-        throw new Error('renovate.packageRules must be a list');
     // gha-gen keeps edits of generated files: a bumped runtime version or runner would silently change what CI tests.
     const generated = {
         description: 'Runtime versions and runners of generated workflows come from gha.config.yaml',
@@ -60,8 +63,8 @@ function renovate(setting: unknown, workflows: readonly string[], files: readonl
         $schema: 'https://docs.renovatebot.com/renovate-schema.json',
         extends: ['config:recommended'],
         ...overrides,
-        customManagers: [...(Array.isArray(overrides['customManagers']) ? overrides['customManagers'] as unknown[] : [configurationManager]), ...runtimes.managers],
-        packageRules: [generated, ...runtimes.rules, ...(custom as unknown[])],
+        customManagers: [configurationManager, ...runtimes.managers, ...(list(overrides['customManagers'], 'customManagers'))],
+        packageRules: [generated, ...runtimes.rules, ...list(overrides['packageRules'], 'packageRules')],
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';
 }
