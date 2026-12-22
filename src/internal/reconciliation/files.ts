@@ -1,3 +1,4 @@
+import type { ResolvedVersion } from '../compiler/runtimes.js';
 import type { Configuration, EcosystemModule } from '../../api/configuration.js';
 import { compile, scriptWidth } from '../compiler/compile.js';
 import { emitYaml } from '../model/yaml.js';
@@ -10,32 +11,63 @@ export const generatedHeader = `# ${notice}`;
 /** The ownership notice in the comment syntax of the file type. */
 export const headerFor = (path: string): string => path.endsWith('.json5') ? `// ${notice}` : generatedHeader;
 const renovatePath = '.github/renovate.json5';
-/** Renovate updates generated workflow pins natively; this adds the SHA pins written in the gha-gen configuration. */
-/** The managed Renovate configuration; `workflows` are the generated workflow files. */
-function renovate(setting: unknown, workflows: readonly string[]): string | undefined {
+/** A list setting of the Renovate overrides, which gha-gen appends to its own. */
+function list(value: unknown, key: string): unknown[] {
+    if (value !== undefined && !Array.isArray(value))
+        throw new Error(`renovate.${key} must be a list`);
+    return (value ?? []) as unknown[];
+}
+const escapeRegex = (s: string): string => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+/** Where the generated files write exact runtime releases: setup inputs, matrix cells and uv commands. */
+const configurationManager = {
+    customType: 'regex',
+    description: 'SHA-pinned actions in gha-gen configuration',
+    managerFilePatterns: ['/(^|/)gha\\.config\\.ya?ml$/'],
+    matchStrings: ['uses: (?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>\\S+)'],
+    datasourceTemplate: 'github-tags',
+};
+const runtimeManagers = {
+    node: { datasource: 'node-version', versioning: 'node', match: 'node-version: "?(?<currentValue>\\d+\\.\\d+\\.\\d+)\\b' },
+    python: { datasource: 'python-version', versioning: 'pep440', match: '(?:python-version: "?|--python )(?<currentValue>\\d+\\.\\d+\\.\\d+)\\b' },
+} as const;
+/**
+ * Renovate rules for the exact releases gha-gen resolved: each may move only within what the configuration left open
+ * (`22`: any 22.y.z), and versions written in full do not move. Where versions share a release, the strictest wins.
+ */
+function runtimeRules(files: readonly string[], versions: readonly ResolvedVersion[]): { managers: unknown[]; rules: unknown[] } {
+    const exact = versions.filter((v): v is ResolvedVersion & { runtime: keyof typeof runtimeManagers } => v.runtime in runtimeManagers && /^\d+\.\d+\.\d+$/.test(v.exact));
+    const managers = [...new Set(exact.map(v => v.runtime))].map(runtime => ({
+        customType: 'regex', description: `Exact ${runtime} releases in generated files`, managerFilePatterns: files.map(f => `/^${escapeRegex(f)}$/`),
+        matchStrings: [runtimeManagers[runtime].match], depNameTemplate: runtime, datasourceTemplate: runtimeManagers[runtime].datasource, versioningTemplate: runtimeManagers[runtime].versioning,
+    }));
+    const rule = (runtime: string, rest: object): object => ({ matchManagers: ['custom.regex'], matchFileNames: files, matchDepNames: [runtime], ...rest });
+    // Releases gha-gen did not resolve (setup steps of the configuration) stay; narrower versions come later, and win.
+    const none = [...new Set(exact.map(v => v.runtime))].map(runtime => rule(runtime, { enabled: false }));
+    const open = exact.filter(v => v.fixed !== v.exact).toSorted((a, b) => a.fixed.length - b.fixed.length)
+        .map(v => rule(v.runtime, { matchCurrentValue: `/^${escapeRegex(v.fixed)}\\./`, allowedVersions: `/^${escapeRegex(v.fixed)}\\./`, enabled: true }));
+    const fixed = exact.filter(v => v.fixed === v.exact).map(v => rule(v.runtime, { matchCurrentValue: `/^${escapeRegex(v.exact)}$/`, enabled: false }));
+    return { managers, rules: [...none, ...open, ...fixed] };
+}
+/**
+ * The managed Renovate configuration. Renovate updates the action pins of `workflows` natively; regex managers add
+ * the SHA pins written in the gha-gen configuration and the exact runtime releases of the generated `files`.
+ */
+function renovate(setting: unknown, workflows: readonly string[], files: readonly string[], versions: readonly ResolvedVersion[]): string | undefined {
     if (setting === false)
         return undefined;
     const overrides = setting === undefined || setting === true ? {} : object(setting, 'renovate');
-    const custom: unknown = overrides['packageRules'] ?? [];
-    if (!Array.isArray(custom))
-        throw new Error('renovate.packageRules must be a list');
     // gha-gen keeps edits of generated files: a bumped runtime version or runner would silently change what CI tests.
     const generated = {
         description: 'Runtime versions and runners of generated workflows come from gha.config.yaml',
         matchManagers: ['github-actions'], matchFileNames: workflows, matchDepTypes: ['uses-with', 'github-runner'], enabled: false,
     };
+    const runtimes = runtimeRules(files, versions);
     const config = {
         $schema: 'https://docs.renovatebot.com/renovate-schema.json',
         extends: ['config:recommended'],
-        customManagers: [{
-            customType: 'regex',
-            description: 'SHA-pinned actions in gha-gen configuration',
-            managerFilePatterns: ['/(^|/)gha\\.config\\.ya?ml$/'],
-            matchStrings: ['uses: (?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?@(?<currentDigest>[0-9a-f]{40}) # (?<currentValue>\\S+)'],
-            datasourceTemplate: 'github-tags',
-        }],
         ...overrides,
-        packageRules: [generated, ...(custom as unknown[])],
+        customManagers: [configurationManager, ...runtimes.managers, ...(list(overrides['customManagers'], 'customManagers'))],
+        packageRules: [generated, ...runtimes.rules, ...list(overrides['packageRules'], 'packageRules')],
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';
 }
@@ -61,7 +93,8 @@ export function generateFiles(config: Configuration, modules?: readonly Ecosyste
     }
     for (const [path, value] of Object.entries(compilation.files))
         files[path] = headerFor(path) + emitYaml(value);
-    const renovateConfig = renovate(config.renovate, Object.keys(files).filter(p => p.startsWith('.github/workflows/')).sort());
+    const generated = Object.keys(files).filter(p => p.startsWith('.github/')).sort();
+    const renovateConfig = renovate(config.renovate, generated.filter(p => p.startsWith('.github/workflows/')), generated, compilation.versions);
     if (renovateConfig !== undefined)
         files[renovatePath] = renovateConfig;
     return files;

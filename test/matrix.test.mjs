@@ -76,7 +76,7 @@ test('sequential by-runtime jobs remain the default', () => {
 test('a failing cell fails its matrix job and the gate while the other cells run and report', async () => {
   const { simulateGenerated } = await import('./support/simulator.mjs');
   const python = { schemaVersion: 1, profile: 'python-uv', execution: { strategy: 'matrix' }, options: { os: ['ubuntu-latest'], versions: ['3.11', '3.12', '3.13'], coverage: false } };
-  const r = simulateGenerated(generateFiles(python), { commands: { uv: 'case "$*" in *"3.12 poe test"*) exit 1;; esac' } });
+  const r = simulateGenerated(generateFiles(python), { commands: { uv: 'case "$*" in *"--python 3.12"*"poe test"*) exit 1;; esac' } });
   const job = Object.values(r.jobs).find(j => j.cells);
   assert.equal(job.cells.length, 3);
   assert.equal(job.result, 'failure');

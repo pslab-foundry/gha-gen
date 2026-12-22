@@ -9,7 +9,7 @@ const python = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu
 const run = (config, options = {}) => simulateGenerated(generateFiles(config), { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
 
 test('every validation job uploads its task reports, even after failures', () => {
-  const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
+  const r = run(python, { commands: { uv: 'case "$*" in *"--python 3.11"*"poe test"*) exit 1;; esac' } });
   assert.equal(r.jobs['test-ubuntu'].result, 'failure');
   // Named after the job's first task, so matrix cells upload distinct artifacts.
   const records = r.artifacts['gha-gen-reports-test.ubuntu.py3.11'];
@@ -23,7 +23,7 @@ test('every validation job uploads its task reports, even after failures', () =>
 });
 
 test('the gate digest shows every logical task in its stage grid', () => {
-  const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
+  const r = run(python, { commands: { uv: 'case "$*" in *"--python 3.11"*"poe test"*) exit 1;; esac' } });
   const summary = r.jobs['gate'].summary;
   assert.match(summary, /^\*\*Build\*\* ✅$/m);
   assert.match(summary, /^\| +\| Python 3\.11 \| Python 3\.12 \|$/m);

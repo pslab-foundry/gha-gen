@@ -5,7 +5,48 @@ profile: typescript-npm
 branches:
   stable: [master]
 mergeQueue: true
-renovate: false # this repository keeps its own renovate.json
+# Renovate updates the generated workflows within what this file leaves open, and the catalogs gha-gen generates from.
+renovate:
+  $schema: https://docs.renovatebot.com/renovate-schema.json
+  extends: ['config:recommended', ':semanticCommits']
+  ignorePaths: [.github/gha-gen.lock.yaml]
+  customManagers:
+    - customType: regex
+      description: SHA-pinned action catalog; regenerate and refresh action metadata in the update PR
+      managerFilePatterns: ["/^src/internal/compiler/catalog\\.ts$/"]
+      matchStrings: ["\\['(?<depName>[\\w.-]+/[\\w.-]+)(?:/[\\w./-]+)?', '(?<currentValue>[^']+)', '(?<currentDigest>[0-9a-f]{40})'\\]"]
+      datasourceTemplate: github-tags
+    - customType: regex
+      description: Images of floating runner labels; regenerate in the update PR
+      managerFilePatterns: ["/^src/internal/compiler/catalog\\.ts$/"]
+      matchStrings: ["'[\\w-]+-latest(?:-x?large)?': '(?<depName>ubuntu|windows|macos)-(?<currentValue>[\\d.]+)(?:-x?large)?'"]
+      datasourceTemplate: github-runners
+    - customType: regex
+      description: Latest Node release of each line; regenerate in the update PR
+      managerFilePatterns: ["/^src/internal/compiler/runtimes\\.ts$/"]
+      matchStrings: ["\\b\\d+: '(?<currentValue>\\d+\\.\\d+\\.\\d+)'"]
+      depNameTemplate: node
+      datasourceTemplate: node-version
+      versioningTemplate: node
+    - customType: regex
+      description: Latest Python release of each line; regenerate in the update PR
+      managerFilePatterns: ["/^src/internal/compiler/runtimes\\.ts$/"]
+      matchStrings: ["'\\d+\\.\\d+': '(?<currentValue>\\d+\\.\\d+\\.\\d+)'"]
+      depNameTemplate: python
+      datasourceTemplate: python-version
+      versioningTemplate: pep440
+  packageRules:
+    - {matchManagers: [npm], automerge: false}
+    - {matchManagers: [custom.regex], matchDatasources: [github-tags], groupName: action catalog, automerge: false}
+    # The runtime catalog follows patch releases; new lines come with gha-gen releases (releaseLines).
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [node], matchCurrentValue: "/^22\\./", allowedVersions: "/^22\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [node], matchCurrentValue: "/^24\\./", allowedVersions: "/^24\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [node], matchCurrentValue: "/^26\\./", allowedVersions: "/^26\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [python], matchCurrentValue: "/^3\\.11\\./", allowedVersions: "/^3\\.11\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [python], matchCurrentValue: "/^3\\.12\\./", allowedVersions: "/^3\\.12\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [python], matchCurrentValue: "/^3\\.13\\./", allowedVersions: "/^3\\.13\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [python], matchCurrentValue: "/^3\\.14\\./", allowedVersions: "/^3\\.14\\./"}
+    - {matchFileNames: [src/internal/compiler/runtimes.ts], matchDepNames: [python], matchCurrentValue: "/^3\\.15\\./", allowedVersions: "/^3\\.15\\./"}
 # One job per OS, running every Node version in turn.
 execution:
   strategy: compact

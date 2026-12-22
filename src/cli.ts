@@ -171,7 +171,7 @@ async function main(): Promise<number> {
         case 'generate':
         case 'diff':
         case 'check': {
-            const plan = reconcile(root, generateFiles(config));
+            const plan = reconcile(root, generateFiles(config), compilation.versions);
             const changed = plan.changes.filter(c => c.kind !== 'unchanged');
             if (cmd === 'generate') {
                 const overwrite = values.overwrite === true || (plan.conflicts.length > 0 && await confirmOverwrite(plan.conflicts));

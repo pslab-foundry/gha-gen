@@ -1,3 +1,4 @@
+import type { Runtime } from './runtimes.js';
 import type { Job, Step, Permissions } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { boolean, choice, env, keys, object, path, runnerList, setup, string, strings, token } from './input.js';
@@ -70,7 +71,7 @@ for file in "\${assets[@]}"; do
 done
 gh release create "$version" "\${assets[@]}" --target "$GITHUB_SHA" --title "$version" --notes "Validated artifacts from $GITHUB_SHA."
 `;
-export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, action: (id: string) => string): Job | undefined {
+export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, action: (id: string) => string, version: (runtime: Runtime, written: string) => string): Job | undefined {
     const names = artifactNames(jobs, action);
     if (raw === undefined)
         return;
@@ -100,7 +101,7 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
     const steps: Step[] = [{ ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } }];
     if (toolchain === 'uv')
         steps.push({ name: 'Install uv', uses: action('uv'), with: { 'enable-cache': true } }, { name: 'Sync locked Python environment', shell: 'bash', run: 'uv sync --locked' });
-    steps.push({ name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r['nodeVersion'], 'Node release version', '24'), 'Node version'), cache: 'npm' } }, ...setup(r['setup'], 'release setup'));
+    steps.push({ name: 'Set up Node', uses: action('node'), with: { 'node-version': version('node', token(string(r['nodeVersion'], 'Node release version', '24'), 'Node version')), cache: 'npm' } }, ...setup(r['setup'], 'release setup'));
     const credentials = { GITHUB_TOKEN: expression('github.token'), ...secretMap(r['secrets']) };
     const cmd = string(r['command'], 'release command', 'npm ci && npx --no-install semantic-release');
     if (toolchain === 'gradle') {

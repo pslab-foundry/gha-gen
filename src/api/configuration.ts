@@ -92,6 +92,8 @@ export interface ModuleContext {
     readonly profile: string;
     readonly options: Readonly<Record<string, unknown>>;
     readonly action: (id: string) => string;
+    /** The exact release to run for a version as configured (`22` → the latest 22.y.z gha-gen knows). */
+    readonly version: (runtime: 'node' | 'python' | 'java', written: string) => string;
 }
 /** An ecosystem adapter is independent of the planner and emitter. */
 export interface EcosystemModule {

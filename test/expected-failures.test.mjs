@@ -6,7 +6,7 @@ import { simulateGenerated } from './support/simulator.mjs';
 
 const python = { schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.11', '3.12'], coverage: false }, execution: { failFast: true, expectedFailures: ['test.*.py3.11'] } };
 const run = (config, options = {}) => simulateGenerated(generateFiles(config), { files: { gradlew: '#!/usr/bin/env bash\n[[ "$*" != *test17* ]]\n' }, ...options });
-const failing311 = { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' };
+const failing311 = { uv: 'case "$*" in *"--python 3.11"*"poe test"*) exit 1;; esac' };
 
 test('an expected failure neither fails its job nor stops later tasks, and is reported as such', () => {
   const r = run(python, { commands: failing311 });

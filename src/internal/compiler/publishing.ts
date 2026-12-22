@@ -1,3 +1,4 @@
+import type { Runtime } from './runtimes.js';
 import type { CallJob, Job, Permissions, Step, Workflow } from '../../api/workflow.js';
 import { expression } from '../../api/workflow.js';
 import { releaseTools } from './catalog.js';
@@ -49,7 +50,7 @@ function releaseConfig(branches: readonly string[], assets: boolean, changelog: 
         ],
     };
 }
-const version = 'VERSION="${TAG#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
+const readVersion = 'VERSION="${TAG#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
 const tagInput = { description: 'Release tag to publish', type: 'string', required: true };
 /** Markdown summary of the release job and of each publication job (DESTINATIONS: job id -> [destination, workflow file]). */
 const summaryScript = `node - <<'JS'
@@ -74,7 +75,7 @@ function deploymentUrl(raw: unknown, id: string): string {
     return url.replaceAll('{tag}', expression('inputs.tag'));
 }
 /** Steps, permissions and environment of one destination. */
-function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): { steps: Step[]; permissions: Permissions; runner?: string } {
+function destination(id: string, raw: unknown, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string, version: (runtime: Runtime, written: string) => string): { steps: Step[]; permissions: Permissions; runner?: string } {
     const d = object(raw, `publish ${id}`);
     const type = string(d['type'], `publish ${id} type`);
     const component = (): ComponentInfo => {
@@ -97,7 +98,7 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
             return {
                 permissions: toGitHub ? { contents: 'read', packages: 'write' } : { contents: 'read', 'id-token': 'write' },
                 steps: [
-                    { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(d['nodeVersion'], 'Node version', '24'), 'Node version'), 'registry-url': toGitHub ? 'https://npm.pkg.github.com' : 'https://registry.npmjs.org' } },
+                    { name: 'Set up Node', uses: action('node'), with: { 'node-version': version('node', token(string(d['nodeVersion'], 'Node version', '24'), 'Node version')), 'registry-url': toGitHub ? 'https://npm.pkg.github.com' : 'https://registry.npmjs.org' } },
                     run('Install dependencies', 'npm ci', c.path),
                     run('Set the released version', 'npm version "$VERSION" --no-git-tag-version', c.path),
                     // Trusted publishing (OIDC) unless a token secret is mapped; provenance needs the id-token permission.
@@ -192,7 +193,7 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
  * then calls one publication workflow per destination, in parallel, so a failed destination fails the run and is
  * re-run alone. Each publication job deploys to the destination's environment; a last job summarizes them all.
  */
-export function managedRelease(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string): ManagedRelease {
+export function managedRelease(raw: unknown, stable: readonly string[], jobs: Readonly<Record<string, Job>>, components: Readonly<Record<string, ComponentInfo>>, action: (id: string) => string, version: (runtime: Runtime, written: string) => string): ManagedRelease {
     const r = object(raw, 'release');
     keys(r, ['provider', 'managed', 'runner', 'branches', 'manual', 'assets', 'changelog', 'publish', 'nodeVersion', 'dryRun'], 'managed release');
     if (r['provider'] !== 'semantic-release')
@@ -212,7 +213,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
         if (!/^[a-z0-9][a-z0-9-]*$/.test(id))
             throw new Error(`publish ${id}: ids are lowercase letters, digits and hyphens`);
         const { url, ...options } = object(d, `publish ${id}`);
-        const { steps, permissions, runner: own } = destination(id, options, components, action);
+        const { steps, permissions, runner: own } = destination(id, options, components, action, version);
         const file = `publish-${id}.yml`;
         // A called workflow reads repository secrets only when passed; environment secrets take precedence.
         const secrets = [...new Set([...JSON.stringify(steps).matchAll(/\bsecrets\.([A-Za-z_][A-Za-z0-9_]*)/g)].map(m => m[1]!))];
@@ -228,7 +229,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
                     name: 'Publish', 'runs-on': own ?? runner, permissions, environment: url === undefined ? id : { name: id, url: deploymentUrl(url, id) },
                     concurrency: { group: `publish-${id}-${expression('inputs.tag')}`, 'cancel-in-progress': false },
                     steps: [{ ...checkout(action), with: { 'persist-credentials': false, ref: `refs/tags/${expression('inputs.tag')}` } },
-                        { name: 'Read the released version', shell: 'bash', env: { TAG: expression('inputs.tag') }, run: version }, ...steps],
+                        { name: 'Read the released version', shell: 'bash', env: { TAG: expression('inputs.tag') }, run: readVersion }, ...steps],
                 },
             },
         };
@@ -241,7 +242,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
     }
     const download: Step[] = assets.map(name => ({ name: `Download release asset ${name}`, uses: action('download'), with: { name, path: `${assetsDir}/${name}` } }));
     const tools = `npx --yes ${releaseTools.map(t => `--package ${t}`).join(' ')} semantic-release`;
-    const node: Step = { name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r['nodeVersion'], 'Node release version', '26'), 'Node version') } };
+    const node: Step = { name: 'Set up Node', uses: action('node'), with: { 'node-version': version('node', token(string(r['nodeVersion'], 'Node release version', '26'), 'Node version')) } };
     const job: Job = {
         name: 'Release', 'runs-on': runner, needs: ['gate'], if: publishCondition(branches, boolean(r['manual'], 'release manual')),
         permissions: { contents: 'write' },

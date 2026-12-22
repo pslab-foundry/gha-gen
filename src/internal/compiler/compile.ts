@@ -1,3 +1,5 @@
+import { versionLog } from './runtimes.js';
+import type { ResolvedVersion } from './runtimes.js';
 import type { Configuration, EcosystemModule, ModuleContext } from '../../api/configuration.js';
 import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
 import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
@@ -28,6 +30,8 @@ export interface Compilation {
     readonly workflows: Readonly<Record<string, Workflow>>;
     /** Further generated YAML files (e.g. `.releaserc.yaml`), by repository path. */
     readonly files: Readonly<Record<string, unknown>>;
+    /** The runtime versions the workflows run, and what of each the configuration fixed. */
+    readonly versions: readonly ResolvedVersion[];
 }
 const jobKeys = ['name', 'runs-on', 'needs', 'if', 'strategy', 'permissions', 'environment', 'concurrency', 'outputs', 'timeout-minutes', 'steps'];
 const stepKeys = ['name', 'id', 'if', 'uses', 'run', 'shell', 'working-directory', 'env', 'with', 'continue-on-error'];
@@ -86,7 +90,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const overrides: Record<string, string> = {};
     for (const [key, value] of Object.entries(catalog))
         overrides[key] = string(value, 'action');
-    const action = actionResolver(overrides);
+    const action = actionResolver(overrides), versions = versionLog();
     const execution = object(config['execution'] ?? {}, 'execution');
     keys(execution, ['strategy', 'failFast', 'buildFirst', 'cancelSuperseded', 'timeoutMinutes', 'timeouts', 'groups', 'expectedFailures'], 'execution');
     const expectedFailures = strings(execution['expectedFailures'], 'execution expectedFailures', []);
@@ -133,7 +137,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         const mod = modules.filter(m => m.profiles.includes(profile));
         if (mod.length !== 1)
             throw new Error(`Unknown or ambiguous profile: ${profile}`);
-        const context: ModuleContext = { id: name, path: path(c['path'], 'component path'), profile, options: object(c['options'] ?? {}, 'options'), action };
+        const context: ModuleContext = { id: name, path: path(c['path'], 'component path'), profile, options: object(c['options'] ?? {}, 'options'), action, version: versions.resolve };
         infos[name] = { profile, path: context.path };
         tasks.push(...mod[0]!.contribute(context));
     }
@@ -180,12 +184,12 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         const buildJobs = plan.jobs.filter(j => j.tasks.some(t => t.stage === 'build')).map(j => j.id);
         jobs['docs'] = buildFirst && buildJobs.length ? { ...docs.build, needs: buildJobs } : docs.build;
     }
-    const managed = release?.['managed'] === true ? managedRelease(config['release'], stable, jobs, infos, action) : undefined;
+    const managed = release?.['managed'] === true ? managedRelease(config['release'], stable, jobs, infos, action, versions.resolve) : undefined;
     if (release && release['managed'] !== undefined && typeof release['managed'] !== 'boolean')
         throw new Error('release managed: expected boolean');
     if (!managed && release?.['publish'] !== undefined)
         throw new Error('release publish requires a managed semantic-release (managed: true)');
-    const delivery = managed ? managed.job : releaseJob(config['release'], stable, jobs, action);
+    const delivery = managed ? managed.job : releaseJob(config['release'], stable, jobs, action, versions.resolve);
     for (const key of Object.keys(managed?.calls ?? {}))
         if (Object.hasOwn(jobs, key))
             throw new Error(`Job ${key} collides with a publication job`);
@@ -247,5 +251,5 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet(w.jobs as Record<string, Job>)) }]));
     for (const w of Object.values(workflows))
         validateWorkflow(w);
-    return { tasks, plan, workflow, workflows, files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };
+    return { tasks, plan, workflow, workflows, versions: versions.versions(), files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };
 }

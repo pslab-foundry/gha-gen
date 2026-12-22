@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { parse, stringify } from 'yaml';
 import { compile, generateFiles, parseConfiguration } from '../dist/api/index.js';
 import { interpolate, simulateGenerated } from './support/simulator.mjs';
+import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
 const python = strategy => ({
   schemaVersion: 1, profile: 'python-uv',
@@ -56,10 +57,10 @@ test('matrix jobs: readable cell keys, deviating cells keep their own jobs, step
   });
   assert.equal(jobs.test['runs-on'], '${{ matrix.image }}');
   assert.deepEqual(jobs.test.strategy.matrix.include, [
-    { platform: 'Ubuntu 26.04', image: 'ubuntu-26.04', python: '3.14', task: 'test.ubuntu.py3.14' },
-    { platform: 'Ubuntu 26.04', image: 'ubuntu-26.04', python: '3.15', task: 'test.ubuntu.py3.15' },
-    { platform: 'Windows 2025', image: 'windows-2025', python: '3.13', task: 'test.windows.py3.13' },
-    { platform: 'Windows 2025', image: 'windows-2025', python: '3.14', task: 'test.windows.py3.14' },
+    { platform: 'Ubuntu 26.04', image: 'ubuntu-26.04', python: '3.14', 'python-version': latestReleases.python['3.14'], task: 'test.ubuntu.py3.14' },
+    { platform: 'Ubuntu 26.04', image: 'ubuntu-26.04', python: '3.15', 'python-version': latestReleases.python['3.15'], task: 'test.ubuntu.py3.15' },
+    { platform: 'Windows 2025', image: 'windows-2025', python: '3.13', 'python-version': latestReleases.python['3.13'], task: 'test.windows.py3.13' },
+    { platform: 'Windows 2025', image: 'windows-2025', python: '3.14', 'python-version': latestReleases.python['3.14'], task: 'test.windows.py3.14' },
   ]);
   assert.deepEqual(stepNames(jobs.test), ['Check out', 'Set up uv', 'Sync', 'Test', 'Report', 'Upload reports']);
 });
@@ -118,7 +119,7 @@ test('the architecture is named only when a platform does not use its usual one'
 });
 
 test('the gate summary shows one grid per stage: platforms by variants', () => {
-  const failing = 'case "$*" in *"3.14 poe test"*) exit 1;; *"3.15 poe test"*) exit 1;; esac';
+  const failing = 'case "$*" in *"--python 3.14"*"poe test"*) exit 1;; *"--python 3.15"*"poe test"*) exit 1;; esac';
   const r = simulateGenerated(generateFiles(python()), { commands: { uv: failing } });
   const summary = r.jobs.gate.summary;
   assert.match(summary, /^## CI ❌/m);

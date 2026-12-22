@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import { compile } from '../dist/api/index.js';
 
 const unique = xs => [...new Set(xs)];
-const node = versions => unique(compile({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions } }).tasks
-  .flatMap(t => t.operations.flatMap(o => o.steps ?? [])).map(s => s.with?.['node-version']).filter(Boolean));
-const python = versions => unique(compile({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions } }).tasks
-  .filter(t => t.stage === 'test').flatMap(t => t.operations.map(o => /--python (\S+)/.exec(o.command ?? '')?.[1])).filter(Boolean));
+// The release lines tested: setup steps run the latest release of each (see exact-versions.test.mjs).
+const lines = (profile, kind, options) => unique(compile({ schemaVersion: 1, profile, options: { os: ['ubuntu-latest'], ...options } }).tasks
+  .filter(t => t.variant?.kind === kind).map(t => t.variant.version));
+const node = versions => lines('node-npm', 'node', { versions });
+const python = versions => lines('python-uv', 'py', { versions });
 const java = versions => unique(compile({ schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], java: { versions, ...(versions.some(v => /8|11/.test(v)) ? { strategy: 'toolchains', taskMap: Object.fromEntries(['8', '11', '17', '21', '25', '27'].map(v => [`temurin:${v}`, [`testOn${v}`]])) } : {}) } } }).tasks
   .filter(t => t.variant?.kind === 'java').map(t => t.variant.version));
 
