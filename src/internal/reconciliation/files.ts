@@ -11,10 +11,19 @@ export const generatedHeader = `# ${notice}`;
 export const headerFor = (path: string): string => path.endsWith('.json5') ? `// ${notice}` : generatedHeader;
 const renovatePath = '.github/renovate.json5';
 /** Renovate updates generated workflow pins natively; this adds the SHA pins written in the gha-gen configuration. */
-function renovate(setting: unknown): string | undefined {
+/** The managed Renovate configuration; `workflows` are the generated workflow files. */
+function renovate(setting: unknown, workflows: readonly string[]): string | undefined {
     if (setting === false)
         return undefined;
     const overrides = setting === undefined || setting === true ? {} : object(setting, 'renovate');
+    const custom: unknown = overrides['packageRules'] ?? [];
+    if (!Array.isArray(custom))
+        throw new Error('renovate.packageRules must be a list');
+    // gha-gen keeps edits of generated files: a bumped runtime version or runner would silently change what CI tests.
+    const generated = {
+        description: 'Runtime versions and runners of generated workflows come from gha.config.yaml',
+        matchManagers: ['github-actions'], matchFileNames: workflows, matchDepTypes: ['uses-with', 'github-runner'], enabled: false,
+    };
     const config = {
         $schema: 'https://docs.renovatebot.com/renovate-schema.json',
         extends: ['config:recommended'],
@@ -26,6 +35,7 @@ function renovate(setting: unknown): string | undefined {
             datasourceTemplate: 'github-tags',
         }],
         ...overrides,
+        packageRules: [generated, ...(custom as unknown[])],
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';
 }
@@ -51,7 +61,7 @@ export function generateFiles(config: Configuration, modules?: readonly Ecosyste
     }
     for (const [path, value] of Object.entries(compilation.files))
         files[path] = headerFor(path) + emitYaml(value);
-    const renovateConfig = renovate(config.renovate);
+    const renovateConfig = renovate(config.renovate, Object.keys(files).filter(p => p.startsWith('.github/workflows/')).sort());
     if (renovateConfig !== undefined)
         files[renovatePath] = renovateConfig;
     return files;

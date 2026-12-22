@@ -1,8 +1,9 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
   "extends": ["config:recommended", ":semanticCommits"],
-  "ignorePaths": [".github/gha-gen.lock.json"],
+  "ignorePaths": [".github/gha-gen.lock.yaml"],
   "packageRules": [
+    {"description": "Runtime versions and runners of generated workflows come from gha.config.yaml", "matchManagers": ["github-actions"], "matchFileNames": [".github/workflows/ci.yml", ".github/workflows/publish-github-npm.yml", ".github/workflows/publish-npmjs.yml"], "matchDepTypes": ["uses-with", "github-runner"], "enabled": false},
     {"matchManagers": ["npm"], "automerge": false},
     {"matchManagers": ["custom.regex"], "matchDatasources": ["github-tags"], "groupName": "action catalog", "automerge": false}
   ],
