@@ -120,5 +120,8 @@ test('YAML is highlighted, with run blocks as Bash, and its text is escaped and 
   ]) assert.ok(html.includes(`<span class="hl-${kind}">${token}</span>`), `${kind}: ${token}`);
   assert.ok(html.includes('hl-key">env</span>'), 'the block ends where its indentation does');
   assert.doesNotMatch(html, /hl-variable">\$X/, 'only run blocks are Bash');
+  assert.doesNotMatch(highlight('platform: Ubuntu 26.04'), /hl-literal/, 'numbers inside text are text');
+  assert.match(highlight('v: [22, 24]\n- 3'), /\[<span class="hl-literal">22<\/span>, <span class="hl-literal">24<\/span>\][^]*- <span class="hl-literal">3</);
+  assert.match(highlight('  - run: bash x.sh "$A" # go'), /hl-key">run<\/span>: bash x\.sh <span class="hl-string">"\$A"<\/span> <span class="hl-comment"># go/, 'one-line commands are Bash too');
   assert.ok(html.includes('<span class="hl-block">        not bash: $X</span>'), 'other block scalars are text');
 });
