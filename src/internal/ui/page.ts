@@ -12,10 +12,12 @@ export const page = String.raw`<!DOCTYPE html>
     color-scheme: light dark;
     --bg: #f6f8fa; --panel: #ffffff; --text: #1f2328; --muted: #656d76; --line: #d0d7de; --accent: #0969da; --accent-text: #ffffff;
     --chip: #eaeef2; --danger: #cf222e; --ok: #1a7f37; --dot: #d0d7de; --side: 360px;
+    --hl-key: #0550ae; --hl-string: #116329; --hl-literal: #953800; --hl-comment: #6e7781; --hl-expr: #8250df; --hl-keyword: #cf222e;
     font: 14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   }
   @media (prefers-color-scheme: dark) {
-    :root { --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8d96a0; --line: #30363d; --accent: #2f81f7; --chip: #21262d; --danger: #f85149; --ok: #3fb950; --dot: #30363d; }
+    :root { --bg: #0d1117; --panel: #161b22; --text: #e6edf3; --muted: #8d96a0; --line: #30363d; --accent: #2f81f7; --chip: #21262d; --danger: #f85149; --ok: #3fb950; --dot: #30363d;
+      --hl-key: #79c0ff; --hl-string: #7ee787; --hl-literal: #ffa657; --hl-comment: #8b949e; --hl-expr: #d2a8ff; --hl-keyword: #ff7b72; }
   }
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -50,7 +52,13 @@ export const page = String.raw`<!DOCTYPE html>
   #message { flex-basis: 100%; margin: 0; font-size: .85rem; color: var(--muted); white-space: pre-wrap; }
   #message.error { color: var(--danger); }
   #message.ok { color: var(--ok); }
-  textarea { width: 100%; min-height: 16rem; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; }
+  /* The editor: a textarea with transparent text over the same text, coloured; both scroll together. */
+  #editor { position: relative; background: var(--bg); border-radius: 6px; }
+  #editor textarea, #yaml-colours { margin: 0; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; padding: .5rem; border: 1px solid var(--line); border-radius: 6px; white-space: pre; tab-size: 2; }
+  #editor textarea { position: relative; display: block; width: 100%; min-height: 16rem; resize: vertical; background: transparent; color: transparent; caret-color: var(--text); }
+  #yaml-colours { position: absolute; inset: 0; overflow: hidden; pointer-events: none; color: var(--text); border-color: transparent; }
+  .hl-key { color: var(--hl-key); } .hl-string, .hl-block { color: var(--hl-string); } .hl-literal, .hl-variable { color: var(--hl-literal); }
+  .hl-comment { color: var(--hl-comment); font-style: italic; } .hl-expr { color: var(--hl-expr); } .hl-keyword { color: var(--hl-keyword); }
   details.field-group { border-left: 2px solid var(--line); margin: .25rem 0 .25rem .25rem; padding-left: .6rem; }
   details.field-group > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .15rem 0; }
   label.field, div.field { display: grid; grid-template-columns: minmax(6rem, 40%) 1fr 1.4rem; gap: .4rem; align-items: center; margin: .2rem 0; }
@@ -119,7 +127,7 @@ export const page = String.raw`<!DOCTYPE html>
     <section><h2>⚖️ Execution strategies</h2><table id="compare"></table>
       <p class="note">How each strategy would run CI: jobs, runners (each matrix cell takes one), waves (jobs that wait for one another), and the runners of the widest wave. Click a row to try it.</p></section>
     <section><h2>🧪 What if… <label class="check" title="Keys absent from the configuration, shown with their defaults"><input type="checkbox" id="show-defaults" checked> unset keys</label></h2><div id="form"></div></section>
-    <section><h2 id="file">📝 Configuration</h2><textarea id="yaml" spellcheck="false" aria-label="Configuration YAML"></textarea></section>
+    <section><h2 id="file">📝 Configuration</h2><div id="editor"><pre id="yaml-colours" aria-hidden="true"></pre><textarea id="yaml" spellcheck="false" wrap="off" aria-label="Configuration YAML"></textarea></div></section>
     <section id="actions">
       <button id="redraw" title="Redraw the graph from the edited configuration (R)">🖼️ Redraw</button>
       <button id="regenerate" title="Write the workflows on disk from the edited configuration">⚙️ Regenerate workflows</button>

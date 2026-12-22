@@ -115,3 +115,37 @@ export function best(compare: Readonly<Record<string, Stats | { readonly error: 
     return Object.fromEntries((['jobs', 'runners', 'waves'] as const).map(c => [c, Math.min(...ok.map(s => s[c]))]));
 }
 export const summary = (s: Stats): string => `${s.jobs} jobs · ${s.runners} runners · ${s.waves} waves · ${s.widest} in the widest wave`;
+
+// ---- Syntax colouring: YAML, with `run` blocks as Bash ------------------------------------------------------------
+const escapeHtml = (s: string): string => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+// ponytail: line-by-line regexes, not parsers: multi-line strings and flow collections are coloured only roughly.
+const yamlTokens = /(?<comment>(?<=^|\s)#.*)|(?<expr>\$\{\{.*?\}\})|(?<key>(?<=^\s*(?:-\s+)?)(?!-\s)[^\s:#'"{}[\],][^:#]*?(?=:(?:\s|$)))|(?<string>"(?:[^"\\]|\\.)*"|'(?:[^']|'')*')|(?<literal>(?<=:\s+|^\s*-\s+|[[{,]\s*)(?:true|false|null|~|-?\d+(?:\.\d+)?)(?=\s*(?:$|[,\]}#])))|(?<block>[|>][-+]?\d?(?=\s*(?:#.*)?$))/g;
+const bashTokens = /(?<comment>(?<=^|\s)#.*)|(?<expr>\$\{\{.*?\}\})|(?<string>"(?:[^"\\]|\\.)*"|'[^']*')|(?<variable>\$(?:\{[^}]*\}|\w+|[?@#$!*-]))|(?<keyword>(?<![\w-])(?:if|then|elif|else|fi|for|while|until|do|done|case|esac|in|function|return|exit|export|local|set|shift)(?![\w-]))/g;
+/** A block scalar's header: its key, if any, and the column the key starts at. */
+const blockHeader = /^(\s*(?:-\s+)?)(?:([^\s:#][^:#]*?):\s+)?[|>][-+]?\d?\s*(?:#.*)?$/;
+/** A one-line command: `run:` and its script. */
+const runLine = /^(\s*(?:-\s+)?run:\s+)(.*)$/;
+const span = (kind: string, text: string): string => `<span class="hl-${kind}">${escapeHtml(text)}</span>`;
+/** `line` as HTML, each match of `tokens` in a span named after the group that matched it. */
+function paint(line: string, tokens: RegExp): string {
+    let html = '', last = 0;
+    for (const m of line.matchAll(tokens)) {
+        const [kind = '', text = m[0]] = Object.entries(m.groups as Record<string, string | undefined> | undefined ?? {}).find(([, v]) => v !== undefined) ?? [];
+        html += escapeHtml(line.slice(last, m.index)) + span(kind, text);
+        last = m.index + m[0].length;
+    }
+    return html + escapeHtml(line.slice(last));
+}
+/** YAML as HTML with `hl-*` spans; the scripts of `run` blocks are coloured as Bash, other block scalars as text. */
+export function highlight(yaml: string): string {
+    let block: { indent: number; bash: boolean } | undefined;
+    return yaml.split('\n').map(line => {
+        const indent = line.length - line.trimStart().length;
+        if (block && (!line.trim() || indent > block.indent))
+            return block.bash ? paint(line, bashTokens) : line && span('block', line);
+        const header = blockHeader.exec(line);
+        block = header ? { indent: header[1]!.length, bash: header[2] === 'run' } : undefined;
+        const command = header ? undefined : runLine.exec(line);
+        return command ? paint(command[1]!, yamlTokens) + paint(command[2]!, bashTokens) : paint(line, yamlTokens);
+    }).join('\n');
+}

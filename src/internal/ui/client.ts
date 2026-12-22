@@ -1,7 +1,7 @@
 /** The explorer page's script: draws the graph with Mermaid, moves and zooms it, and edits the configuration. */
 import { levels, presets } from '../graph/levels.js';
 import type { Level } from '../graph/levels.js';
-import { best, blockOf, field, fit as fitView, isObject, label, parse, summary, wheelZoom, zoomAt } from './logic.js';
+import { best, blockOf, field, fit as fitView, highlight, isObject, label, parse, summary, wheelZoom, zoomAt } from './logic.js';
 import type { FieldType, Schema, Stats, View } from './logic.js';
 
 type Key = string | number;
@@ -248,7 +248,7 @@ async function update(options: UpdateOptions = {}): Promise<void> {
     if (id !== sequence)
         return;
     if (r.yaml !== undefined && yaml.value !== r.yaml && document.activeElement !== yaml)
-        yaml.value = r.yaml;
+        setYaml(r.yaml);
     if (r.error) {
         status(`⚠️ ${r.error}`, 'error');
         return;
@@ -335,7 +335,7 @@ function mark(): void {
 function select(id: string, toggle: boolean): void {
     state.selected = id;
     $('details-title').textContent = title(id);
-    $('details-yaml').textContent = state.details[id] ?? '';
+    $('details-yaml').innerHTML = highlight(state.details[id] ?? '');
     $('details').hidden = false;
     mark();
     if (toggle && state.expandable.has(id)) {
@@ -448,8 +448,24 @@ function comparison(r: Rendered): void {
 }
 
 // ---- Configuration text, saving ----------------------------------------------------------------------------------
+/** Colour the editor's text in the layer under it (a final newline keeps an empty last line), and keep both aligned. */
+function align(): void {
+    const editor = $('yaml', HTMLTextAreaElement), layer = $('yaml-colours');
+    layer.scrollTop = editor.scrollTop;
+    layer.scrollLeft = editor.scrollLeft;
+}
+function colour(): void {
+    $('yaml-colours').innerHTML = `${highlight($('yaml', HTMLTextAreaElement).value)}\n`;
+    align();
+}
+function setYaml(text: string): void {
+    $('yaml', HTMLTextAreaElement).value = text;
+    colour();
+}
+$('yaml').addEventListener('scroll', align);
 let timer: ReturnType<typeof setTimeout> | undefined;
 $('yaml').addEventListener('input', () => {
+    colour();
     clearTimeout(timer);
     timer = setTimeout(() => { void update(); }, 250);
 });
@@ -485,7 +501,7 @@ async function load(): Promise<void> {
     $('file').textContent = `📝 ${current.path}`;
     $('config-name').textContent = current.path;
     state.schema = current.schema ?? {};
-    $('yaml', HTMLTextAreaElement).value = current.yaml;
+    setYaml(current.yaml);
     state.config = '';
     message('');
     await update({ draw: true });
