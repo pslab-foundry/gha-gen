@@ -7,7 +7,8 @@ import { compile } from '../compiler/compile.js';
 import { parseConfiguration } from '../configuration/reader.js';
 import { generateFiles } from '../reconciliation/files.js';
 import { applyChanges, reconcile } from '../reconciliation/manager.js';
-import { detailLevels, mermaid } from '../graph/mermaid.js';
+import { detailLevels, mermaid, parallelism } from '../graph/mermaid.js';
+import type { Configuration } from '../../api/configuration.js';
 import { page } from './page.js';
 
 type Key = string | number;
@@ -16,21 +17,37 @@ interface RenderRequest {
     readonly detail?: string;
     /** Blocks opened or closed by a click. */
     readonly expand?: readonly string[];
-    /** A what-if edit: the value at a key path of the configuration. */
-    readonly set?: { readonly path: readonly Key[]; readonly value: unknown };
+    /** A what-if edit: the value at a key path of the configuration, or its removal, falling back to the default. */
+    readonly set?: { readonly path: readonly Key[]; readonly value?: unknown; readonly delete?: boolean };
 }
+/** The configuration schema: the form offers its keys, set or not, with their defaults. */
+const schema = JSON.parse(readFileSync(new URL('../../../schemas/config.schema.json', import.meta.url), 'utf8')) as { properties: { execution: { properties: { strategy: { enum: string[]; default: string } } } } };
+const strategy = schema.properties.execution.properties.strategy;
+/** How parallel the CI run would be under each execution strategy. */
+const compare = (config: Configuration): Record<string, unknown> => Object.fromEntries(strategy.enum.map(s => {
+    try {
+        return [s, parallelism(compile({ ...config, execution: { ...config.execution, strategy: s as never } }))];
+    }
+    catch (e) {
+        return [s, { error: (e as Error).message }];
+    }
+}));
 /** Apply an edit to the configuration text, keeping its comments and layout, then compile and draw it. */
 function render(request: RenderRequest): Record<string, unknown> {
     let yaml = String(request.yaml);
     if (request.set) {
         const doc = parseDocument(yaml, { version: '1.2', schema: 'core' });
-        doc.setIn(request.set.path, request.set.value);
+        if (request.set.delete)
+            doc.deleteIn(request.set.path);
+        else
+            doc.setIn(request.set.path, request.set.value);
         yaml = doc.toString();
     }
     try {
         const config = parseConfiguration(yaml, 'gha.config.yaml');
-        const graph = mermaid(compile(config), detailLevels(request.detail), new Set(Array.isArray(request.expand) ? request.expand.map(String) : []));
-        return { yaml, config, mermaid: graph.text, details: graph.details, expandable: graph.expandable };
+        const compilation = compile(config);
+        const graph = mermaid(compilation, detailLevels(request.detail), new Set(Array.isArray(request.expand) ? request.expand.map(String) : []));
+        return { yaml, config, mermaid: graph.text, details: graph.details, expandable: graph.expandable, stats: parallelism(compilation), compare: compare(config), strategy: config.execution?.strategy ?? strategy.default };
     }
     catch (e) {
         return { yaml, error: (e as Error).message };
@@ -52,8 +69,8 @@ function send(res: ServerResponse, status: number, value: unknown, type = 'appli
     res.end(type === 'application/json' ? JSON.stringify(value) : String(value));
 }
 /**
- * Serve the graph explorer on `host` (loopback by default). Saving writes the configuration (in its own format) and, if
- * asked, regenerates the managed files; conflicting edits are refused, never overwritten.
+ * Serve the graph explorer on `host` (loopback by default). Saving writes the configuration (in its own format) unless
+ * told not to, and, if asked, regenerates the managed files from it; conflicting edits are refused, never overwritten.
  */
 export function serveUi(root: string, configPath: string, host: string, port: number, onListening: (url: string) => void): void {
     const loopback = ['127.0.0.1', 'localhost', '::1'].includes(host);
@@ -69,11 +86,12 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
         if (route === 'GET /')
             return send(res, 200, page, 'text/html; charset=utf-8');
         if (route === 'GET /api/state')
-            return send(res, 200, { yaml: readFileSync(configPath, 'utf8'), path: basename(configPath) });
+            return send(res, 200, { yaml: readFileSync(configPath, 'utf8'), path: basename(configPath), schema });
         if (route !== 'POST /api/render' && route !== 'POST /api/save')
             return send(res, 404, { error: 'Not found' });
         body(req).then(input => {
-            const request = input as RenderRequest & { generate?: boolean };
+            const request = input as RenderRequest & { generate?: boolean; config?: boolean };
+            const write = request.config !== false;
             if (route === 'POST /api/render')
                 return send(res, 200, render(request));
             const config = parseConfiguration(String(request.yaml), 'gha.config.yaml');
@@ -82,11 +100,12 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
             const plan = files && reconcile(root, files);
             if (plan?.conflicts.length)
                 throw new Error(`Not regenerated: your edits to ${plan.conflicts.join(', ')} conflict; run gha-gen generate to resolve them`);
-            writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : String(request.yaml));
+            if (write)
+                writeFileSync(configPath, /\.json$/i.test(configPath) ? JSON.stringify(config, null, 2) + '\n' : String(request.yaml));
             if (plan)
                 applyChanges(plan);
             const changed = plan?.changes.filter(c => c.kind !== 'unchanged').map(c => `${c.kind} ${c.path}`) ?? [];
-            send(res, 200, { saved: basename(configPath), changed });
+            send(res, 200, { ...write ? { saved: basename(configPath) } : {}, changed });
         }).catch((e: unknown) => send(res, 400, { error: e instanceof Error ? e.message : String(e) }));
     });
     server.listen(port, host, () => {

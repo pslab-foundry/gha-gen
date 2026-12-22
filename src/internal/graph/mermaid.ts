@@ -80,15 +80,9 @@ interface Block {
 }
 const hierarchy: readonly Level[] = ['workflows', 'stages', 'jobs', 'steps'];
 
-/**
- * Mermaid flowchart of a compilation, akin to the graph GitHub draws for a run. `shown` sets the levels of detail;
- * each id in `toggled` opens a closed block by one level, or closes an open one. `details` maps every drawn block to
- * the YAML it stands for; `expandable` lists the blocks that `toggled` can open or close.
- */
-export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: ReadonlySet<string> = new Set()): { text: string; details: Record<string, string>; expandable: string[] } {
+function jobNodes(c: Compilation): JobNode[] {
     const naming = namingFor(c.tasks);
-    const files = Object.entries({ 'ci.yml': c.workflow, ...c.workflows });
-    const nodes: JobNode[] = files.flatMap(([file, workflow]) => Object.entries(workflow.jobs).map(([jobId, job]) => {
+    return Object.entries({ 'ci.yml': c.workflow, ...c.workflows }).flatMap(([file, workflow]) => Object.entries(workflow.jobs).map(([jobId, job]) => {
         const planned = file === 'ci.yml' ? c.plan.jobs.find(j => j.id === jobId) : undefined;
         const stage = planned ? jobParts(planned.tasks, naming).stage : file !== 'ci.yml' || isCallJob(job) ? 'Publish' : fixedStages[jobId] ?? 'Other';
         const own = jobId === 'gate' ? 'Gate' : job.name && !job.name.includes('${{') ? job.name : jobId;
@@ -96,6 +90,49 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
         const inStage = parts ? (parts.parts.length ? parts.parts : [stage]).map((l, i, all) => i === all.length - 1 ? l + parts.note : l) : [own];
         return { id: `job_${slug(file)}__${slug(jobId)}`, jobId, file, job, stage: stageStyle[stage] ? stage : 'Other', inStage, alone: planned ? jobName(planned.tasks, naming) : own };
     }));
+}
+/** The jobs each job waits for: those it needs, and for the first jobs of a reusable workflow, the jobs calling it. */
+function predecessors(nodes: readonly JobNode[]): Map<JobNode, JobNode[]> {
+    const called = (n: JobNode): string | undefined => isCallJob(n.job) ? n.job.uses.replace(/^\.\/\.github\/workflows\//, '') : undefined;
+    return new Map(nodes.map(n => [n, n.job.needs?.length ? n.job.needs.map(need => nodes.find(m => m.file === n.file && m.jobId === need)!) : nodes.filter(m => called(m) === n.file)]));
+}
+/** Runners a job takes at once: one per matrix cell. */
+const cells = (job: Job | CallJob): number => isCallJob(job) ? 1 : job.strategy?.matrix.include.length ?? 1;
+/**
+ * The wave of each job a CI run reaches: 1 for jobs that need none, else one more than the last wave they wait for.
+ * Jobs of the same wave can run at the same time. Workflows nothing calls start on events of their own and have none.
+ */
+function waves(nodes: readonly JobNode[]): Map<JobNode, number> {
+    const before = predecessors(nodes), wave = new Map<JobNode, number>();
+    const of = (n: JobNode): number | undefined => {
+        if (!wave.has(n)) {
+            const w = before.get(n)!.map(of);
+            const own = w.length ? w.every(x => x !== undefined) ? Math.max(...w as number[]) + 1 : undefined : n.file === 'ci.yml' ? 1 : undefined;
+            if (own !== undefined)
+                wave.set(n, own);
+        }
+        return wave.get(n);
+    };
+    nodes.forEach(of);
+    return wave;
+}
+/** How parallel a CI run is: jobs, runners (matrix cells count apart), waves on the longest chain, most runners at once. */
+export function parallelism(c: Compilation): { jobs: number; runners: number; waves: number; peak: number } {
+    const wave = waves(jobNodes(c)), load = new Map<number, number>();
+    for (const [n, w] of wave)
+        load.set(w, (load.get(w) ?? 0) + cells(n.job));
+    return { jobs: wave.size, runners: [...load.values()].reduce((a, b) => a + b, 0), waves: Math.max(0, ...load.keys()), peak: Math.max(0, ...load.values()) };
+}
+
+/**
+ * Mermaid flowchart of a compilation, akin to the graph GitHub draws for a run. `shown` sets the levels of detail;
+ * each id in `toggled` opens a closed block by one level, or closes an open one. `details` maps every drawn block to
+ * the YAML it stands for; `expandable` lists the blocks that `toggled` can open or close. Job cards tell their wave, and
+ * matrix jobs are stacked cards: jobs of a wave run in parallel, and so do the cells of a matrix.
+ */
+export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: ReadonlySet<string> = new Set()): { text: string; details: Record<string, string>; expandable: string[] } {
+    const files = Object.entries({ 'ci.yml': c.workflow, ...c.workflows });
+    const nodes = jobNodes(c), wave = waves(nodes);
     const byStage = (a: JobNode, b: JobNode): number => stageOrder.indexOf(a.stage) - stageOrder.indexOf(b.stage);
     const groups = <K>(jobs: readonly JobNode[], key: (n: JobNode) => K): [K, JobNode[]][] => {
         const map = new Map<K, JobNode[]>();
@@ -119,7 +156,7 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
     const children = (b: Block): Block[] => blocksAt(!toggled.has(b.id) && nextShown(b.depth) >= 0 ? nextShown(b.depth) : b.depth + 1, b, b.jobs);
     const openable = (b: Block): boolean => b.step ? Boolean(b.step.uses || b.step.run) : b.depth < 3 && blocksAt(b.depth + 1, b, b.jobs).length > 0;
     const isOpen = (b: Block): boolean => openable(b) && (b.step ? shown.has('actions') : b.depth < deepest) !== toggled.has(b.id);
-    const out = ['flowchart LR'], details: Record<string, string> = {}, expandable: string[] = [], classes = new Map<string, string[]>();
+    const out = ['flowchart LR'], shapes: string[] = [], details: Record<string, string> = {}, expandable: string[] = [], classes = new Map<string, string[]>();
     /** The visible block standing for each job: the job itself, or the closed block that holds it. */
     const shownAs = new Map<string, string>();
     const style = (cls: string, id: string): void => { classes.set(cls, [...classes.get(cls) ?? [], id]); };
@@ -134,8 +171,10 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
             return head;
         const job = b.depth === 2 ? b.jobs[0]!.job : undefined;
         const uses = job && !isCallJob(job) && shown.has('actions') ? [...new Set(job.steps.flatMap(s => s.uses ? [action(s.uses)] : []))] : [];
+        const n = b.depth === 2 ? b.jobs[0]! : undefined, w = n && wave.get(n), k = n ? cells(n.job) : 1;
+        const timing = [...w ? [`⏱ wave ${w}`] : [], ...k > 1 ? [`×${k} in parallel`] : []].join(' · ');
         const inside = !openable(b) ? [] : job ? (isCallJob(job) ? [] : [count(job.steps.length, 'step')]) : [count(b.jobs.length, 'job')];
-        return [...head, ...uses, ...inside];
+        return [...head, ...timing ? [timing] : [], ...uses, ...inside];
     };
     const draw = (b: Block, parent: Block | undefined, indent: string): void => {
         const open = isOpen(b);
@@ -163,6 +202,8 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
         const shape = b.step ? ['[', ']'] : b.depth === 0 ? ['[[', ']]'] : b.depth === 1 ? ['([', '])'] : ['(', ')'];
         out.push(`${indent}${b.id}${shape[0]}${text(lines)}${shape[1]}`);
         style(b.step ? 'step' : b.depth === 0 ? 'workflow' : `stage_${b.stage!}`, b.id);
+        if (b.depth === 2 && cells(b.jobs[0]!.job) > 1)
+            shapes.push(`  ${b.id}@{ shape: procs }`);
     };
     const first = hierarchy.findIndex(l => shown.has(l));
     for (const b of blocksAt(first < 0 ? 0 : first, undefined, nodes))
@@ -173,16 +214,9 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
         if (a !== b)
             edges.add(`  ${a} --> ${b}`);
     };
-    for (const n of nodes) {
-        for (const need of n.job.needs ?? [])
-            link(nodes.find(m => m.file === n.file && m.jobId === need)!, n);
-        // A reusable workflow starts with its jobs that need none.
-        if (isCallJob(n.job)) {
-            const called = n.job.uses.replace(/^\.\/\.github\/workflows\//, '');
-            for (const entry of nodes.filter(m => m.file === called && !m.job.needs?.length))
-                link(n, entry);
-        }
-    }
+    for (const [n, before] of predecessors(nodes))
+        for (const p of before)
+            link(p, n);
     const used = classDefs.filter(d => classes.has(d.split(' ')[3]!));
-    return { text: [...out, ...edges, ...used, ...[...classes].map(([cls, ids]) => `  class ${ids.join(',')} ${cls}`)].join('\n') + '\n', details, expandable };
+    return { text: [...out, ...edges, ...shapes, ...used, ...[...classes].map(([cls, ids]) => `  class ${ids.join(',')} ${cls}`)].join('\n') + '\n', details, expandable };
 }

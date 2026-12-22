@@ -52,9 +52,29 @@ export const page = String.raw`<!DOCTYPE html>
   textarea { width: 100%; min-height: 16rem; resize: vertical; font: 12px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; background: var(--bg); color: var(--text); border: 1px solid var(--line); border-radius: 6px; padding: .5rem; }
   details.field-group { border-left: 2px solid var(--line); margin: .25rem 0 .25rem .25rem; padding-left: .6rem; }
   details.field-group > summary { cursor: pointer; color: var(--muted); font-weight: 600; padding: .15rem 0; }
-  label.field { display: grid; grid-template-columns: minmax(6rem, 40%) 1fr; gap: .5rem; align-items: center; margin: .2rem 0; }
+  label.field, div.field { display: grid; grid-template-columns: minmax(6rem, 40%) 1fr 1.4rem; gap: .4rem; align-items: center; margin: .2rem 0; }
+  .field .unset { color: var(--muted); font-style: italic; font-size: .85rem; }
+  .field button.reset { width: 1.4rem; height: 1.4rem; padding: 0; border: 0; color: var(--muted); background: transparent; }
+  .field button.reset:hover { color: var(--danger); }
+  .default > span, .default > summary { font-style: italic; opacity: .75; }
+  #form.hide-defaults .default { display: none; }
+  label.check { display: flex; align-items: center; gap: .4rem; color: var(--muted); font-size: .85rem; flex-basis: 100%; }
+  label.check input { accent-color: var(--accent); }
+  aside h2 { display: flex; align-items: center; gap: .5rem; }
+  aside h2 label.check { flex-basis: auto; margin-left: auto; text-transform: none; letter-spacing: 0; font-weight: normal; }
+  table#compare { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: .85rem; }
+  #compare th, #compare td { padding: .25rem .4rem; text-align: right; border-bottom: 1px solid var(--line); }
+  #compare th:first-child, #compare td:first-child { text-align: left; }
+  #compare th { color: var(--muted); font-weight: 600; cursor: help; }
+  #compare tbody tr { cursor: pointer; }
+  #compare tbody tr:hover { background: var(--chip); }
+  #compare tr.current { font-weight: 700; box-shadow: inset 3px 0 var(--accent); }
+  #compare td.best { color: var(--ok); }
+  #compare td.error { color: var(--danger); text-align: left; font-weight: normal; white-space: normal; }
+  .note { color: var(--muted); font-size: .8rem; margin: .4rem 0 0; }
+  #stale { position: absolute; top: .75rem; left: 50%; transform: translateX(-50%); display: flex; gap: .5rem; align-items: center; background: var(--panel); border: 1px solid var(--accent); border-radius: 999px; padding: .2rem .3rem .2rem .8rem; box-shadow: 0 1px 3px #0002; font-size: .85rem; }
   label.field span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
-  label.field input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .45rem; }
+  .field select, label.field input:not([type=checkbox]) { width: 100%; font: inherit; color: inherit; background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: .2rem .45rem; }
   label.field input[type=checkbox] { justify-self: start; width: 1rem; height: 1rem; accent-color: var(--accent); }
   #canvas { position: relative; overflow: hidden; cursor: grab; touch-action: none; user-select: none;
     background-color: var(--bg); background-image: radial-gradient(var(--dot) 1px, transparent 1px); background-size: 18px 18px; }
@@ -95,12 +115,18 @@ export const page = String.raw`<!DOCTYPE html>
 </header>
 <div id="app">
   <aside id="side">
-    <section><h2>🧪 What if…</h2><div id="form"></div></section>
+    <section><h2>⚖️ Execution strategies</h2><table id="compare"></table>
+      <p class="note">How each strategy would run CI: jobs, runners (each matrix cell takes one), waves (jobs that wait for one another), and peak runners at once. Click a row to try it.</p></section>
+    <section><h2>🧪 What if… <label class="check" title="Keys absent from the configuration, shown with their defaults"><input type="checkbox" id="show-defaults" checked> unset keys</label></h2><div id="form"></div></section>
     <section><h2 id="file">📝 Configuration</h2><textarea id="yaml" spellcheck="false" aria-label="Configuration YAML"></textarea></section>
     <section id="actions">
-      <button class="primary" id="generate" title="Write the configuration and regenerate the workflows">💾 Save &amp; regenerate</button>
-      <button id="save" title="Write the configuration only">Save config</button>
-      <button id="reload" title="Reload the configuration from disk">↺ Discard</button>
+      <button id="redraw" title="Redraw the graph from the edited configuration (R)">🖼️ Redraw</button>
+      <button id="regenerate" title="Write the workflows on disk from the edited configuration">⚙️ Regenerate workflows</button>
+      <button class="primary" id="both" title="Redraw the graph and write the workflows">🖼️ + ⚙️ Both</button>
+      <label class="check"><input type="checkbox" id="live"> Redraw as I edit</label>
+      <label class="check"><input type="checkbox" id="with-config" checked> Regenerating also saves <span id="config-name">the configuration</span></label>
+      <button id="save" title="Write the configuration only">💾 Save config only</button>
+      <button id="reload" title="Reload the configuration from disk">↺ Discard edits</button>
       <p id="message" role="status"></p>
     </section>
   </aside>
@@ -108,6 +134,7 @@ export const page = String.raw`<!DOCTYPE html>
   <main id="canvas" tabindex="0" aria-label="Workflow graph: drag or scroll to move, pinch or Ctrl+scroll to zoom">
     <div id="viewport"></div>
     <div id="empty">Loading…</div>
+    <div id="stale" hidden>Edited since drawn <button class="primary" id="stale-redraw">🖼️ Redraw</button></div>
     <div id="hint">Click a block to open or close it · drag to move · pinch or Ctrl+scroll to zoom · double-click to fit</div>
     <div id="zoom">
       <button class="icon" id="out" aria-label="Zoom out" title="Zoom out (−)">−</button>
@@ -126,7 +153,7 @@ const $ = id => document.getElementById(id);
 const levels = ['stages', 'workflows', 'jobs', 'steps', 'actions'];
 const icons = { stages: '🏗️', workflows: '📄', jobs: '⚙️', steps: '▶️', actions: '🧩' };
 const presets = { logical: ['stages', 'workflows'], physical: ['workflows', 'stages', 'jobs'] };
-const state = { shown: new Set(presets.physical), expand: new Set(), selected: null, details: {}, expandable: new Set(), structure: '', text: '' };
+const state = { shown: new Set(presets.physical), expand: new Set(), selected: null, details: {}, expandable: new Set(), config: '', text: '', schema: {} };
 const view = { x: 0, y: 0, k: 1, fitted: false };
 
 // ---- Status --------------------------------------------------------------------------------------------------
@@ -279,8 +306,13 @@ async function update(options = {}) {
   if (id !== sequence) return;
   if ($('yaml').value !== r.yaml && document.activeElement !== $('yaml')) $('yaml').value = r.yaml;
   if (r.error) return status('⚠️ ' + r.error, 'error');
-  const shape = JSON.stringify(r.config, (k, v) => v !== null && typeof v === 'object' ? v : typeof v);
-  if (shape !== state.structure) { state.structure = shape; $('form').replaceChildren(form(r.config, [])); }
+  const config = JSON.stringify(r.config);
+  if (config !== state.config) { state.config = config; rebuildForm(r.config); }
+  comparison(r);
+  const summary = r.stats.jobs + ' jobs · ' + r.stats.runners + ' runners · ' + r.stats.waves + ' waves · up to ' + r.stats.peak + ' at once';
+  const draw = options.draw || $('live').checked || !state.text;
+  $('stale').hidden = draw || r.mermaid === state.text;
+  if (!draw) return status(summary + ' · not redrawn');
   state.details = r.details;
   state.expandable = new Set(r.expandable);
   await mermaidReady;
@@ -304,7 +336,7 @@ async function update(options = {}) {
     else if (anchor && after) { view.x += anchor.left - after.left; view.y += anchor.top - after.top; apply(); }
   }
   mark();
-  status(Object.keys(state.details).length + ' blocks');
+  status(summary);
 }
 /** The block id an SVG element stands for: clusters carry it, nodes embed it in flowchart-<id>-<n>. */
 function blockOf(element) {
@@ -341,56 +373,120 @@ function select(id, toggle) {
   mark();
   if (toggle && state.expandable.has(id)) {
     state.expand.has(id) ? state.expand.delete(id) : state.expand.add(id);
-    update({ anchor: id });
+    update({ anchor: id, draw: true });
   }
 }
 
 // ---- Toolbar ---------------------------------------------------------------------------------------------------
 for (const level of levels) {
   const button = Object.assign(document.createElement('button'), { id: 'level-' + level, textContent: icons[level] + ' ' + level, title: 'Show ' + level });
-  button.onclick = () => { state.shown.has(level) ? state.shown.delete(level) : state.shown.add(level); state.expand.clear(); update({ refit: true }); };
+  button.onclick = () => { state.shown.has(level) ? state.shown.delete(level) : state.shown.add(level); state.expand.clear(); update({ refit: true, draw: true }); };
   $('levels').append(button);
 }
 for (const button of document.querySelectorAll('[data-preset]'))
-  button.onclick = () => { state.shown = new Set(presets[button.dataset.preset]); state.expand.clear(); update({ refit: true }); };
+  button.onclick = () => { state.shown = new Set(presets[button.dataset.preset]); state.expand.clear(); update({ refit: true, draw: true }); };
 
-// ---- What-if form: one input per value of the configuration ----------------------------------------------------
-function form(value, path) {
-  if (value !== null && typeof value === 'object') {
-    const children = Object.entries(value).map(([key, child]) => form(child, [...path, Array.isArray(value) ? Number(key) : key]));
-    if (!path.length) { const root = document.createElement('div'); root.append(...children); return root; }
-    const group = Object.assign(document.createElement('details'), { className: 'field-group', open: path.length < 2 });
-    group.append(Object.assign(document.createElement('summary'), { textContent: path.at(-1) + (Array.isArray(value) ? ' [' + value.length + ']' : '') }), ...children);
+// ---- What-if form: every key of the schema, set or not; unset ones show their defaults ---------------------------
+const resolve = schema => { while (schema && schema.$ref) schema = state.schema.$defs[schema.$ref.split('/').pop()]; return schema || {}; };
+/** For a choice of shapes, the one a value fits; without a value, none can be told apart. */
+function shapeOf(schema, value) {
+  schema = resolve(schema);
+  if (!schema.oneOf || schema.properties) return schema;
+  const fits = o => o.type === 'object' ? value !== null && typeof value === 'object' && !Array.isArray(value) && Object.entries(o.properties || {}).every(([k, p]) => p.const === undefined || value[k] === p.const)
+    : o.type === 'array' ? Array.isArray(value) : o.type ? typeof value === o.type : false;
+  return value === undefined ? {} : schema.oneOf.map(resolve).find(fits) || {};
+}
+const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+const scalarList = schema => schema.type === 'array' && !['object', 'array'].includes(resolve(schema.items).type);
+const opened = new Map();
+const element = (tag, props, ...children) => { const e = Object.assign(document.createElement(tag), props); e.append(...children); return e; };
+function rebuildForm(config) {
+  const focused = document.activeElement?.closest('#form') && document.activeElement.dataset.path;
+  state.schema.properties ? $('form').replaceChildren(...entries(state.schema, config, [])) : $('form').replaceChildren(element('p', { className: 'note', textContent: 'No schema' }));
+  if (focused) $('form').querySelector('[data-path="' + CSS.escape(focused) + '"]')?.focus();
+}
+/** The fields of an object or array: schema keys first, then the others it holds. */
+function entries(schema, value, path) {
+  if (Array.isArray(value)) return value.map((v, i) => node(String(i), resolve(schema.items), v, true, [...path, i], true));
+  const own = schema.properties || {}, extra = isObject(schema.additionalProperties) ? schema.additionalProperties : {};
+  const keys = [...new Set([...Object.keys(own), ...Object.keys(isObject(value) ? value : {})])];
+  return keys.map(k => node(k, own[k] || extra, value?.[k], isObject(value) && k in value, [...path, k], (schema.required || []).includes(k)));
+}
+function node(key, declared, value, present, path, required) {
+  // A reference may carry its own default and description.
+  const fallback = declared.default ?? resolve(declared).default, shown = present ? value : fallback;
+  const schema = shapeOf(declared, shown), description = declared.description || schema.description;
+  const type = schema.enum ? 'enum' : typeof shown === 'boolean' || schema.type === 'boolean' ? 'boolean' : typeof shown === 'number' || ['integer', 'number'].includes(schema.type) ? 'number'
+    : scalarList(schema) || (Array.isArray(shown) && shown.every(v => !isObject(v) && !Array.isArray(v))) ? 'list'
+      : isObject(shown) || Array.isArray(shown) || schema.properties ? 'group' : schema.type === 'string' || typeof shown === 'string' ? 'text' : 'unset';
+  const hint = path.join('.') + (description ? ' — ' + description : '') + (present ? '' : ' · not set' + (shown === undefined ? '' : ', default ' + JSON.stringify(shown)));
+  const reset = present && !required ? [element('button', { className: 'reset', type: 'button', textContent: '×', title: 'Unset ' + path.join('.') + ': fall back to the default', onclick: e => { e.preventDefault(); update({ set: { path, delete: true } }); } })] : [];
+  if (type === 'group') {
+    const id = path.join('.');
+    const group = element('details', { className: 'field-group' + (present ? '' : ' default'), open: opened.has(id) ? opened.get(id) : present && path.length < 2 },
+      element('summary', { textContent: key + (Array.isArray(shown) ? ' [' + shown.length + ']' : ''), title: hint }), ...entries(schema, shown, path));
+    group.ontoggle = () => opened.set(id, group.open);
     return group;
   }
-  const input = document.createElement('input');
-  if (typeof value === 'boolean') { input.type = 'checkbox'; input.checked = value; }
-  else { input.type = typeof value === 'number' ? 'number' : 'text'; input.value = value ?? ''; }
-  input.onchange = () => update({ set: { path, value: input.type === 'checkbox' ? input.checked : input.type === 'number' ? Number(input.value) : input.value } });
-  const label = document.createElement('label');
-  label.className = 'field';
-  label.append(Object.assign(document.createElement('span'), { textContent: String(path.at(-1)), title: path.join('.') }), input);
-  return label;
+  const name = element('span', { textContent: key, title: hint });
+  if (type === 'unset') return element('div', { className: 'field default' }, name, element('span', { className: 'unset', textContent: 'not set · edit the YAML', title: hint }), ...reset);
+  let input;
+  if (type === 'enum') {
+    input = element('select', {}, ...(shown === undefined ? [element('option', { value: '', textContent: '— not set —' })] : []),
+      ...schema.enum.map(v => element('option', { value: v, textContent: v + (v === fallback ? ' (default)' : ''), selected: v === shown })));
+  } else if (type === 'boolean') input = element('input', { type: 'checkbox', checked: Boolean(shown) });
+  else input = element('input', { type: type === 'number' ? 'number' : 'text', value: present ? (type === 'list' ? value.join(', ') : value) : '', placeholder: shown === undefined ? 'not set' : type === 'list' ? shown.join(', ') : String(shown) });
+  input.dataset.path = path.join('.');
+  input.onchange = () => {
+    const raw = input.type === 'checkbox' ? input.checked : input.value.trim();
+    const parsed = type === 'list' ? String(raw).split(',').map(v => v.trim()).filter(Boolean) : type === 'number' && raw !== '' ? Number(raw) : raw;
+    update({ set: parsed === '' || (type === 'list' && !parsed.length) ? { path, delete: true } : { path, value: parsed } });
+  };
+  return element('label', { className: 'field' + (present ? '' : ' default'), title: hint }, name, input, ...reset);
+}
+$('show-defaults').onchange = () => $('form').classList.toggle('hide-defaults', !$('show-defaults').checked);
+
+// ---- Strategies: how parallel CI would be under each -------------------------------------------------------------
+function comparison(r) {
+  const rows = Object.entries(r.compare), columns = [['jobs', 'Jobs in the CI workflows'], ['runners', 'Runners, one per job or matrix cell'], ['waves', 'Waves: the longest chain of jobs waiting for one another'], ['peak', 'Most runners at once']];
+  const best = Object.fromEntries(columns.map(([c]) => [c, Math.min(...rows.filter(([, s]) => !s.error).map(([, s]) => s[c]))]));
+  $('compare').replaceChildren(
+    element('thead', {}, element('tr', {}, element('th', { textContent: 'strategy' }), ...columns.map(([c, t]) => element('th', { textContent: c, title: t })))),
+    element('tbody', {}, ...rows.map(([name, s]) => {
+      const row = element('tr', { className: name === r.strategy ? 'current' : '', title: 'Try execution.strategy: ' + name },
+        element('td', { textContent: name }), ...(s.error ? [element('td', { className: 'error', colSpan: 4, textContent: s.error })]
+          : columns.map(([c]) => element('td', { textContent: s[c], className: c !== 'peak' && s[c] === best[c] ? 'best' : '' }))));
+      row.onclick = () => update({ set: { path: ['execution', 'strategy'], value: name }, draw: true, refit: true });
+      return row;
+    })));
 }
 
 // ---- Configuration text, saving --------------------------------------------------------------------------------
 let timer;
 $('yaml').addEventListener('input', () => { clearTimeout(timer); timer = setTimeout(update, 250); });
-async function save(generate) {
-  message(generate ? 'Saving and regenerating…' : 'Saving…');
-  const [ok, r] = await post('api/save', { yaml: $('yaml').value, generate });
+async function save(generate, config) {
+  message(generate ? 'Regenerating the workflows…' : 'Saving…');
+  const [ok, r] = await post('api/save', { yaml: $('yaml').value, generate, config });
   if (!ok) return message('⚠️ ' + r.error, 'error');
-  message('✓ Saved ' + r.saved + (generate ? (r.changed.length ? '\n' + r.changed.join('\n') : '; workflows already up to date') : ''), 'ok');
+  message('✓ ' + (r.saved ? 'Saved ' + r.saved : 'Configuration not saved') + (generate ? (r.changed.length ? '\n' + r.changed.join('\n') : '\nworkflows already up to date') : ''), 'ok');
 }
-$('save').onclick = () => save(false);
-$('generate').onclick = () => save(true);
+const redraw = () => update({ draw: true });
+$('redraw').onclick = $('stale-redraw').onclick = redraw;
+$('regenerate').onclick = () => save(true, $('with-config').checked);
+$('both').onclick = () => { redraw(); save(true, $('with-config').checked); };
+$('save').onclick = () => save(false, true);
+$('live').checked = localStorage.getItem('gha-gen.live') !== 'off';
+$('live').onchange = () => { localStorage.setItem('gha-gen.live', $('live').checked ? 'on' : 'off'); if ($('live').checked) redraw(); };
+document.addEventListener('keydown', e => { if ((e.key === 'r' || e.key === 'R') && !e.metaKey && !e.ctrlKey && !e.target.closest('input, textarea, select')) redraw(); });
 async function load() {
   const current = await (await fetch('api/state')).json();
   $('file').textContent = '📝 ' + current.path;
+  $('config-name').textContent = current.path;
+  state.schema = current.schema || {};
   $('yaml').value = current.yaml;
-  state.structure = '';
+  state.config = '';
   message('');
-  await update();
+  await update({ draw: true });
 }
 $('reload').onclick = load;
 addEventListener('resize', () => { if (!pointers.size) apply(); });

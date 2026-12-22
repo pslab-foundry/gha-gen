@@ -83,7 +83,7 @@ Components combine profiles in one workflow. Publication targets npm, PyPI, Mave
 | `inspect`, `init` | Detect the profile and write a starting configuration |
 | `explain`, `plan`, `render` | Show how tasks map to jobs, as text or YAML |
 | `graph` | Draw the workflows as a Mermaid flowchart: `--detail logical` (stages and the workflow files they map to) or `physical` (the default: jobs and their dependencies), refined with `+steps`, `+actions` (with their inputs), `-stages` and the like; `--expand ID,...` opens single blocks one level deeper |
-| `ui` | Explore the graph in the browser (drag, scroll and pinch to move and zoom, click a block to open or close it) and try configuration changes before saving them and regenerating |
+| `ui` | Explore the graph in the browser (drag, scroll and pinch to move and zoom, click a block to open or close it), compare execution strategies, and try configuration changes, unset keys included, before saving them or regenerating the workflows |
 | `diff`, `generate`, `check` | Preview, write or verify the generated files |
 | `validate` | Structural checks, optionally with actionlint and zizmor |
 | `secrets` | Report missing secrets, stub them in `.env`, upload them with `gh` |
