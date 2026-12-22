@@ -125,7 +125,11 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
             };
         }
         case 'gradle': {
-            keys(d, ['type', 'component', 'tasks', 'registry', 'javaVersion', 'javaVendor', 'secrets'], `publish ${id}`);
+            keys(d, ['type', 'component', 'tasks', 'registry', 'javaVersion', 'javaVendor', 'secrets', 'versionProperty'], `publish ${id}`);
+            // Builds that compute their version with a plugin may read another property (e.g. forceVersion).
+            const property = string(d['versionProperty'], `publish ${id} versionProperty`, 'version');
+            if (!/^[A-Za-z_][\w.-]*$/.test(property))
+                throw new Error(`publish ${id}: unsafe versionProperty ${property}`);
             const c = component(), toGitHub = github(d['registry']);
             const tasks = strings(d['tasks'], `publish ${id} tasks`).map(t => {
                 if (!/^:?[A-Za-z0-9_][A-Za-z0-9_.:-]*$/.test(t))
@@ -138,7 +142,7 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
                 steps: [
                     { name: 'Set up Java', uses: action('java'), with: { 'java-version': token(string(d['javaVersion'], 'Java version', '21'), 'Java version'), distribution: token(string(d['javaVendor'], 'Java vendor', 'temurin'), 'vendor') } },
                     { name: 'Set up Gradle', uses: action('setup-gradle'), with: { 'cache-disabled': true } },
-                    run('Publish with Gradle', `./gradlew -Pversion="$VERSION" ${tasks.join(' ')}`, c.path, Object.keys(env).length ? env : undefined),
+                    run('Publish with Gradle', `./gradlew -P${property}="$VERSION" ${tasks.join(' ')}`, c.path, Object.keys(env).length ? env : undefined),
                 ],
             };
         }
