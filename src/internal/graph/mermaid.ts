@@ -42,7 +42,7 @@ const stageStyle: Readonly<Record<string, readonly [icon: string, colour: string
     Other: ['⚙️', '#6b7280', '#f3f4f6'],
 };
 const stageOrder = Object.keys(stageStyle);
-const fixedStages: Readonly<Record<string, string>> = { dispatch: 'Dispatch', docs: 'Docs', pages: 'Docs', gate: 'Gate', release: 'Release', 'release-summary': 'Publish' };
+const fixedStages: Readonly<Record<string, string>> = { dispatch: 'Dispatch', docs: 'Docs', pages: 'Docs', gate: 'Gate', release: 'Release', 'release-dry-run': 'Release', 'release-summary': 'Publish' };
 const classDefs = [
     ...Object.entries(stageStyle).flatMap(([stage, [, colour, tint]]) => [
         `  classDef stage_${stage} fill:${tint},stroke:${colour},stroke-width:1.5px,color:#0f172a`,
