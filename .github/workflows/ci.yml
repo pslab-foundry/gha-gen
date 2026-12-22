@@ -30,7 +30,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: 22.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install
@@ -95,7 +95,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: 22.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 › Install
@@ -125,7 +125,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -156,7 +156,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26"
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -212,7 +212,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: 22.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 (coverage) › Install
@@ -258,7 +258,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -289,7 +289,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26"
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -345,7 +345,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "22"
+          node-version: 22.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 › Install
@@ -375,7 +375,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "24"
+          node-version: 24.24.0
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -406,7 +406,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26"
+          node-version: 26.15.1
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -498,7 +498,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26"
+          node-version: 26.15.1
       - name: Create the release with semantic-release
         id: release
         run: bash .github/scripts/release-create-the-release-with-semantic-release.sh
@@ -523,7 +523,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: "26"
+          node-version: 26.15.1
       - name: Preview the release with semantic-release
         run: bash .github/scripts/release-dry-run-preview-the-release-with-semantic-release.sh
         shell: bash
