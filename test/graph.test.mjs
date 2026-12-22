@@ -96,3 +96,10 @@ test('graph shows which jobs run in parallel: their wave, and matrix jobs as sta
   assert.match(out, /^ {2}job_ci__test_jvm@\{ shape: procs \}$/m, 'matrix jobs are stacked cards');
   assert.doesNotMatch(out, /job_ci__gate@\{/);
 });
+
+test('the release dry run is staged with the release', t => {
+  const config = { ...python, branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, dryRun: true } };
+  const out = ok(graph(t, config));
+  assert.match(out, /subgraph wf_ci__Release\[[^\n]*\n[^]*?job_ci__release_dry_run\(/);
+  assert.doesNotMatch(out, /wf_ci__Other/);
+});
