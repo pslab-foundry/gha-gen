@@ -21,11 +21,19 @@ export interface ReleaseConfig {
     readonly runner?: string;
     readonly branches?: readonly string[];
     readonly manual?: boolean;
-    readonly artifact?: string;
+    readonly artifact?: string | readonly string[];
     readonly secrets?: Readonly<Record<string, string>>;
     readonly command?: string;
     readonly setup?: readonly Step[];
     readonly permissions?: Readonly<Record<string, 'read' | 'write' | 'none'>>;
+    /** Generate `.releaserc.yaml` and the publication workflows. */
+    readonly managed?: true;
+    /** Validated artifacts attached to the GitHub release. */
+    readonly assets?: readonly string[];
+    /** Commit `CHANGELOG.md` with each release (default true). */
+    readonly changelog?: boolean;
+    /** Publication destinations by id: `type` (npm, pypi, gradle, docker, command) and its settings. */
+    readonly publish?: Readonly<Record<string, Readonly<Record<string, unknown>> & { readonly type: string }>>;
 }
 export interface DocsConfig {
     readonly command: string;
@@ -43,7 +51,14 @@ export interface Configuration {
     readonly components?: Readonly<Record<string, ComponentConfig>>;
     readonly execution?: {
         readonly strategy?: Strategy;
+        /** Run build tasks before the tests (default true). */
+        readonly buildFirst?: boolean;
         readonly failFast?: boolean;
+        /** Cancel runs superseded by a newer commit (default true). */
+        readonly cancelSuperseded?: boolean;
+        readonly timeoutMinutes?: number;
+        /** Named groups of task id patterns that share a job. */
+        readonly groups?: Readonly<Record<string, readonly string[]>>;
         /** Task id patterns (`*` wildcard) of known-to-fail combinations. */
         readonly expectedFailures?: readonly string[];
         /** Job id patterns (`*` wildcard) to `timeout-minutes`, overriding `timeoutMinutes`. */
@@ -51,7 +66,11 @@ export interface Configuration {
     };
     readonly branches?: {
         readonly stable?: readonly string[];
+        /** Branch globs whose pushes trigger validation. */
+        readonly push?: readonly string[];
     };
+    /** `external` (default): validate pull requests from forks only; `all`: every pull request. */
+    readonly pullRequests?: 'external' | 'all';
     readonly release?: ReleaseConfig;
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
