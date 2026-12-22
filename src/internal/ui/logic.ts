@@ -54,14 +54,16 @@ const isScalar = (v: unknown): boolean => !isObject(v) && !Array.isArray(v);
 export function field(root: Schema, declared: Schema, value: unknown, present: boolean): Field {
     const fallback = declared.default ?? resolve(root, declared).default, shown = present ? value : fallback;
     const schema = shapeOf(root, declared, shown), description = declared.description ?? schema.description;
-    const scalarList = schema.type === 'array' && !['object', 'array'].includes(String(resolve(root, schema.items).type));
+    // Elements holding commas would not survive comma-separated editing: they are edited one by one.
+    const commas = Array.isArray(shown) && shown.some(v => typeof v === 'string' && v.includes(','));
+    const scalarList = !commas && schema.type === 'array' && !['object', 'array'].includes(String(resolve(root, schema.items).type));
     const type: FieldType = schema.enum
         ? 'enum'
         : typeof shown === 'boolean' || schema.type === 'boolean'
             ? 'boolean'
             : typeof shown === 'number' || schema.type === 'integer' || schema.type === 'number'
                 ? 'number'
-                : scalarList || (Array.isArray(shown) && shown.every(isScalar))
+                : scalarList || (!commas && Array.isArray(shown) && shown.every(isScalar))
                     ? 'list'
                     : isObject(shown) || Array.isArray(shown) || schema.properties
                         ? 'group'
@@ -106,10 +108,10 @@ export function blockOf(elementId: string, ids: readonly string[]): string | und
 export const label = (text: string): string => text.split('\n').map(l => l.trim()).filter(l => l && !l.startsWith('▸')).join(' · ');
 
 /** How parallel a CI run is (see the graph's `parallelism`). */
-export interface Stats { readonly jobs: number; readonly runners: number; readonly waves: number; readonly peak: number }
-/** The fewest jobs, runners and waves among the strategies that compile; more runners at once is not better or worse. */
+export interface Stats { readonly jobs: number; readonly runners: number; readonly waves: number; readonly widest: number }
+/** The fewest jobs, runners and waves among the strategies that compile; a wider wave is not better or worse. */
 export function best(compare: Readonly<Record<string, Stats | { readonly error: string }>>): Partial<Record<'jobs' | 'runners' | 'waves', number>> {
     const ok = Object.values(compare).filter((s): s is Stats => !('error' in s));
     return Object.fromEntries((['jobs', 'runners', 'waves'] as const).map(c => [c, Math.min(...ok.map(s => s[c]))]));
 }
-export const summary = (s: Stats): string => `${s.jobs} jobs · ${s.runners} runners · ${s.waves} waves · up to ${s.peak} at once`;
+export const summary = (s: Stats): string => `${s.jobs} jobs · ${s.runners} runners · ${s.waves} waves · ${s.widest} in the widest wave`;

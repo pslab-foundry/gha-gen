@@ -62,6 +62,8 @@ interface JobNode {
     readonly id: string;
     readonly jobId: string;
     readonly file: string;
+    /** The file's part of block ids. */
+    readonly wf: string;
     readonly job: Job | CallJob;
     readonly stage: string;
     /** Label inside its stage, and on its own. */
@@ -79,48 +81,71 @@ interface Block {
 }
 const hierarchy: readonly Level[] = ['workflows', 'stages', 'jobs', 'steps'];
 
+/** Readable ids, told apart by a suffix where two names read the same once slugged (`tests-a`, `tests_a`). */
+function distinct(): (key: string, id: string) => string {
+    const owners = new Map<string, string>();
+    return (key, id) => {
+        let unique = id, n = 1;
+        while (owners.has(unique) && owners.get(unique) !== key)
+            unique = `${id}_${++n}`;
+        owners.set(unique, key);
+        return unique;
+    };
+}
 function jobNodes(c: Compilation): JobNode[] {
-    const naming = namingFor(c.tasks);
+    const naming = namingFor(c.tasks), fileId = distinct(), jobId_ = distinct();
     return Object.entries({ 'ci.yml': c.workflow, ...c.workflows }).flatMap(([file, workflow]) => Object.entries(workflow.jobs).map(([jobId, job]) => {
         const planned = file === 'ci.yml' ? c.plan.jobs.find(j => j.id === jobId) : undefined;
         const stage = planned ? jobParts(planned.tasks, naming).stage : file !== 'ci.yml' || isCallJob(job) ? 'Publish' : fixedStages[jobId] ?? 'Other';
         const own = jobId === 'gate' ? 'Gate' : job.name && !job.name.includes('${{') ? job.name : jobId;
         const parts = planned && jobParts(planned.tasks, naming);
         const inStage = parts ? (parts.parts.length ? parts.parts : [stage]).map((l, i, all) => i === all.length - 1 ? l + parts.note : l) : [own];
-        return { id: `job_${slug(file)}__${slug(jobId)}`, jobId, file, job, stage: stageStyle[stage] ? stage : 'Other', inStage, alone: planned ? jobName(planned.tasks, naming) : own };
+        const wf = fileId(file, slug(file));
+        return { id: jobId_(`${file}/${jobId}`, `job_${wf}__${slug(jobId)}`), jobId, file, wf, job, stage: stageStyle[stage] ? stage : 'Other', inStage, alone: planned ? jobName(planned.tasks, naming) : own };
     }));
 }
+/** The workflow file a job calls, if it calls one. */
+const called = (n: JobNode): string | undefined => isCallJob(n.job) ? n.job.uses.replace(/^\.\/\.github\/workflows\//, '') : undefined;
 /** The jobs each job waits for: those it needs, and for the first jobs of a reusable workflow, the jobs calling it. */
 function predecessors(nodes: readonly JobNode[]): Map<JobNode, JobNode[]> {
-    const called = (n: JobNode): string | undefined => isCallJob(n.job) ? n.job.uses.replace(/^\.\/\.github\/workflows\//, '') : undefined;
     return new Map(nodes.map(n => [n, n.job.needs?.length ? n.job.needs.map(need => nodes.find(m => m.file === n.file && m.jobId === need)!) : nodes.filter(m => called(m) === n.file)]));
 }
-/** Runners a job takes at once: one per matrix cell. */
-const cells = (job: Job | CallJob): number => isCallJob(job) ? 1 : job.strategy?.matrix.include.length ?? 1;
+/** Runners a job takes at once: one per matrix cell, none for a call (its called jobs take them). */
+const cells = (job: Job | CallJob): number => isCallJob(job) ? 0 : job.strategy?.matrix.include.length ?? 1;
 /**
  * The wave of each job a CI run reaches: 1 for jobs that need none, else one more than the last wave they wait for.
+ * The first jobs of a reusable workflow wait for its call; jobs needing a call wait for the jobs it calls to end.
  * Jobs of the same wave can run at the same time. Workflows nothing calls start on events of their own and have none.
  */
 function waves(nodes: readonly JobNode[]): Map<JobNode, number> {
-    const before = predecessors(nodes), wave = new Map<JobNode, number>();
+    const preceding = predecessors(nodes), wave = new Map<JobNode, number>();
+    const all = (w: (number | undefined)[]): number | undefined => w.length && w.every(x => x !== undefined) ? Math.max(...w) : undefined;
+    /** The wave after which jobs needing `m` may start. */
+    const done = (m: JobNode): number | undefined => {
+        const file = called(m);
+        return (file === undefined ? undefined : all(nodes.filter(x => x.file === file).map(of))) ?? of(m);
+    };
     const of = (n: JobNode): number | undefined => {
         if (!wave.has(n)) {
-            const w = before.get(n)!.map(of);
-            const own = w.length ? w.every(x => x !== undefined) ? Math.max(...w) + 1 : undefined : n.file === 'ci.yml' ? 1 : undefined;
+            const before = preceding.get(n)!.map(n.job.needs?.length ? done : of);
+            const own = before.length ? all(before) : n.file === 'ci.yml' ? 0 : undefined;
             if (own !== undefined)
-                wave.set(n, own);
+                wave.set(n, own + 1);
         }
         return wave.get(n);
     };
     nodes.forEach(of);
     return wave;
 }
-/** How parallel a CI run is: jobs, runners (matrix cells count apart), waves on the longest chain, most runners at once. */
-export function parallelism(c: Compilation): { jobs: number; runners: number; waves: number; peak: number } {
+/**
+ * How parallel a CI run is: jobs, runners (matrix cells count apart), waves on the longest chain, and runners in the
+ * widest wave. Jobs taking unequal times overlap across waves, so that is no bound on the runners busy at once.
+ */
+export function parallelism(c: Compilation): { jobs: number; runners: number; waves: number; widest: number } {
     const wave = waves(jobNodes(c)), load = new Map<number, number>();
     for (const [n, w] of wave)
         load.set(w, (load.get(w) ?? 0) + cells(n.job));
-    return { jobs: wave.size, runners: [...load.values()].reduce((a, b) => a + b, 0), waves: Math.max(0, ...load.keys()), peak: Math.max(0, ...load.values()) };
+    return { jobs: wave.size, runners: [...load.values()].reduce((a, b) => a + b, 0), waves: Math.max(0, ...load.keys()), widest: Math.max(0, ...load.values()) };
 }
 
 /**
@@ -142,8 +167,8 @@ export function mermaid(c: Compilation, shown: ReadonlySet<Level>, toggled: Read
     /** The blocks at `depth` within `parent`; workflows scope the stages inside them. */
     const blocksAt = (depth: number, parent: Block | undefined, jobs: readonly JobNode[]): Block[] => {
         switch (hierarchy[depth]) {
-            case 'workflows': return groups(jobs, n => n.file).map(([file, members]) => ({ id: `wf_${slug(file)}`, depth, jobs: members, file }));
-            case 'stages': return groups([...jobs].sort(byStage), n => n.stage).map(([stage, members]) => ({ id: parent?.file ? `wf_${slug(parent.file)}__${stage}` : `stage_${stage}`, depth, jobs: members, stage, ...(parent?.file ? { file: parent.file } : {}) }));
+            case 'workflows': return groups(jobs, n => n.file).map(([file, members]) => ({ id: `wf_${members[0]!.wf}`, depth, jobs: members, file }));
+            case 'stages': return groups([...jobs].sort(byStage), n => n.stage).map(([stage, members]) => ({ id: parent?.file ? `wf_${parent.jobs[0]!.wf}__${stage}` : `stage_${stage}`, depth, jobs: members, stage, ...(parent?.file ? { file: parent.file } : {}) }));
             case 'jobs': return jobs.map(n => ({ id: n.id, depth, jobs: [n], stage: n.stage, file: n.file }));
             default: return isCallJob(jobs[0]!.job) ? [] : jobs[0]!.job.steps.map((step, k) => ({ id: `${jobs[0]!.id}__s${k}`, depth, jobs, stage: jobs[0]!.stage, step }));
         }
