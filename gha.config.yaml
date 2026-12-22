@@ -6,11 +6,18 @@ branches:
   stable: [master]
 mergeQueue: true
 renovate: false # this repository keeps its own renovate.json
+# One job per OS, running every Node version in turn.
+execution:
+  strategy: compact
 options:
   os: [ubuntu-latest, windows-latest, macos-latest]
   # Every supported LTS line from the engines minimum up; new LTS lines join on regeneration.
   versions: ['lts>=22']
+  # Once, before the tests: lint (ESLint), bugfind (strict tsc) and the build.
+  build: [lint, bugfind, build]
   scripts: [test, check]
+  # Ubuntu with the oldest version measures coverage instead, summarized in the run summary.
+  coverage: test:coverage
   # uv provides pinned actionlint and zizmor for the workflow lint tests.
   setup:
     - uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
@@ -18,6 +25,8 @@ options:
 release:
   provider: semantic-release
   managed: true
+  # Pushes to other branches preview the next release.
+  dryRun: true
   publish:
     github-npm: {type: npm, component: project, registry: github}
     npmjs: {type: npm, component: project}

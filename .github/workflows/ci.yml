@@ -10,9 +10,69 @@ name: CI/CD
 permissions:
   contents: read
 jobs:
+  build:
+    name: Build
+    runs-on: ubuntu-26.04
+    if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
+    permissions:
+      contents: read
+    timeout-minutes: 60
+    steps:
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - id: setup_0
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+      - name: Set up Node
+        id: task_0_0
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: package-lock.json
+      - name: Install
+        id: task_0_1
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
+        run: npm ci
+        shell: bash
+      - name: Lint
+        id: task_0_2
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
+        run: npm run lint
+        shell: bash
+      - name: Bugfind
+        id: task_0_3
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
+        run: npm run bugfind
+        shell: bash
+      - name: Build
+        id: task_0_4
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' }}
+        run: npm run build
+        shell: bash
+      - name: Report
+        if: "!cancelled()"
+        run: bash .github/scripts/report-task.sh
+        shell: bash
+        env:
+          TASK: build
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && steps.task_0_4.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+      - name: Upload reports
+        if: "!cancelled()"
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: gha-gen-reports-build
+          path: ${{ runner.temp }}/gha-gen-reports
+          if-no-files-found: ignore
+          retention-days: 7
   test-macos:
     name: Test · macOS 26 · Node 22, 24, 26
     runs-on: macos-26
+    needs:
+      - build
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       contents: read
@@ -128,6 +188,8 @@ jobs:
   test-ubuntu:
     name: Test · Ubuntu 26.04 · Node 22, 24, 26
     runs-on: ubuntu-26.04
+    needs:
+      - build
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       contents: read
@@ -140,7 +202,7 @@ jobs:
           persist-credentials: false
       - id: setup_0
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
-      - name: 22 › Set up Node
+      - name: 22 (coverage) › Set up Node
         id: task_0_0
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -148,28 +210,44 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
-      - name: 22 › Install
+      - name: 22 (coverage) › Install
         id: task_0_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' }}
         run: npm ci
         shell: bash
-      - name: 22 › Test
+      - name: 22 (coverage) › Coverage
         id: task_0_2
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' }}
-        run: npm run test
+        run: npm run test:coverage
         shell: bash
-      - name: 22 › Check
+      - name: 22 (coverage) › Check
         id: task_0_3
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' }}
         run: npm run check
         shell: bash
-      - name: 22 › Report
+      - name: 22 (coverage) › Coverage summary
+        id: task_0_4
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' }}
+        run: bash .github/scripts/test-ubuntu-22-coverage-coverage-summary.sh
+        shell: bash
+        env:
+          REPORT: coverage/coverage-summary.json
+      - name: 22 (coverage) › Upload project_coverage
+        id: task_0_5
+        if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: project_coverage
+          path: coverage
+          retention-days: 30
+          if-no-files-found: warn
+      - name: 22 (coverage) › Report
         if: "!cancelled()"
         run: bash .github/scripts/report-task.sh
         shell: bash
         env:
           TASK: test.ubuntu.node22
-          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
+          TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' && steps.task_0_4.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: 24 › Set up Node
         id: task_1_0
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
@@ -243,6 +321,8 @@ jobs:
   test-windows:
     name: Test · Windows 2025 · Node 22, 24, 26
     runs-on: windows-2025
+    needs:
+      - build
     if: ${{ !(github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) }}
     permissions:
       contents: read
@@ -359,6 +439,7 @@ jobs:
     name: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository) && 'Gate · on push' || 'Gate' }}
     runs-on: ubuntu-26.04
     needs:
+      - build
       - test-macos
       - test-ubuntu
       - test-windows
@@ -385,8 +466,8 @@ jobs:
         env:
           NEEDS: ${{ toJSON(needs) }}
           REPORTS: ${{ runner.temp }}/gha-gen-reports
-          TASKS: '{"test.macos.node22":["test-macos","Test","macOS 26","Node 22"],"test.macos.node24":["test-macos","Test","macOS 26","Node 24"],"test.macos.node26":["test-macos","Test","macOS 26","Node 26"],"test.ubuntu.node22":["test-ubuntu","Test","Ubuntu 26.04","Node 22"],"test.ubuntu.node24":["test-ubuntu","Test","Ubuntu 26.04","Node 24"],"test.ubuntu.node26":["test-ubuntu","Test","Ubuntu 26.04","Node 26"],"test.windows.node22":["test-windows","Test","Windows 2025","Node 22"],"test.windows.node24":["test-windows","Test","Windows 2025","Node 24"],"test.windows.node26":["test-windows","Test","Windows 2025","Node 26"]}'
-          JOBS: '{"test-macos":"Test · macOS 26 · Node 22, 24, 26","test-ubuntu":"Test · Ubuntu 26.04 · Node 22, 24, 26","test-windows":"Test · Windows 2025 · Node 22, 24, 26"}'
+          TASKS: '{"build":["build","Build","",""],"test.macos.node22":["test-macos","Test","macOS 26","Node 22"],"test.macos.node24":["test-macos","Test","macOS 26","Node 24"],"test.macos.node26":["test-macos","Test","macOS 26","Node 26"],"test.ubuntu.node22":["test-ubuntu","Test","Ubuntu 26.04","Node 22"],"test.ubuntu.node24":["test-ubuntu","Test","Ubuntu 26.04","Node 24"],"test.ubuntu.node26":["test-ubuntu","Test","Ubuntu 26.04","Node 26"],"test.windows.node22":["test-windows","Test","Windows 2025","Node 22"],"test.windows.node24":["test-windows","Test","Windows 2025","Node 24"],"test.windows.node26":["test-windows","Test","Windows 2025","Node 26"]}'
+          JOBS: '{"build":"Build","test-macos":"Test · macOS 26 · Node 22, 24, 26","test-ubuntu":"Test · Ubuntu 26.04 · Node 22, 24, 26","test-windows":"Test · Windows 2025 · Node 22, 24, 26"}'
           TEAM: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository }}
   release:
     name: Release
@@ -419,6 +500,31 @@ jobs:
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
+  release-dry-run:
+    name: Release · dry run
+    runs-on: ubuntu-26.04
+    needs:
+      - gate
+    if: ${{ github.event_name == 'push' && github.ref != 'refs/heads/master' }}
+    permissions:
+      contents: read
+    steps:
+      - name: Check out
+        id: checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: "26"
+      - name: Preview the release with semantic-release
+        run: npx --yes --package semantic-release@26.0.3 --package @semantic-release/changelog@8.0.0 --package @semantic-release/exec@8.0.1 --package @semantic-release/git@12.0.0 --package conventional-changelog-conventionalcommits@9.3.1 semantic-release --dry-run --no-ci --branches "$BRANCH"
+        shell: bash
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          BRANCH: ${{ github.ref_name }}
   publish-github-npm:
     name: Publish · github-npm
     needs:
