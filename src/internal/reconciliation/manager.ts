@@ -140,30 +140,42 @@ const newer = (a: string, b: string): boolean => {
     return i >= 0 && x[i]! > y[i]!;
 };
 /**
- * Settle the releases both the repository (Renovate) and the generator changed since `base`, so that they never
- * conflict: the repository's stays if it is newer and within what the configuration leaves open of the generator's
- * (`22` → 22.y.z); otherwise the configuration moved on, and the generator's wins. Applied to both sides.
+ * Settle the releases the repository (Renovate) bumped since `base`, so that regeneration never conflicts with them.
+ * A bump stays, in place of the generator's release, if it is newer and every configured version resolved to that
+ * release leaves it open (`22` → 22.y.z): a release shared with a fixed version stays fixed. Otherwise the bump is
+ * undone and the configuration wins. Renovate edits releases in place, so base and repository align slot by slot;
+ * the generator's releases are matched by value, whatever slots the configuration added or removed.
  */
 function settleReleases(base: string, current: string, generated: string, versions: readonly ResolvedVersion[]): [string, string] {
     const slots = (text: string): string[][] => [...text.matchAll(releaseSlot)].map(m => [m[1]!, m[2]!]);
-    const [b, c, g] = [slots(base), slots(current), slots(generated)];
-    if (c.length !== b.length || g.length !== b.length || b.some((s, i) => s[0] !== c[i]![0] || s[0] !== g[i]![0]))
+    const [b, c] = [slots(base), slots(current)];
+    if (c.length !== b.length || b.some((s, i) => s[0] !== c[i]![0]))
         return [current, generated];
-    const winners = b.map(([, was], i) => {
-        const mine = c[i]![1]!, theirs = g[i]![1]!;
-        if (mine === was || theirs === was)
-            return undefined;
-        const open = versions.some(v => v.exact === theirs && v.fixed !== v.exact && mine.startsWith(`${v.fixed}.`));
-        return open && newer(mine, theirs) ? mine : theirs;
-    });
-    const settle = (text: string): string => {
-        let i = 0;
-        return text.replace(releaseSlot, (slot, prefix: string) => {
-            const winner = winners[i++];
-            return winner === undefined ? slot : prefix + winner;
-        });
+    const releases = new Set(slots(generated).map(s => s[1]!));
+    const allows = (theirs: string, mine: string): boolean => {
+        const constraints = versions.filter(v => v.exact === theirs);
+        return constraints.length > 0 && constraints.every(v => v.fixed !== v.exact && mine.startsWith(`${v.fixed}.`)) && newer(mine, theirs);
     };
-    return [settle(current), settle(generated)];
+    const adopted = new Map<string, string>(), undone = new Map<number, string>();
+    b.forEach(([, was], i) => {
+        const mine = c[i]![1]!;
+        if (mine === was)
+            return;
+        const theirs = [...releases].filter(r => allows(r, mine));
+        if (theirs.length === 0)
+            undone.set(i, was!);
+        for (const release of theirs)
+            if (!adopted.has(release) || newer(mine, adopted.get(release)!))
+                adopted.set(release, mine);
+    });
+    let i = 0;
+    return [current.replace(releaseSlot, (slot, prefix: string) => {
+        const was = undone.get(i++);
+        return was === undefined ? slot : prefix + was;
+    }), generated.replace(releaseSlot, (slot, prefix: string, release: string) => {
+        const mine = adopted.get(release);
+        return mine === undefined ? slot : prefix + mine;
+    })];
 }
 /**
  * Compute all changes without modifying the filesystem. Edited managed files are merged with the new output against

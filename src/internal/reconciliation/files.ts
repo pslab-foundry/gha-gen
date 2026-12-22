@@ -32,7 +32,7 @@ const runtimeManagers = {
 } as const;
 /**
  * Renovate rules for the exact releases gha-gen resolved: each may move only within what the configuration left open
- * (`22`: any 22.y.z), and versions written in full do not move. Rules for full versions come last, so they win.
+ * (`22`: any 22.y.z), and versions written in full do not move. Where versions share a release, the strictest wins.
  */
 function runtimeRules(files: readonly string[], versions: readonly ResolvedVersion[]): { managers: unknown[]; rules: unknown[] } {
     const exact = versions.filter((v): v is ResolvedVersion & { runtime: keyof typeof runtimeManagers } => v.runtime in runtimeManagers && /^\d+\.\d+\.\d+$/.test(v.exact));
@@ -40,10 +40,13 @@ function runtimeRules(files: readonly string[], versions: readonly ResolvedVersi
         customType: 'regex', description: `Exact ${runtime} releases in generated files`, managerFilePatterns: files.map(f => `/^${escapeRegex(f)}$/`),
         matchStrings: [runtimeManagers[runtime].match], depNameTemplate: runtime, datasourceTemplate: runtimeManagers[runtime].datasource, versioningTemplate: runtimeManagers[runtime].versioning,
     }));
-    const rule = (v: ResolvedVersion, current: string, rest: object): object => ({ matchManagers: ['custom.regex'], matchFileNames: files, matchDepNames: [v.runtime], matchCurrentValue: current, ...rest });
-    const open = exact.filter(v => v.fixed !== v.exact).map(v => rule(v, `/^${escapeRegex(v.fixed)}\\./`, { allowedVersions: `/^${escapeRegex(v.fixed)}\\./` }));
-    const fixed = exact.filter(v => v.fixed === v.exact).map(v => rule(v, `/^${escapeRegex(v.exact)}$/`, { enabled: false }));
-    return { managers, rules: [...open, ...fixed] };
+    const rule = (runtime: string, rest: object): object => ({ matchManagers: ['custom.regex'], matchFileNames: files, matchDepNames: [runtime], ...rest });
+    // Releases gha-gen did not resolve (setup steps of the configuration) stay; narrower versions come later, and win.
+    const none = [...new Set(exact.map(v => v.runtime))].map(runtime => rule(runtime, { enabled: false }));
+    const open = exact.filter(v => v.fixed !== v.exact).toSorted((a, b) => a.fixed.length - b.fixed.length)
+        .map(v => rule(v.runtime, { matchCurrentValue: `/^${escapeRegex(v.fixed)}\\./`, allowedVersions: `/^${escapeRegex(v.fixed)}\\./`, enabled: true }));
+    const fixed = exact.filter(v => v.fixed === v.exact).map(v => rule(v.runtime, { matchCurrentValue: `/^${escapeRegex(v.exact)}$/`, enabled: false }));
+    return { managers, rules: [...none, ...open, ...fixed] };
 }
 /**
  * The managed Renovate configuration. Renovate updates the action pins of `workflows` natively; regex managers add
