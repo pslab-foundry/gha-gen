@@ -1,3 +1,21 @@
+## [2.4.0](https://github.com/pslab-foundry/gha-gen/compare/2.3.0...2.4.0) (2026-12-23)
+
+### Features
+
+* exact runtime releases, updated by Renovate within what the configuration leaves open ([#20](https://github.com/pslab-foundry/gha-gen/issues/20)) ([a677a30](https://github.com/pslab-foundry/gha-gen/commit/a677a301df66300affab61a40fa7e0a04f85cce7))
+* Gradle publications pass the version under a configurable property ([57fb0cb](https://github.com/pslab-foundry/gha-gen/commit/57fb0cbdd27216e50f7fe8b1609ebb1361a84d41)), closes [#8](https://github.com/pslab-foundry/gha-gen/issues/8)
+* local Git hooks for static checks, commit messages and pushes ([fef7828](https://github.com/pslab-foundry/gha-gen/commit/fef7828bc768a50f6c6e24244ba9a5596cfb7d2d))
+* Node build scripts and coverage summary, managed release dry run ([7fd0503](https://github.com/pslab-foundry/gha-gen/commit/7fd0503179f9a1258a5bececd1d8117109858e15))
+* one-line commands longer than scripts.width become scripts, overridable with --script-width ([04893e7](https://github.com/pslab-foundry/gha-gen/commit/04893e73d189a177fc9b975794bf25834471107f)), references [#17](https://github.com/pslab-foundry/gha-gen/issues/17)
+* YAML by default, Mermaid graph and explorer UI ([#12](https://github.com/pslab-foundry/gha-gen/issues/12)) ([06dca49](https://github.com/pslab-foundry/gha-gen/commit/06dca49c4a94ded0796c7b57aae96df6b486e443))
+
+### Bug Fixes
+
+* a missing coverage report warns instead of failing the job ([5798598](https://github.com/pslab-foundry/gha-gen/commit/57985981cc9e07abe4678d9760850341843eab16))
+* Renovate no longer bumps runtime versions or runners in generated workflows ([5c51c03](https://github.com/pslab-foundry/gha-gen/commit/5c51c03a4ad0e4b9633a926df6447ddee24eeb46))
+* the Configuration type accepts every key the schema does ([93e3c16](https://github.com/pslab-foundry/gha-gen/commit/93e3c16a6b1df8c34e157895e96143df9c8a3d1f))
+* the release dry run may push, as semantic-release checks even in dry-run mode ([743470c](https://github.com/pslab-foundry/gha-gen/commit/743470cd4da48afa3804b4b26f0f2d59aad0e4df))
+
 ## [2.3.0](https://github.com/pslab-foundry/gha-gen/compare/2.2.0...2.3.0) (2026-12-20)
 
 ### Features
