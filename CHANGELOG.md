@@ -1,3 +1,10 @@
+## [2.5.0](https://github.com/pslab-foundry/gha-gen/compare/2.4.0...2.5.0) (2026-12-23)
+
+### Features
+
+* scripts are named after what they run: the command for unnamed steps, the workflow for publications ([1ea07b9](https://github.com/pslab-foundry/gha-gen/commit/1ea07b9746d2e1354ba280065ebc71c693fc8ce8))
+* setup steps of the configuration run the latest release of what their versions leave open ([10462f7](https://github.com/pslab-foundry/gha-gen/commit/10462f78712fbfcee0c7829e3adc02e30d2e9508))
+
 ## [2.4.0](https://github.com/pslab-foundry/gha-gen/compare/2.3.0...2.4.0) (2026-12-23)
 
 ### Features
