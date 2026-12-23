@@ -3,7 +3,7 @@ import type { ResolvedVersion } from './runtimes.js';
 import type { Configuration, EcosystemModule, ModuleContext } from '../../api/configuration.js';
 import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
 import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
-import { expression } from '../../api/workflow.js';
+import { expression, isCallJob } from '../../api/workflow.js';
 import { pattern, planTasks } from '../model/planner.js';
 import { foldMatrices } from './matrix.js';
 import { gridCell, jobName, namingFor, stageRank } from './naming.js';
@@ -246,6 +246,15 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     // A newer commit supersedes a pull request or a non-stable branch; runs of branches that deliver always finish.
     const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
     const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
+    // Setup steps of the configuration name versions too: `node-version: '22'` runs the latest 22.y.z gha-gen knows.
+    for (const job of [...Object.values(jobs), ...Object.values(managed?.workflows ?? {}).flatMap(w => Object.values(w.jobs))])
+        if (!isCallJob(job))
+            for (const step of job.steps)
+                for (const [key, runtime] of [['node-version', 'node'], ['python-version', 'python']] as const) {
+                    const value = step.with?.[key];
+                    if (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value))
+                        (step.with as Record<string, unknown>)[key] = versions.resolve(runtime, value);
+                }
     const workflow: Workflow = { name: string(config['name'], 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(jobs)), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
     const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet(w.jobs as Record<string, Job>)) }]));
