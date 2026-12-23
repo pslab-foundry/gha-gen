@@ -137,3 +137,15 @@ test('Renovate leaves alone releases gha-gen did not resolve, and gives shared r
   assert.equal(effective(renovateRules(node(['22', latest])), 'node', latest).enabled, false, 'open 22 and fixed 22.y.z share a release');
   assert.equal(effective(renovateRules(node(['22', minor])), 'node', latest).allowedVersions, `/^${minor.replace('.', '\\.')}\\./`, 'open 22 and 22.y share a release');
 });
+
+test('setup steps of the configuration run the latest release of what their versions leave open, too', () => {
+  const step = (action, key, value) => ({ uses: `actions/${action}@v6`, with: { [key]: value } });
+  const setup = [step('setup-node', 'node-version', '22'), step('setup-python', 'python-version', '3.12'), step('setup-node', 'node-version', '20.10.0'), step('setup-node', 'node-version', 'lts/*')];
+  const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['true'], setup }, documentation: { command: 'true', path: 'site', setup: [step('setup-python', 'python-version', '3.13')] } };
+  const compiled = compile(config);
+  const withs = Object.values(compiled.workflow.jobs).flatMap(j => j.steps ?? []).map(s => s.with ?? {});
+  const values = key => withs.map(w => w[key]).filter(Boolean);
+  assert.deepEqual(values('node-version'), [latestReleases.node['22'], '20.10.0', 'lts/*'], 'versions written in full, and aliases, stay');
+  assert.deepEqual(values('python-version').toSorted(), [latestReleases.python['3.12'], latestReleases.python['3.13']].toSorted());
+  assert.ok(compiled.versions.some(v => v.runtime === 'node' && v.fixed === '22' && v.exact === latestReleases.node['22']), 'recorded for Renovate');
+});
