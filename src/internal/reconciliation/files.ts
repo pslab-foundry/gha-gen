@@ -85,7 +85,7 @@ export function generateFiles(config: Configuration, modules?: readonly Ecosyste
     let scripts: Record<string, string> = { ...compilation.scripts };
     // Scripts are shared across workflows: identical scripts get one file.
     for (const [file, raw] of Object.entries({ 'ci.yml': compilation.workflow, ...compilation.workflows })) {
-        const result = externalize(raw, scripts, checkout, scriptWidth(config));
+        const result = externalize(raw, scripts, checkout, scriptWidth(config), file === 'ci.yml' ? undefined : file.replace(/\.ya?ml$/, ''));
         files[`.github/workflows/${file}`] = generatedHeader + pinComments(emitYaml(result.workflow));
         scripts = { ...scripts, ...result.scripts };
         for (const [path, script] of Object.entries(result.scripts))

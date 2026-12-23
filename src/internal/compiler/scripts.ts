@@ -1,13 +1,45 @@
 import type { CallJob, Job, Step, Workflow } from '../../api/workflow.js';
 import { isCallJob } from '../../api/workflow.js';
-/** Kebab-case file stem from an id or name. */
-const stem = (text: string): string => text.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 60) || 'script';
+/** Kebab-case file stem from an id or name, cut at a word within 60 characters. */
+function stem(text: string): string {
+    const full = text.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    return (full.length > 60 ? full.slice(0, 61).replace(/-[^-]*$/, '') : full) || 'script';
+}
+/** What a command runs, without environment assignments, flags or paths: `X=1 ./gradlew :a:bTest --continue` → `gradlew :a:bTest`. */
+function commandLabel(run: string): string {
+    const line = run.trim().split('\n')[0]!.replace(/^(?:\w+=(?:'[^']*'|"[^"]*"|\S*)\s+)*/, '');
+    const words: string[] = [];
+    for (const word of line.split(/\s+/)) {
+        if (word.startsWith('-') || /[|&;<>$]/.test(word))
+            break;
+        words.push(word.replace(/['"]/g, '').replace(/^.*\//, '').replace(/\.(?:sh|py|js|mjs)$/, ''));
+    }
+    return words.join(' ') || 'run';
+}
+/** A step's name, unless lowering made it up from the command: then what the command runs. */
+function label(step: Step): string {
+    const run = step.run?.trim() ?? '';
+    const derived = step.name === undefined || (run !== '' && run.startsWith(step.name.replace(/ …$/, '')));
+    return derived ? (run ? commandLabel(run) : step.id ?? 'run') : step.name;
+}
+/** The workflow, job and step parts of a script name, each left out when it adds no word to those before it. */
+function scriptName(...parts: readonly (string | undefined)[]): string {
+    const seen = new Set<string>(), kept: string[] = [];
+    for (const part of parts) {
+        const words = part === undefined ? [] : stem(part).split('-');
+        if (words.some(w => !seen.has(w)))
+            kept.push(...words);
+        words.forEach(w => seen.add(w));
+    }
+    return kept.join('-');
+}
 /**
  * Move every multi-line bash script of the workflow into `.github/scripts/*.sh`, and every one-line command longer
  * than `width` by more than a tenth, one file per distinct script, and check out those files in jobs that would
- * otherwise not have them. Other shells keep inline scripts.
+ * otherwise not have them. Other shells keep inline scripts. Files are named after the workflow (`name`, unless it is
+ * the CI workflow), the job and what the step runs.
  */
-export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string, width = 80): { workflow: Workflow; scripts: Record<string, string> } {
+export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string, width = 80, name?: string): { workflow: Workflow; scripts: Record<string, string> } {
     const files: Record<string, string> = { ...scripts };
     const byContent = new Map(Object.entries(files).map(([p, text]) => [text, p]));
     const file = (text: string, name: string): string => {
@@ -32,13 +64,13 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
         }
         const steps = job.steps.map((step): Step => {
             if (multiline(step.run) && step.shell === 'bash') {
-                const path = file(step.run.trimEnd() + '\n', `${id}-${step.name ?? step.id ?? 'run'}`);
+                const path = file(step.run.trimEnd() + '\n', scriptName(name, id, label(step)));
                 // Relative paths would resolve against the step's working directory.
                 return { ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
             }
             const command = step.with?.['check-command'];
             if (multiline(command))
-                return { ...step, with: { ...step.with, 'check-command': `bash "$GITHUB_WORKSPACE/${file(command.trimEnd() + '\n', `${id}-check`)}"` } };
+                return { ...step, with: { ...step.with, 'check-command': `bash "$GITHUB_WORKSPACE/${file(command.trimEnd() + '\n', scriptName(name, id, 'check'))}"` } };
             return step;
         });
         const usesScripts = JSON.stringify(steps).includes('.github/scripts/');
