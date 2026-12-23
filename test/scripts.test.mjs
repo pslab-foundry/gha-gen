@@ -72,3 +72,12 @@ test('one-line commands longer than the script width (80, with a tenth of tolera
   const expression = `echo \${{ github.sha }} ${'x'.repeat(100)}`;
   assert.ok(runs(generateFiles(generic(expression))).includes(expression), 'commands with expressions stay inline');
 });
+
+test('scripts are named after what they run: the command for unnamed steps, the workflow for publications', () => {
+  const unnamed = scriptsOf(generateFiles(generic('INTEROP_BROWSER_TEST=true CHROME_BIN=\'/usr/bin/google chrome\' ./gradlew :interop-js:typescriptBrowserUsageTest --continue --stacktrace'))).filter(p => !/gate-all|report-task/.test(p));
+  assert.equal(unnamed.length, 1);
+  assert.match(unnamed[0], /-gradlew-interop-js-typescript-browser-usage-test\.sh$/, 'environment assignments, flags and paths are left out');
+  const release = { branches: { stable: ['main'] }, release: { provider: 'semantic-release', managed: true, publish: Object.fromEntries(['github-maven', 'github-npm'].map(id => [id, { type: 'command', command: `./scripts/publish.sh ${id} ${'--verbose '.repeat(10)}` }])) } };
+  const published = scriptsOf(generateFiles({ ...generic('true'), ...release })).filter(p => p.includes('publish'));
+  assert.deepEqual(published.toSorted(), ['.github/scripts/publish-github-maven.sh', '.github/scripts/publish-github-npm.sh']);
+});
