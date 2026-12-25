@@ -3,8 +3,7 @@
   "profile": "gradle-plugin",
   "branches": {"stable": ["master"]},
   "options": {
-    "java": {"versions": ["17", "21", "25"], "vendors": ["temurin"]},
-    "tasks": {"build": ["assemble"], "check": ["check"], "test": ["test"]}
+    "java": {"versions": ["17", "21", "25"], "vendors": ["temurin"]}
   },
   "release": {
     "provider": "semantic-release", "toolchain": "gradle",
