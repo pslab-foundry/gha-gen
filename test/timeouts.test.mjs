@@ -36,7 +36,7 @@ test('every job of every generated workflow has a time budget: GitHub gives six 
   const bounded = [workflow, ...Object.values(workflows)].flatMap(w => Object.entries(w.jobs)).filter(([, job]) => !job.uses);
   for (const [id, job] of bounded) assert.ok(job['timeout-minutes'] >= 1, id);
   const minutes = id => workflow.jobs[id]['timeout-minutes'];
-  assert.deepEqual(['gate', 'dispatch', 'release-summary', 'pages', 'release', 'release-dry-run'].map(minutes), [10, 10, 10, 30, 30, 30]);
+  assert.deepEqual(['gate', 'changes', 'release-summary', 'pages', 'release', 'release-dry-run'].map(minutes), [10, 10, 10, 30, 30, 30]);
   // Publications may be long (e.g. every target of a multiplatform library).
   assert.equal(workflows['publish-npmjs.yml'].jobs.publish['timeout-minutes'], 120);
   const timestamp = { ...config, options: { ...config.options, coverage: false, artifacts: [{ name: 'dist', paths: ['dist'] }] }, release: { provider: 'timestamp', artifact: 'dist' } };

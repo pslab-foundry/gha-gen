@@ -126,8 +126,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 24 › Install
         id: task_1_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
@@ -149,7 +148,6 @@ jobs:
         shell: bash
         env:
           TASK: test.macos.node24
-          PREVIOUS: test.macos.node22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: 26 › Set up Node
         id: task_2_0
@@ -157,8 +155,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 26 › Install
         id: task_2_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
@@ -180,7 +177,6 @@ jobs:
         shell: bash
         env:
           TASK: test.macos.node26
-          PREVIOUS: test.macos.node24
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"
@@ -259,8 +255,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 24 › Install
         id: task_1_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
@@ -282,7 +277,6 @@ jobs:
         shell: bash
         env:
           TASK: test.ubuntu.node24
-          PREVIOUS: test.ubuntu.node22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: 26 › Set up Node
         id: task_2_0
@@ -290,8 +284,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 26 › Install
         id: task_2_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
@@ -313,7 +306,6 @@ jobs:
         shell: bash
         env:
           TASK: test.ubuntu.node26
-          PREVIOUS: test.ubuntu.node24
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"
@@ -376,8 +368,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 24 › Install
         id: task_1_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' }}
@@ -399,7 +390,6 @@ jobs:
         shell: bash
         env:
           TASK: test.windows.node24
-          PREVIOUS: test.windows.node22
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_1_0.outcome == 'success' && steps.task_1_1.outcome == 'success' && steps.task_1_2.outcome == 'success' && steps.task_1_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: 26 › Set up Node
         id: task_2_0
@@ -407,8 +397,7 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "26"
-          cache: npm
-          cache-dependency-path: package-lock.json
+          package-manager-cache: false
       - name: 26 › Install
         id: task_2_1
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' }}
@@ -430,7 +419,6 @@ jobs:
         shell: bash
         env:
           TASK: test.windows.node26
-          PREVIOUS: test.windows.node24
           TASK_RESULT: ${{ steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_2_0.outcome == 'success' && steps.task_2_1.outcome == 'success' && steps.task_2_2.outcome == 'success' && steps.task_2_3.outcome == 'success' && 'success' || 'failed-or-skipped' }}
       - name: Upload reports
         if: "!cancelled()"

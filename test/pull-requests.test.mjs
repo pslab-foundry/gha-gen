@@ -43,11 +43,11 @@ test('a pull request from a fork is validated by its own run, behind the require
 
 test('with change detection, a team pull request skips the selection too', () => {
   const r = run(config({ changes: { ignore: ['README.md'] } }), team);
-  assert.equal(r.jobs.dispatch.result, 'skipped');
+  assert.equal(r.jobs.changes.result, 'skipped');
   for (const [id, job] of validation(r)) assert.equal(job.result, 'skipped', id);
   assert.equal(r.jobs.gate.result, 'success');
   assert.equal(r.jobs.gate.name, 'Gate · on push');
-  assert.equal(parse(generateFiles(config({ changes: { ignore: ['README.md'] } }))['.github/workflows/ci.yml']).jobs.dispatch.name, 'Select');
+  assert.equal(parse(generateFiles(config({ changes: { ignore: ['README.md'] } }))['.github/workflows/ci.yml']).jobs.changes.name, 'Changes');
 });
 
 test('pullRequests: all validates every pull request and, by default, pushes only to stable and release branches', () => {

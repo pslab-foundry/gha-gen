@@ -34,7 +34,7 @@ jobs:
           persist-credentials: false
           ref: refs/tags/${{ inputs.tag }}
       - name: Read the released version
-        run: VERSION="${TAG#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"
+        run: echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"
         shell: bash
         env:
           TAG: ${{ inputs.tag }}

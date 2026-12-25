@@ -38,8 +38,8 @@ for (const [stage,list] of Object.entries(stages)) {
 const covered=new Set(Object.keys(stages).length?Object.values(grid).map(g=>g[0]):[]);
 for (const [id,j] of Object.entries(jobs)) if (!covered.has(id)) out.push("**"+(names[id]??id)+"** "+show(j.result),"");
 console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");};`;
-const gateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); const dispatcher=jobs.dispatch; delete jobs.dispatch; digest(jobs);
-const run=dispatcher?.outputs?.run; if(dispatcher?.result!=="success" || !["true","false"].includes(run)) process.exit(1);
+const gateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); const changes=jobs.changes; delete jobs.changes; digest(jobs);
+const run=changes?.outputs?.run; if(changes?.result!=="success" || !["true","false"].includes(run)) process.exit(1);
 const expected=run==="true"?"success":"skipped";
 if(!Object.keys(jobs).length || Object.values(jobs).some(job=>job.result!==expected)) process.exit(1);`;
 export const ordinaryGateScript = `${digest} const jobs=JSON.parse(process.env.NEEDS); digest(jobs); const results=Object.values(jobs).map(j=>j.result); if (!results.length || results.some(r=>r!=="success")) process.exit(1)`;
@@ -66,11 +66,11 @@ JS
   fi
 fi
 printf 'run=%s\\n' "$run" >> "$GITHUB_OUTPUT"`;
-    return { name: 'Select', 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, outputs: { run: expression('steps.changes.outputs.run') }, steps: [{ name: 'Detect ignored-only push', id: 'changes', shell: 'bash', env: { GH_TOKEN: expression('github.token'), BEFORE: expression('github.event.before'), IGNORE: JSON.stringify(ignore) }, run: script }] };
+    return { name: 'Changes', 'runs-on': 'ubuntu-latest', permissions: { contents: 'read' }, outputs: { run: expression('steps.changes.outputs.run') }, steps: [{ name: 'Detect changes', id: 'changes', shell: 'bash', env: { GH_TOKEN: expression('github.token'), BEFORE: expression('github.event.before'), IGNORE: JSON.stringify(ignore) }, run: script }] };
 }
 export function requireValidation(job: Job): Job {
     const condition = job.if?.startsWith('${{ ') ? job.if.slice(4, -3).trim() : job.if;
-    return { ...job, needs: [...new Set(['dispatch', ...(job.needs ?? [])])], if: expression(`needs.dispatch.outputs.run == 'true'${condition ? ` && (${condition})` : ''}`) };
+    return { ...job, needs: [...new Set(['changes', ...(job.needs ?? [])])], if: expression(`needs.changes.outputs.run == 'true'${condition ? ` && (${condition})` : ''}`) };
 }
 /** Node reads the script from a quoted heredoc, so it stays readable in the generated script file. */
 // A team pull request's run defers to the run of its branch push, which validates the same commits.

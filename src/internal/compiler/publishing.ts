@@ -13,8 +13,8 @@ export interface ManagedRelease {
     readonly job: Job;
     /** CI jobs calling each publication workflow after the release, by job id. */
     readonly calls: Readonly<Record<string, CallJob>>;
-    /** CI job summarizing the release and every publication. */
-    readonly summary: Job;
+    /** CI job summarizing the release and its publications, if any. */
+    readonly summary?: Job;
     /** CI job previewing the next release on other branches: semantic-release in dry-run mode. */
     readonly dryRun?: Job;
     /** Publication workflows by file name. */
@@ -49,7 +49,10 @@ function releaseConfig(branches: readonly string[], assets: boolean, changelog: 
         ],
     };
 }
-const readVersion = 'VERSION="${TAG#v}"; echo "VERSION=$VERSION" >> "$GITHUB_ENV"';
+// Tags of managed releases are plain versions; older tags of the repository, published by hand, may start with v.
+const readVersion = 'echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "VERSION=${TAG#v}" >> "$GITHUB_ENV"';
+/** Summary of a release without publications; the job shows a failed one. */
+const ownSummary = 'if [ -n "$TAG" ]; then echo "## Release $TAG ✅"; else echo "## Release ⏭ no new version"; fi >> "$GITHUB_STEP_SUMMARY"';
 const tagInput = { description: 'Release tag to publish', type: 'string', required: true };
 /** Markdown summary of the release job and of each publication job (DESTINATIONS: job id -> [destination, workflow file]). */
 const summaryScript = `node - <<'JS'
@@ -253,6 +256,7 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
             node,
             ...download,
             { name: 'Create the release with semantic-release', id: 'release', shell: 'bash', env: { GITHUB_TOKEN: expression('github.token') }, run: tools },
+            ...(Object.keys(calls).length ? [] : [{ name: 'Summarize the release', shell: 'bash', env: { TAG: expression('steps.release.outputs.tag') }, run: ownSummary }]),
         ],
     };
     // Re-running failed publications re-runs this job too, so the summary follows the latest attempts.
@@ -274,5 +278,5 @@ export function managedRelease(raw: unknown, stable: readonly string[], jobs: Re
                 ],
             }
         : undefined;
-    return { job, calls, summary, ...dryRun ? { dryRun } : {}, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r['changelog'], 'release changelog', true)) } };
+    return { job, calls, ...(Object.keys(calls).length ? { summary } : {}), ...dryRun ? { dryRun } : {}, workflows, files: { '.releaserc.yaml': releaseConfig(branches, assets.length > 0, boolean(r['changelog'], 'release changelog', true)) } };
 }

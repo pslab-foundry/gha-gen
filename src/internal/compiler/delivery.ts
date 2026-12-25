@@ -143,7 +143,7 @@ export function documentationJobs(raw: unknown, stable: readonly string[], actio
     const output = path(d['path'], 'docs output');
     const pages = boolean(d['pages'], 'Pages');
     const condition = publishCondition(stable, false);
-    const steps: Step[] = [checkout(action), ...setup(d['setup'], 'docs setup'), { name: 'Build documentation', shell: 'bash', run: string(d['command'], 'docs command'), 'working-directory': path(d['cwd'], 'docs cwd') }, { name: 'Upload site preview', uses: action('upload'), with: { name: 'documentation-site', path: output, 'if-no-files-found': 'error' } }];
+    const steps: Step[] = [checkout(action), ...setup(d['setup'], 'docs setup'), { name: 'Build documentation', shell: 'bash', run: string(d['command'], 'docs command'), 'working-directory': path(d['cwd'], 'docs cwd') }, { name: 'Upload site preview', uses: action('upload'), with: { name: 'documentation-site', path: output, 'if-no-files-found': 'error', 'retention-days': 30 } }];
     if (pages)
         steps.push({ name: 'Upload Pages artifact', if: condition, uses: action('pages-upload'), with: { path: output } });
     const build: Job = { name: 'Docs', 'runs-on': runner, permissions: { contents: 'read' }, steps };
