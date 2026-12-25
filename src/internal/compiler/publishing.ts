@@ -55,19 +55,28 @@ const readVersion = 'echo "TAG=$TAG" >> "$GITHUB_ENV"; echo "VERSION=${TAG#v}" >
 const ownSummary = 'if [ -n "$TAG" ]; then echo "## Release $TAG ✅"; else echo "## Release ⏭ no new version"; fi >> "$GITHUB_STEP_SUMMARY"';
 const tagInput = { description: 'Release tag to publish', type: 'string', required: true };
 /** Markdown summary of the release job and of each publication job (DESTINATIONS: job id -> [destination, workflow file]). */
-const summaryScript = `node - <<'JS'
-const fs=require("node:fs"); const needs=JSON.parse(process.env.NEEDS), destinations=JSON.parse(process.env.DESTINATIONS), tag=process.env.TAG;
-const out=[]; const release=needs.release.result;
-if (release!=="success") out.push("## Release ❌ "+release);
-else if (!tag) out.push("## Release ⏭ no new version");
+const summaryScript = String.raw`node - <<'JS'
+const fs = require("node:fs");
+const { env } = process;
+const needs = JSON.parse(env.NEEDS);                  // job -> { result }
+const destinations = JSON.parse(env.DESTINATIONS);    // job -> [destination, workflow file]
+const out = [];
+if (needs.release.result !== "success") out.push("## Release ❌ " + needs.release.result);
+else if (!env.TAG) out.push("## Release ⏭ no new version");
 else {
-  const shown={success:"✅ published",skipped:"⏭ skipped",cancelled:"🚫 cancelled"};
-  const rows=Object.entries(destinations).map(([job,[name,file]])=>{ const r=needs[job]?.result; return [name, r==="failure"?"❌ failed: re-run the failed jobs, or \`gh workflow run "+file+" -f tag="+tag+"\`":shown[r]??r]; });
-  const failed=rows.filter(r=>r[1].startsWith("❌")).length;
-  out.push("## Release "+tag+" "+(failed?"❌ "+failed+" failed publication"+(failed>1?"s":""):"✅"));
-  if (rows.length) out.push("","| Destination | Result |","|---|---|",...rows.map(r=>"| "+r.join(" | ")+" |"));
+  const shown = { success: "✅ published", skipped: "⏭ skipped", cancelled: "🚫 cancelled" };
+  const code = String.fromCharCode(96); // a backtick
+  const retry = file => "❌ failed: re-run the failed jobs, or " + code + "gh workflow run " + file + " -f tag=" + env.TAG + code;
+  const rows = Object.entries(destinations).map(([job, [name, file]]) => {
+    const result = needs[job]?.result;
+    return [name, result === "failure" ? retry(file) : shown[result] ?? result];
+  });
+  const failed = Object.keys(destinations).filter(job => needs[job]?.result === "failure").length;
+  out.push("## Release " + env.TAG + " " + (failed ? "❌ " + failed + " failed publication" + (failed > 1 ? "s" : "") : "✅"));
+  out.push("", "| Destination | Result |", "|---|---|", ...rows.map(r => "| " + r.join(" | ") + " |"));
 }
-console.log(out.join("\\n")); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY,out.join("\\n")+"\\n");
+console.log(out.join("\n"));
+fs.appendFileSync(env.GITHUB_STEP_SUMMARY, out.join("\n") + "\n");
 JS`;
 /** The deployment link of a destination: an https URL where {tag} stands for the released tag. */
 function deploymentUrl(raw: unknown, id: string): string {

@@ -30,7 +30,14 @@ export const reportScriptPath = `${scriptsDir}/report-task.sh`;
  * patterns, one per line) and EXPECTED_FAILURE. Fails when the task failed and was not expected to.
  * shortcut: mtime attribution; a suite that leaves results up to date (e.g. Gradle cache hits) reports no tests.
  */
-export const reportScript = `reports="$RUNNER_TEMP/gha-gen-reports"
+export const reportScript = `# Records the result of a task for the gate's summary, and fails if the task failed. Reads:
+#   TASK              the id of the task
+#   TASK_RESULT       success, or anything else for a failure
+#   EXPECTED_FAILURE  true if the task is known to fail: then a failure passes, and a success is pointed out
+#   JUNIT             where the task writes JUnit files: patterns for find -path, one per line
+#   PREVIOUS          the task before it that writes to the same places: only files newer than its record count
+# Writes TASK.json and TASK.junit/ to a folder that the job uploads.
+reports="$RUNNER_TEMP/gha-gen-reports"
 if [ "$TASK_RESULT" = success ]; then result=success; else result=failure; fi
 shown="$TASK_RESULT"
 if [ "\${EXPECTED_FAILURE:-}" = true ]; then
@@ -47,6 +54,7 @@ if [ -n "\${JUNIT:-}" ]; then
   paths=()
   while IFS= read -r p; do [ -n "$p" ] && paths+=(-o -path "$p"); done <<< "$JUNIT"
   newer=()
+  # Suites that share a workspace leave their files side by side.
   [ -z "\${PREVIOUS:-}" ] || [ ! -f "$reports/$PREVIOUS.json" ] || newer=(-newer "$reports/$PREVIOUS.json")
   (cd "$GITHUB_WORKSPACE" && n=0 && find . -type f \\( "\${paths[@]:1}" \\) \${newer[@]+"\${newer[@]}"} -print0 | while IFS= read -r -d '' f; do
     n=$((n+1)); mkdir -p "$reports/$TASK.junit"; cp "$f" "$reports/$TASK.junit/$n-\${f##*/}"
@@ -91,7 +99,10 @@ function ordinarySteps(job: PlannedJob, failFast: boolean, naming: Naming): Step
 /** Path of the shared Gradle suite script, which runs one task's commands with retries and reports it. */
 export const gradleScriptPath = `${scriptsDir}/gradle-task.sh`;
 /** Runs `$1` with bash up to ATTEMPTS times, then reports the task (see the report script for its inputs). */
-export const gradleScript = `attempts="\${ATTEMPTS:-1}"
+export const gradleScript = `# Runs the command of a Gradle task, $1, until it succeeds, then reports it. Reads:
+#   ATTEMPTS  how many times to try (1)
+#   TASK, PREVIOUS, JUNIT, EXPECTED_FAILURE: see report-task.sh
+attempts="\${ATTEMPTS:-1}"
 TASK_RESULT=failure
 for attempt in $(seq 1 "$attempts"); do
   if bash -e -c "$1"; then TASK_RESULT=success; break; fi
@@ -116,10 +127,15 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
         const script = commands.map(op => op.command).join(' && ');
         // Known-to-fail suites run once.
         const env = { ...reportEnv(task, job.tasks[index - 1]), ATTEMPTS: String(task.expectedFailure ? 1 : attempts) };
-        runs.push(`${Object.entries(env).map(([k, v]) => `${k}=${shQuote(v)}`).join(' ')} bash "$GITHUB_WORKSPACE/${gradleScriptPath}" ${shQuote(script)}`);
+        runs.push(`${Object.entries(env).map(([k, v]) => `${k}=${shQuote(v)}`).join(' ')} \\\n  bash "$GITHUB_WORKSPACE/${gradleScriptPath}" ${shQuote(script)}`);
         post.push(...task.operations.filter(op => op.kind === 'steps').flatMap(asSteps));
     }
-    const check = runs.length === 1 ? runs[0]! : failFast ? runs.join(' && ') : `status=0; ${runs.map(r => `${r} || status=1`).join('; ')}; exit "$status"`;
+    // A lone command stays on its line: matrix values keep it out of a script.
+    const check = runs.length === 1
+        ? runs[0]!.replace(' \\\n ', '')
+        : failFast
+            ? `# A failed task stops those after it.\n${runs.map(r => `${r} || exit 1`).join('\n')}`
+            : `# Every task runs, whatever becomes of those before it.\nstatus=0\n${runs.map(r => `${r} || status=1`).join('\n')}\nexit "$status"`;
     return [...(first.setup ?? []), { name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': check, 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';

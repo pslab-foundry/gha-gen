@@ -60,12 +60,14 @@ function permissions(v: unknown): Permissions {
         throw new Error('Release requires contents: write');
     return result;
 }
-const timestampScript = `set -euo pipefail
+const timestampScript = `# Releases the downloaded artifacts under a version made of the run's start and id, so that re-running keeps it.
+set -euo pipefail
 created=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .created_at)
 version="$(date -u -d "$created" +%Y.%m.%d-%H-%M-%S)-$GITHUB_RUN_ID"
 if gh release view "$version" >/dev/null 2>&1; then
   target=$(gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" --jq .object.sha)
   [ "$target" = "$GITHUB_SHA" ] || { echo "Existing release has a different target" >&2; exit 1; }
+  # A re-run after the release was made: nothing is left to do.
   echo "Preserving existing release $version"; exit 0
 fi
 if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" 2>/dev/null; then
@@ -73,6 +75,7 @@ if gh api --silent "repos/$GITHUB_REPOSITORY/git/ref/tags/$version" 2>/dev/null;
 fi
 mapfile -d '' assets < <(find "$RUNNER_TEMP/release-assets" -type f -print0 | sort -z)
 [ "\${#assets[@]}" -gt 0 ] || { echo 'No release assets' >&2; exit 1; }
+# A release cannot hold two files of the same name.
 declare -A names=()
 for file in "\${assets[@]}"; do
   name=$(basename "$file")
