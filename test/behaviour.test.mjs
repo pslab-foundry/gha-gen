@@ -115,14 +115,14 @@ const compare = files => ({ gh: `echo '${JSON.stringify({ status: 'ahead', files
 
 test('ignored-only pushes skip validation and delivery but keep a green gate', () => {
   const run = simulateConfig(ignoring, { event: 'push', commands: compare(['README.md', 'docs/a.md']) });
-  assert.equal(run.jobs.dispatch.outputs.run, 'false');
-  assert.deepEqual(results(run), { dispatch: 'success', test: 'skipped', gate: 'success', release: 'skipped' });
+  assert.equal(run.jobs.changes.outputs.run, 'false');
+  assert.deepEqual(results(run), { changes: 'success', test: 'skipped', gate: 'success', release: 'skipped' });
 });
 
 test('relevant pushes, pull requests and unclassifiable comparisons run full validation', () => {
   for (const [event, commands] of [['push', compare(['src/main.c'])], ['pull_request', {}], ['push', { gh: 'exit 1' }], ['push', { gh: 'echo not-json' }]]) {
     const run = simulateConfig(ignoring, { event, ref: event === 'push' ? 'refs/heads/master' : 'refs/pull/1/merge', commands });
-    assert.equal(run.jobs.dispatch.outputs.run, 'true', `${event} ${JSON.stringify(commands)}`);
+    assert.equal(run.jobs.changes.outputs.run, 'true', `${event} ${JSON.stringify(commands)}`);
     assert.equal(run.jobs.test.result, 'success');
     assert.equal(run.jobs['gate'].result, 'success');
     assert.equal(run.jobs.release.result, event === 'push' ? 'success' : 'skipped');
@@ -131,9 +131,9 @@ test('relevant pushes, pull requests and unclassifiable comparisons run full val
 
 test('a failed dispatcher job fails the gate instead of silently skipping validation', () => {
   const workflow = parse(workflowOf(ignoring));
-  workflow.jobs.dispatch.steps[0].run = 'exit 1';
+  workflow.jobs.changes.steps[0].run = 'exit 1';
   const run = simulate(stringify(workflow), { event: 'push', commands: defaultCommands });
-  assert.equal(run.jobs.dispatch.result, 'failure');
+  assert.equal(run.jobs.changes.result, 'failure');
   assert.equal(run.jobs['gate'].result, 'failure');
 });
 

@@ -14,10 +14,10 @@ test('skip only complete, nonempty lists of ignored paths; renamed sources must 
 test('change-aware workflow always runs dispatcher and gate; skipped jobs count only under explicit policy', () => {
   const {workflow: w} = compile({...config, release: {provider: 'semantic-release'}, documentation: {command: 'make docs', path: 'site', pages: true}});
   assert.deepEqual(w.on.push, {branches: ['**']}); assert.deepEqual(w.on.pull_request, {});
-  assert.ok(w.jobs.dispatch.outputs.run.includes('steps.changes.outputs.run'));
-  assert.ok(w.jobs.test.needs.includes('dispatch')); assert.match(w.jobs.test.if, /needs.dispatch.outputs.run == 'true'/);
-  assert.ok(w.jobs['docs'].needs.includes('dispatch')); assert.ok(w.jobs['gate'].needs.includes('dispatch'));
-  assert.match(w.jobs['gate'].steps.find(s => s.run).run, /skipped/); assert.match(w.jobs.release.if, /needs.dispatch.outputs.run == 'true'/); assert.match(w.jobs.pages.if, /needs.dispatch.outputs.run == 'true'/);
+  assert.ok(w.jobs.changes.outputs.run.includes('steps.changes.outputs.run'));
+  assert.ok(w.jobs.test.needs.includes('changes')); assert.match(w.jobs.test.if, /needs.changes.outputs.run == 'true'/);
+  assert.ok(w.jobs['docs'].needs.includes('changes')); assert.ok(w.jobs['gate'].needs.includes('changes'));
+  assert.match(w.jobs['gate'].steps.find(s => s.run).run, /skipped/); assert.match(w.jobs.release.if, /needs.changes.outputs.run == 'true'/); assert.match(w.jobs.pages.if, /needs.changes.outputs.run == 'true'/);
   assert.throws(() => compile({...config, changes: {ignore: ['**']}}), /ignore/i);
 });
 test('rename without old path falls back to full validation', () => {
