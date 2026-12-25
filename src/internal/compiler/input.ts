@@ -57,6 +57,20 @@ export function id(v: unknown, where: string): string {
         throw new Error(`${where}: invalid identifier ${s}`);
     return s;
 }
+/** Shell commands: a command, or `{name, run}` to name its step. */
+export function commands(v: unknown, where: string, fallback?: readonly string[], allowEmpty = false): { readonly run: string; readonly name?: string }[] {
+    if (v === undefined && fallback !== undefined)
+        return fallback.map(run => ({ run }));
+    if (!Array.isArray(v) || (!v.length && !allowEmpty))
+        throw new Error(`${where}: expected ${allowEmpty ? '' : 'nonempty '}array of commands`);
+    return v.map(item => {
+        if (typeof item !== 'object')
+            return { run: string(item, where) };
+        const c = object(item, where);
+        keys(c, ['name', 'run'], where);
+        return { run: string(c['run'], where), name: string(c['name'], where) };
+    });
+}
 export function env(v: unknown, where: string): Record<string, string> {
     if (v === undefined)
         return {};

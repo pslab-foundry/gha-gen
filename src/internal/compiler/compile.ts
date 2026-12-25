@@ -8,7 +8,7 @@ import { gridCell, jobName, namingFor, stageRank } from './naming.js';
 import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
-import { gradleScript, gradleScriptPath, lowerPlan, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
+import { gradleScript, gradleScriptPath, lowerPlan, nameReports, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
 import { branchList, documentationJobs, releaseJob, uncached } from './delivery.js';
 import { managedRelease } from './publishing.js';
 import type { ComponentInfo } from './publishing.js';
@@ -173,7 +173,8 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     // Matrices start from one job per task and fold the jobs that differ only in task, runner and runtime.
     const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
     const lowered = lowerPlan(planned, action, failFast);
-    const { plan, jobs } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
+    const { plan, jobs: folded } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
+    const jobs = nameReports(folded);
     const reserved = ['gate', 'docs', 'pages', 'release', 'release-dry-run', 'release-summary', 'dispatch'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');

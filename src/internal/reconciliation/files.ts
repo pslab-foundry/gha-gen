@@ -1,5 +1,6 @@
 import type { Configuration, EcosystemModule } from '../../api/configuration.js';
 import { compile, scriptWidth } from '../compiler/compile.js';
+import { pinComment } from '../configuration/reader.js';
 import { emitYaml } from '../model/yaml.js';
 import { pinnedVersions } from '../compiler/catalog.js';
 import { object } from '../compiler/input.js';
@@ -46,8 +47,8 @@ function renovate(setting: unknown, publishes: boolean): string | undefined {
     };
     return headerFor(renovatePath) + JSON.stringify(config, null, 2) + '\n';
 }
-const pinComments = (text: string): string => text.replace(/^(\s*(?:- )?uses: (\S+))$/gm, (line, _, ref: string) => {
-    const version = pinnedVersions.get(ref);
+const pinComments = (text: string, config: Configuration): string => text.replace(/^(\s*(?:- )?uses: (\S+))$/gm, (line, _, ref: string) => {
+    const version = pinnedVersions.get(ref) ?? pinComment(config, ref);
     // GitHub documents `./` for workflows of the same repository, and actionlint rejects zizmor's preferred `$/`.
     if (ref.startsWith('./.github/workflows/'))
         return `${line} # zizmor: ignore[self-repository]`;
@@ -61,7 +62,7 @@ export function generateFiles(config: Configuration, modules?: readonly Ecosyste
     // Scripts are shared across workflows: identical scripts get one file.
     for (const [file, raw] of Object.entries({ 'ci.yml': compilation.workflow, ...compilation.workflows })) {
         const result = externalize(raw, scripts, checkout, scriptWidth(config), file === 'ci.yml' ? undefined : file.replace(/\.ya?ml$/, ''));
-        files[`.github/workflows/${file}`] = generatedHeader + pinComments(emitYaml(result.workflow));
+        files[`.github/workflows/${file}`] = generatedHeader + pinComments(emitYaml(result.workflow), config);
         scripts = { ...scripts, ...result.scripts };
         for (const [path, script] of Object.entries(result.scripts))
             files[path] = generatedHeader + script;

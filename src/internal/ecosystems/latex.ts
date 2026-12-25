@@ -1,6 +1,6 @@
 import type { EcosystemModule } from '../../api/configuration.js';
 import type { Operation } from '../../api/task.js';
-import { choice, env, id, keys, object, path, runnerList, setup, string, strings, token } from '../compiler/input.js';
+import { choice, commands, env, id, keys, object, path, runnerList, setup, string, strings, token } from '../compiler/input.js';
 import { artifacts, command, task } from './common.js';
 import { shQuote } from '../compiler/lowering.js';
 /** `\def`s of a document's macros. The code reaches TeX through latexmk and a shell, so characters special to them are rejected. */
@@ -25,7 +25,8 @@ export const latexModule: EcosystemModule = {
             throw new Error('Built-in LaTeX backends require an Ubuntu runner');
         // The DanySK action's TeX Live image takes 20 GB, and a fresh hosted runner has 14 free: Android gives back 12.
         const install = backend === 'danysk' ? [{ name: 'Free disk space for the TeX Live image', shell: 'bash', run: 'sudo rm -rf /usr/local/lib/android' }] : [{ name: 'Install TeX dependencies', shell: 'bash', run: 'sudo apt-get update && sudo apt-get install -y --no-install-recommends ' + strings(o['apt'], 'apt packages', ['latexmk', 'texlive-latex-base', 'texlive-latex-recommended', 'texlive-latex-extra', 'texlive-fonts-recommended']).map(s => token(s, 'apt package')).join(' ') }];
-        const setupSteps = [...install, ...setup(o['setup'], 'LaTeX setup'), ...strings(o['preprocess'], 'preprocess', [], true).map(run => ({ run, shell: 'bash', 'working-directory': c.path }))];
+        const preprocess = commands(o['preprocess'], 'preprocess', [], true);
+        const setupSteps = [...install, ...setup(o['setup'], 'LaTeX setup'), ...preprocess.map(({ run, name }, i) => ({ name: name ?? (preprocess.length > 1 ? `Preprocess (${i + 1})` : 'Preprocess'), run, shell: 'bash', 'working-directory': c.path }))];
         if (backend === 'danysk') {
             if (c.path !== '.')
                 throw new Error('DanySK LaTeX discovery scans repository root; use another backend in subdirectories');
@@ -71,7 +72,7 @@ done <<< "\${LATEX_SUCCESSES:-}"
             const stem = root.split('/').pop()!.slice(0, -'.tex'.length), macros = definitions(d['macros']);
             // Files are named after the document, not the source that variants share.
             const flags = [...(stem === name ? [] : [`-jobname=${name}`]), ...(macros ? [`-usepretex=${shQuote(macros)}`] : [])].map(f => `${f} `).join('');
-            const ops: Operation[] = [command(c, `latexmk -pdf -file-line-error -halt-on-error -interaction=nonstopmode -outdir=build/${name} ${flags}${root}`, env(d['env'], 'document environment')), ...artifacts(c, [{ name: `${c.id}_${name}_pdfs`, paths: [`build/${name}/*.pdf`] }])];
+            const ops: Operation[] = [command(c, `latexmk -pdf -file-line-error -halt-on-error -interaction=nonstopmode -outdir=build/${name} ${flags}${root}`, env(d['env'], 'document environment'), `Compile ${root}`), ...artifacts(c, [{ name: `${c.id}_${name}_pdfs`, paths: [`build/${name}/*.pdf`] }])];
             if (d['maxPages'] !== undefined) {
                 if (typeof d['maxPages'] !== 'number' || !Number.isInteger(d['maxPages']) || d['maxPages'] < 1)
                     throw new Error('maxPages must be a positive integer');
@@ -81,7 +82,7 @@ done <<< "\${LATEX_SUCCESSES:-}"
 pages=$(tr -d '\\r\\n' < "$log" | grep -oE '\\([0-9]+ pages?, [0-9]+ bytes\\)' | tail -n 1 | grep -oE '[0-9]+' | head -n 1)
 [ -n "$pages" ] || { echo "::error::${name}: page count not found in $log"; exit 1; }
 echo "::notice::${name}: $pages pages (limit ${d['maxPages']})"
-[ "$pages" -le ${d['maxPages']} ] || { echo "::error::${name} has $pages pages; the limit is ${d['maxPages']}"; exit 1; }`, undefined, `Check ${name} page limit`));
+[ "$pages" -le ${d['maxPages']} ] || { echo "::error::${name} has $pages pages; the limit is ${d['maxPages']}"; exit 1; }`, undefined, 'Check page limit'));
             }
             return task(c, 'build', runner, 'latex', ops, { setup: setupSteps, setupKey: `latex:${c.path}:${backend}`, variant: { family: name, kind: 'doc', slug: name } });
         });

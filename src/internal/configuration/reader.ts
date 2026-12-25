@@ -1,5 +1,8 @@
 import { parseDocument } from 'yaml';
 import type { Configuration } from '../../api/configuration.js';
+const versionComments = Symbol('version comments');
+/** The version written beside a pinned action of the configuration (`uses: owner/action@<sha> # v1.2.3`), by reference. */
+export const pinComment = (config: Configuration, ref: string): string | undefined => (config as { [versionComments]?: ReadonlyMap<string, string> })[versionComments]?.get(ref);
 /** Candidate configuration files, in discovery order. */
 export const configurationFiles = ['gha.config.yaml', 'gha.config.yml', 'gha.config.json'] as const;
 /**
@@ -33,5 +36,7 @@ export function parseConfiguration(text: string, source: string): Configuration 
         throw new Error(`${source}: unsupported configuration extension; use .yaml, .yml or .json`);
     if (typeof value !== 'object' || value === null || Array.isArray(value))
         throw new Error(`${source}: configuration must be a mapping (object)`);
-    return value as Configuration;
+    // A symbol key follows copies of the configuration and is none of its settings.
+    const comments = new Map([...text.matchAll(/([\w.-]+\/[\w./-]+@[0-9a-f]{40})["'}\]\s]*[ \t]# (\S+)[ \t]*$/gm)].map(([, ref, version]) => [ref!, version!]));
+    return (comments.size ? { ...value, [versionComments]: comments } : value) as Configuration;
 }

@@ -20,8 +20,11 @@ const instantiate = (job, cell) => {
   return JSON.parse(JSON.stringify(rest).replace(/\$\{\{ matrix\.([\w-]+) \}\}/g, (_, key) => cell[key]));
 };
 
+// Cells name their reports after the task, jobs after themselves.
+const anonymous = jobs => Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, { ...j, steps: j.steps.map(s => s.name === 'Upload reports' ? { ...s, with: { ...s.with, name: 'reports' } } : s) }]));
+
 test('each matrix cell runs exactly the job the parallel strategy generates for its task', () => {
-  const parallel = jobsOf('parallel'), matrix = jobsOf('matrix'), alone = owner('parallel'), own = owner('matrix');
+  const parallel = anonymous(jobsOf('parallel')), matrix = anonymous(jobsOf('matrix')), alone = owner('parallel'), own = owner('matrix');
   const folded = Object.values(matrix).filter(j => j.strategy?.matrix);
   assert.ok(folded.length >= 2, 'Python and Node tests fold into matrices');
   const covered = [];

@@ -1,14 +1,14 @@
 import type { CallJob, Job, Step, Workflow } from '../../api/workflow.js';
 import { isCallJob } from '../../api/workflow.js';
-import { scriptsDir } from './lowering.js';
+import { describe, scriptsDir, withoutEnvironment } from './lowering.js';
 /** Kebab-case file stem from an id or name, cut at a word within 60 characters. */
 function stem(text: string): string {
-    const full = text.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+    const full = text.replace(/(?:La)?TeX/g, word => word.toLowerCase()).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
     return (full.length > 60 ? full.slice(0, 61).replace(/-[^-]*$/, '') : full) || 'script';
 }
 /** What a command runs, without environment assignments, flags or paths: `X=1 ./gradlew :a:bTest --continue` → `gradlew :a:bTest`. */
 function commandLabel(run: string): string {
-    const line = run.trim().split('\n')[0]!.replace(/^(?:\w+=(?:'[^']*'|"[^"]*"|\S*)\s+)*/, '');
+    const line = withoutEnvironment(run.trim()).split('\n')[0]!;
     const words: string[] = [];
     for (const word of line.split(/\s+/)) {
         if (word.startsWith('-') || /[|&;<>$]/.test(word))
@@ -19,9 +19,9 @@ function commandLabel(run: string): string {
 }
 /** A step's name, unless lowering made it up from the command: then what the command runs. */
 function label(step: Step): string {
-    const run = step.run?.trim() ?? '';
-    const derived = step.name === undefined || (run !== '' && run.startsWith(step.name.replace(/ …$/, '')));
-    return derived ? (run ? commandLabel(run) : step.id ?? 'run') : step.name;
+    if (step.name !== undefined && step.name !== describe(step))
+        return step.name;
+    return step.run ? commandLabel(step.run) : step.id ?? 'run';
 }
 /** The workflow, job and step parts of a script name, each left out when it adds no word to those before it. */
 function scriptName(...parts: readonly (string | undefined)[]): string {
@@ -67,7 +67,8 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
             if (multiline(step.run) && step.shell === 'bash') {
                 const path = file(step.run.trimEnd() + '\n', scriptName(name, id, label(step)));
                 // Relative paths would resolve against the step's working directory.
-                return { ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
+                // GitHub would show the script's path as the name.
+                return { name: describe(step), ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
             }
             const command = step.with?.['check-command'];
             if (multiline(command))
