@@ -142,10 +142,12 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         throw new Error('At least one component required');
     const tasks: LogicalTask[] = [];
     const infos: Record<string, ComponentInfo> = {};
+    const needed: Record<string, string[]> = {};
     for (const [name, raw] of Object.entries(components).sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
         id(name, 'component id');
         const c = object(raw, 'component');
-        keys(c, ['profile', 'path', 'options'], 'component');
+        keys(c, ['profile', 'path', 'options', 'needs'], 'component');
+        needed[name] = strings(c['needs'], `${name} needs`, [], true);
         const profile = string(c['profile'], 'profile');
         const mod = modules.filter(m => m.profiles.includes(profile));
         if (mod.length !== 1)
@@ -169,10 +171,22 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))
             throw new Error(`Validation task ${t.id} must not request secrets`);
     // Build (compilation and static checks) runs first: a broken component stops before its own Test suites start.
-    if (buildFirst) {
-        const builds = tasks.filter(t => t.stage === 'build');
-        tasks.splice(0, tasks.length, ...tasks.map(t => t.stage === 'build' ? t : { ...t, needs: [...new Set([...t.needs, ...builds.filter(b => b.component === t.component).map(b => b.id)])] }));
-    }
+    const builds = tasks.filter(t => t.stage === 'build');
+    const buildsOf = (component: string | undefined): string[] => builds.filter(b => b.component === component).map(b => b.id);
+    for (const [name, others] of Object.entries(needed))
+        for (const other of others) {
+            if (!Object.hasOwn(needed, other))
+                throw new Error(`${name} needs: unknown component ${other}`);
+            if (other === name)
+                throw new Error(`${name} needs: a component cannot need itself`);
+            if (!buildsOf(other).length)
+                throw new Error(`${name} needs: ${other} has no Build to wait for`);
+        }
+    tasks.splice(0, tasks.length, ...tasks.map(t => {
+        const own = buildFirst && t.stage !== 'build' ? buildsOf(t.component) : [];
+        // What a component needs, its own Build may use too.
+        return { ...t, needs: [...new Set([...t.needs, ...(needed[t.component ?? ''] ?? []).flatMap(buildsOf), ...own])] };
+    }));
     for (const glob of expectedFailures) {
         const matched = tasks.filter(t => pattern(glob).test(t.id));
         if (!matched.length)

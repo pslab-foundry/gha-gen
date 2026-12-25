@@ -10,6 +10,8 @@ export interface ComponentConfig {
     readonly profile: string;
     readonly path?: string;
     readonly options?: Readonly<Record<string, unknown>>;
+    /** Components whose Build this one waits for. */
+    readonly needs?: readonly string[];
 }
 export interface ReleaseConfig {
     readonly provider: 'semantic-release' | 'timestamp';

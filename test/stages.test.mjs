@@ -53,3 +53,20 @@ test('a failed Build skips the Test jobs of its component, not the others, and f
   const green = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', actions, files: { 'one/.keep': '', 'two/.keep': '' }, commands: { uv: 'exit 0', e2e: 'exit 0' } });
   assert.equal(green.jobs.gate.result, 'success');
 });
+
+test('a component may wait for the Build of others it needs, even if Builds do not run first', () => {
+  const needing = (needs, extra = {}) => pair({ components: { ...pair().components, e2e: { profile: 'generic', needs, options: { commands: ['e2e --all'] } } }, ...extra });
+  const jobs = config => compile(config).workflow.jobs;
+  assert.deepEqual(jobs(needing(['one']))['test-e2e'].needs, ['build-one']);
+  assert.deepEqual(jobs(needing(['one']))['test-two-ubuntu'].needs, ['build-two'], 'the others are unaffected');
+  assert.deepEqual(jobs(needing(['one', 'two'], { execution: { buildFirst: false } }))['test-e2e'].needs, ['build-one', 'build-two']);
+  // Its own Build waits as well: it may use what the other builds.
+  const chained = pair({ components: { one: component('one'), two: { ...component('two'), needs: ['one'] } } });
+  assert.deepEqual(jobs(chained)['build-two'].needs, ['build-one']);
+  assert.deepEqual(jobs(chained)['test-two-ubuntu'].needs, ['build-one', 'build-two']);
+  assert.match(generateFiles(chained)['.github/workflows/ci.yml'], /# Task: two\.build\.\n {2}# Waits for build-one\b/);
+  assert.throws(() => jobs(needing(['three'])), /e2e needs: unknown component three/);
+  assert.throws(() => jobs(needing(['e2e'])), /e2e needs: .*itself/);
+  assert.throws(() => jobs(pair({ components: { one: component('one'), x: { profile: 'generic', options: { commands: ['true'] } }, y: { profile: 'generic', needs: ['x'], options: { commands: ['true'] } } } })), /y needs: x has no Build/);
+  assert.throws(() => jobs(pair({ components: { one: { ...component('one'), needs: ['two'] }, two: { ...component('two'), needs: ['one'] } } })), /cycl/i);
+});

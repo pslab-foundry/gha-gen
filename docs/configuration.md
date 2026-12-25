@@ -21,7 +21,8 @@ options:
 | `name` | string, `CI/CD` | Workflow display name |
 | `profile` | string | Single component profile; implicit component ID `project` |
 | `options` | object | Profile-specific options |
-| `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
+| `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options,needs}` |
+| `components.<id>.needs` | component IDs, `[]` | Components whose Build jobs every job of this one waits for, e.g. end-to-end tests that need the library to compile (`needs: [lib]`). Applies whatever `execution.buildFirst` says |
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact`, `matrix` |
 | `execution.buildFirst` | boolean, `true` | Run the Build stage first: the Test jobs of a component wait for its Build jobs, and the documentation build for all of them; they are skipped if one fails (the gate then fails). A component's failure does not hide the results of the others. `false` starts every validation job at once, trading runners for wall time |
 | `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure, and let a failing matrix cell cancel the other cells (does not cancel independent jobs) |
