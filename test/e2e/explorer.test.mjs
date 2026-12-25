@@ -205,7 +205,7 @@ test('the scripts a block runs are shown under its YAML, coloured', { skip }, as
   const { page, errors } = await open(t);
   await click(page, 'job_ci__test_py');
   await page.waitForSelector('#details-scripts .script');
-  assert.deepEqual(await page.$$eval('#details-scripts .script h4', hs => hs.map(h => h.textContent)), ['📜 .github/scripts/report-task.sh']);
+  assert.deepEqual(await page.$$eval('#details-scripts .script h4', hs => hs.map(h => h.textContent)), ['📜 .github/scripts/gha-gen/report-task.sh']);
   assert.ok(await page.$('#details-scripts .script pre .hl-variable'));
   await page.waitForSelector('[data-block="job_ci__test_py__s0"]');
   await settled(page);

@@ -114,7 +114,7 @@ test('the release summary lists every destination; a failed one fails the run an
   assert.ok(!failed.calls.some(c => c.startsWith('gh issue ')), failed.calls.join('\n'));
 });
 
-const publish = (id, extra = {}, ref = 'refs/heads/main') => simulate(files[`.github/workflows/publish-${id}.yml`], { event: 'workflow_dispatch', ref, inputs: { tag: '1.2.0' }, commands: { ...commands, docker: logged, ...extra }, files: repository, checkout: Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('.github/scripts/'))) });
+const publish = (id, extra = {}, ref = 'refs/heads/main') => simulate(files[`.github/workflows/publish-${id}.yml`], { event: 'workflow_dispatch', ref, inputs: { tag: '1.2.0' }, commands: { ...commands, docker: logged, ...extra }, files: repository, checkout: Object.fromEntries(Object.entries(files).filter(([p]) => p.startsWith('.github/scripts/gha-gen/'))) });
 
 test('dispatched publication workflows set the released version and publish the given tag', () => {
   const expectations = {
@@ -156,8 +156,8 @@ test('managed release configuration is validated', () => {
 
 test('the release job runs a Node version that the pinned semantic-release supports', () => {
   const node = compile(config).workflow.jobs.release.steps.find(s => s.uses?.startsWith('actions/setup-node@'));
-  const [major, minor] = String(node.with['node-version']).split('.').map(Number);
-  assert.ok(major > 26 || (major === 26 && minor >= 13), `semantic-release 26 requires Node >= 26.13, not ${node.with['node-version']}`);
+  // A bare `26` may run an older release of the line that the runner has preinstalled.
+  assert.equal(node.with['node-version'], '^26.13', 'semantic-release 26 requires Node >= 26.13');
 });
 
 test('command publications choose their runner, may write release assets and get the workflow token', () => {

@@ -1,16 +1,24 @@
 // Runtime version sets are expanded against the supported release lines known when generating.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { compile } from '../dist/api/index.js';
+import { compile, generateFiles } from '../dist/api/index.js';
 
 const unique = xs => [...new Set(xs)];
-// The release lines tested: setup steps run the latest release of each (see exact-versions.test.mjs).
-const lines = (profile, kind, options) => unique(compile({ schemaVersion: 1, profile, options: { os: ['ubuntu-latest'], ...options } }).tasks
-  .filter(t => t.variant?.kind === kind).map(t => t.variant.version));
-const node = versions => lines('node-npm', 'node', { versions });
-const python = versions => lines('python-uv', 'py', { versions });
+const node = versions => unique(compile({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions } }).tasks
+  .flatMap(t => t.operations.flatMap(o => o.steps ?? [])).map(s => s.with?.['node-version']).filter(Boolean));
+const python = versions => unique(compile({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions } }).tasks
+  .filter(t => t.stage === 'test').flatMap(t => t.operations.map(o => /--python (\S+)/.exec(o.command ?? '')?.[1])).filter(Boolean));
 const java = versions => unique(compile({ schemaVersion: 1, profile: 'kotlin-jvm', options: { os: ['ubuntu-latest'], java: { versions, ...(versions.some(v => /8|11/.test(v)) ? { strategy: 'toolchains', taskMap: Object.fromEntries(['8', '11', '17', '21', '25', '27'].map(v => [`temurin:${v}`, [`testOn${v}`]])) } : {}) } } }).tasks
   .filter(t => t.variant?.kind === 'java').map(t => t.variant.version));
+
+test('versions run as written: a release line follows its latest release, a full version stays', () => {
+  assert.deepEqual(node(['22', '24.10.0']), ['22', '24.10.0']);
+  const files = generateFiles({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.12'], coverage: false },
+    documentation: { command: 'true', path: 'site', setup: [{ uses: `actions/setup-node@${'a'.repeat(40)}`, with: { 'node-version': '24' } }] } });
+  const text = files['.github/workflows/ci.yml'];
+  assert.match(text, /--python 3\.12 poe test/);
+  assert.match(text, /node-version: "24"/);
+});
 
 test('exact versions are kept as written', () => {
   assert.deepEqual(node(['22', '24.1']), ['22', '24.1']);
