@@ -30,7 +30,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
+          node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: Install
@@ -60,7 +60,7 @@ jobs:
         shell: bash
       - name: Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: build
@@ -95,7 +95,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
+          node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 › Install
@@ -115,7 +115,7 @@ jobs:
         shell: bash
       - name: 22 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.macos.node22
@@ -125,7 +125,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.24.0
+          node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -145,7 +145,7 @@ jobs:
         shell: bash
       - name: 24 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.macos.node24
@@ -156,7 +156,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.15.1
+          node-version: "26"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -176,7 +176,7 @@ jobs:
         shell: bash
       - name: 26 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.macos.node26
@@ -212,7 +212,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
+          node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 (coverage) › Install
@@ -233,7 +233,7 @@ jobs:
       - name: 22 (coverage) › Coverage summary
         id: task_0_4
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' && steps.task_0_0.outcome == 'success' && steps.task_0_1.outcome == 'success' && steps.task_0_2.outcome == 'success' && steps.task_0_3.outcome == 'success' }}
-        run: bash .github/scripts/test-ubuntu-22-coverage-coverage-summary.sh
+        run: bash .github/scripts/gha-gen/test-ubuntu-22-coverage-coverage-summary.sh
         shell: bash
         env:
           REPORT: coverage/coverage-summary.json
@@ -248,7 +248,7 @@ jobs:
           if-no-files-found: warn
       - name: 22 (coverage) › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.ubuntu.node22
@@ -258,7 +258,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.24.0
+          node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -278,7 +278,7 @@ jobs:
         shell: bash
       - name: 24 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.ubuntu.node24
@@ -289,7 +289,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.15.1
+          node-version: "26"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -309,7 +309,7 @@ jobs:
         shell: bash
       - name: 26 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.ubuntu.node26
@@ -345,7 +345,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 22.24.0
+          node-version: "22"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 22 › Install
@@ -365,7 +365,7 @@ jobs:
         shell: bash
       - name: 22 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.windows.node22
@@ -375,7 +375,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 24.24.0
+          node-version: "24"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 24 › Install
@@ -395,7 +395,7 @@ jobs:
         shell: bash
       - name: 24 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.windows.node24
@@ -406,7 +406,7 @@ jobs:
         if: ${{ !cancelled() && steps.checkout.outcome == 'success' && steps.setup_0.outcome == 'success' }}
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
-          node-version: 26.15.1
+          node-version: "26"
           cache: npm
           cache-dependency-path: package-lock.json
       - name: 26 › Install
@@ -426,7 +426,7 @@ jobs:
         shell: bash
       - name: 26 › Report
         if: "!cancelled()"
-        run: bash .github/scripts/report-task.sh
+        run: bash .github/scripts/gha-gen/report-task.sh
         shell: bash
         env:
           TASK: test.windows.node26
@@ -457,7 +457,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: .github/scripts/gha-gen
           sparse-checkout-cone-mode: false
       - name: Download task reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -467,7 +467,7 @@ jobs:
           path: ${{ runner.temp }}/gha-gen-reports
         continue-on-error: true
       - name: All required jobs succeeded
-        run: bash .github/scripts/gate-all-required-jobs-succeeded.sh
+        run: bash .github/scripts/gha-gen/gate-all-required-jobs-succeeded.sh
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
@@ -501,10 +501,10 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           package-manager-cache: false
-          node-version: 26.15.1
+          node-version: ^26.13
       - name: Create the release with semantic-release
         id: release
-        run: bash .github/scripts/release-create-the-release-with-semantic-release.sh
+        run: bash .github/scripts/gha-gen/release-create-the-release-with-semantic-release.sh
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -528,9 +528,9 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           package-manager-cache: false
-          node-version: 26.15.1
+          node-version: ^26.13
       - name: Preview the release with semantic-release
-        run: bash .github/scripts/release-dry-run-preview-the-release-with-semantic-release.sh
+        run: bash .github/scripts/gha-gen/release-dry-run-preview-the-release-with-semantic-release.sh
         shell: bash
         env:
           GITHUB_TOKEN: ${{ github.token }}
@@ -573,10 +573,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: .github/scripts
+          sparse-checkout: .github/scripts/gha-gen
           sparse-checkout-cone-mode: false
       - name: Summarize the release
-        run: bash .github/scripts/release-summary-summarize-the-release.sh
+        run: bash .github/scripts/gha-gen/release-summary-summarize-the-release.sh
         shell: bash
         env:
           NEEDS: ${{ toJSON(needs) }}
