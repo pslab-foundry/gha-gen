@@ -4,17 +4,17 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { parse, stringify } from 'yaml';
 import { generateFiles } from '../dist/api/index.js';
-import { simulate, simulateGenerated } from './support/simulator.mjs';
+import { bashMajor, simulate, simulateGenerated } from './support/simulator.mjs';
 import { referenceConfigs } from './support/configs.mjs';
 import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
-const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
 const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
 
 /** Tools succeed by default and produce the files a real build would. */
 const defaultCommands = {
   uv: 'exit 0', npm: 'exit 0', npx: 'exit 0', sudo: 'exit 0', make: 'mkdir -p build && echo pdf > build/main.pdf',
-  latexmk: 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; mkdir -p "$d" && echo pdf > "$d/main.pdf" && echo "Output written on $d/main.pdf (1 page, 9 bytes)." > "$d/main.log";; esac; done',
+  // Documents are named after their id, like their output directory.
+  latexmk: 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; j="${d##*/}"; mkdir -p "$d" && echo pdf > "$d/$j.pdf" && echo "Output written on $d/$j.pdf (1 page, 9 bytes)." > "$d/$j.log";; esac; done',
   gh: 'exit 0', python: 'exit 0', python3: 'exit 0', 'xvfb-run': 'while [[ "$1" == -* ]]; do shift; done; exec "$@"',
 };
 const latexAction = {
@@ -206,7 +206,7 @@ test('branches.push limits push validation, so same-repository pull requests val
 test('latexmk documents can enforce a page limit read from the TeX log', () => {
   const config = { schemaVersion: 1, profile: 'latex-paper', execution: { strategy: 'parallel' }, options: { backend: 'latexmk', documents: [{ id: 'short', root: 'main.tex', maxPages: 12 }, { id: 'long', root: 'main.tex', maxPages: 11 }, { id: 'free', root: 'main.tex' }] } };
   // TeX hard-wraps log lines, which may split the page count.
-  const latexmk = 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; mkdir -p "$d"; echo pdf > "$d/main.pdf"; printf \'Output written on %s/main.pdf (1\\n2 pages, 34567 bytes).\\n\' "$d" > "$d/main.log";; esac; done';
+  const latexmk = 'for a in "$@"; do case "$a" in -outdir=*) d="${a#-outdir=}"; j="${d##*/}"; mkdir -p "$d"; echo pdf > "$d/$j.pdf"; printf \'Output written on %s (1\\n2 pages, 34567 bytes).\\n\' "$d/$j.pdf" > "$d/$j.log";; esac; done';
   const run = simulateConfig(config, { commands: { latexmk } });
   const r = results(run);
   assert.equal(r['build-short'], 'success', failureLog(run));
@@ -228,9 +228,11 @@ test('timestamp releases can publish several validated artifacts and reject clas
   assert.equal(ok.jobs.release.result, 'success', failureLog(ok));
   const create = ok.calls.find(c => c.startsWith('gh release create'));
   assert.match(create, /\/paper\.pdf \S+\/slides\.pdf --target/);
-  const clash = push(config([{ id: 'paper', root: 'paper.tex' }, { id: 'slides', root: 'paper.tex' }]));
+  const part = path => ({ profile: 'latex-paper', path, options: { documents: [{ id: 'main', root: 'main.tex' }] } });
+  const clash = simulateConfig({ schemaVersion: 1, components: { one: part('one'), two: part('two') }, release: { provider: 'timestamp', artifact: ['one_main_pdfs', 'two_main_pdfs'] }, branches: { stable: ['master'] } },
+    { event: 'push', ref: 'refs/heads/master', files: { 'one/main.tex': '', 'two/main.tex': '' }, commands: { latexmk, gh, date: 'echo 2026.12.04-10-00-00' } });
   assert.equal(clash.jobs.release.result, 'failure');
-  assert.match(failureLog(clash), /Duplicate release asset basename: paper\.pdf/);
+  assert.match(failureLog(clash), /Duplicate release asset basename: main\.pdf/);
   assert.throws(() => workflowOf(config([{ id: 'paper', root: 'paper.tex' }])), /Unknown release artifact: project_slides_pdfs/);
   assert.throws(() => workflowOf({ ...config([{ id: 'paper', root: 'paper.tex' }]), release: { ...release, artifact: [] } }), /release artifact/);
 });
@@ -241,7 +243,7 @@ test('DanySK LaTeX discovery frees runner disk space before pulling the TeX Live
   // Long commands live in scripts: read a step's command through its script.
   const command = s => files[/^bash (\.github\/scripts\/\S+)$/.exec(s.run ?? '')?.[1]] ?? s.run ?? '';
   const compile = steps.findIndex(s => s.uses?.startsWith('DanySK/compile-latex-action@'));
-  const cleanup = steps.findIndex(s => /sudo rm -rf .*\/usr\/share\/dotnet/.test(command(s)));
+  const cleanup = steps.findIndex(s => /sudo rm -rf .*\/android/.test(command(s)));
   assert.ok(cleanup >= 0 && cleanup < compile, 'a disk cleanup step precedes the compilation');
   const run = simulateConfig({ schemaVersion: 1, profile: 'latex-presentation', options: { backend: 'danysk' } });
   assert.ok(run.calls.some(c => c.startsWith('sudo rm -rf')), 'the cleanup runs through sudo');
