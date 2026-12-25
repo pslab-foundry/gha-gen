@@ -43,7 +43,7 @@ timeouts [--runs N]   Suggest execution.timeouts from recent successful runs of 
 
 --config defaults to the single existing gha.config.yaml, gha.config.yml or gha.config.json.
 --script-width N overrides scripts.width (default 80): one-line commands longer than N by more than a tenth
-become scripts under .github/scripts (diff, check, generate and the other commands that generate files).
+become scripts under .github/scripts/gha-gen (diff, check, generate and the other commands that generate files).
 Configuration is trusted repository YAML (or JSON). Generated workflows are committed.
 `;
 async function main(): Promise<number> {
@@ -171,7 +171,7 @@ async function main(): Promise<number> {
         case 'generate':
         case 'diff':
         case 'check': {
-            const plan = reconcile(root, generateFiles(config), compilation.versions);
+            const plan = reconcile(root, generateFiles(config));
             const changed = plan.changes.filter(c => c.kind !== 'unchanged');
             if (cmd === 'generate') {
                 const overwrite = values.overwrite === true || (plan.conflicts.length > 0 && await confirmOverwrite(plan.conflicts));

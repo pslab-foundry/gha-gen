@@ -32,7 +32,7 @@ export const nodeModule: EcosystemModule = {
         const report = path(o['coverageReport'] ?? 'coverage', 'coverageReport');
         const preferred = os.find(r => r.startsWith('ubuntu')) ?? os[0]!, baseline = versions[0]!;
         const prefix = c.path === '.' ? '' : c.path + '/';
-        const install = (v: string): Operation[] => [{ kind: 'steps', steps: [{ name: 'Set up Node', uses: c.action('node'), with: { 'node-version': c.version('node', v), cache: 'npm', 'cache-dependency-path': `${prefix}package-lock.json` } }] }, command(c, 'npm ci', undefined, 'Install')];
+        const install = (v: string): Operation[] => [{ kind: 'steps', steps: [{ name: 'Set up Node', uses: c.action('node'), with: { 'node-version': v, cache: 'npm', 'cache-dependency-path': `${prefix}package-lock.json` } }] }, command(c, 'npm ci', undefined, 'Install')];
         const common = { setupKey: `npm:${c.path}`, setup: shared };
         const tasks: LogicalTask[] = build.length ? [task(c, 'build', preferred, 'node', [...install(baseline), ...build.map(s => script(c, s))], common)] : [];
         for (const r of os)
@@ -44,7 +44,7 @@ export const nodeModule: EcosystemModule = {
                     ops.push(command(c, coverageSummary, { REPORT: `${report}/coverage-summary.json` }, 'Coverage summary'), ...artifacts(c, [{ name: `${c.id}_coverage`, paths: [report], always: true }]));
                 if (r === os[0] && v === versions[0])
                     ops.push(...artifacts(c, o['artifacts']));
-                tasks.push(task(c, 'test', r, 'node', ops, { ...common, platform: true, variant: { family: 'Node', version: v, kind: 'node', slug: `node${v}`, matrix: { node: v, 'node-version': c.version('node', v) } }, ...(primary && coverage ? { note: 'coverage' } : {}) }));
+                tasks.push(task(c, 'test', r, 'node', ops, { ...common, platform: true, variant: { family: 'Node', version: v, kind: 'node', slug: `node${v}`, matrix: { node: v } }, ...(primary && coverage ? { note: 'coverage' } : {}) }));
             }
         return tasks;
     },

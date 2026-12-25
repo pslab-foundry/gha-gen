@@ -6,7 +6,6 @@ import { parse, stringify } from 'yaml';
 import type { ChangePlan, FileChange } from '../../api/reconciliation.js';
 import { headerFor } from './files.js';
 import { merge3 } from './merge.js';
-import type { ResolvedVersion } from '../compiler/runtimes.js';
 const lockPath = '.github/gha-gen.lock.yaml';
 /** Lock of gha-gen 2.3 and earlier: read when there is no YAML lock, and replaced by it. */
 const legacyLockPath = '.github/gha-gen.lock.json';
@@ -26,8 +25,9 @@ function actionRefs(text: string): Record<string, string> {
         seen.set(path!, (seen.get(path!) ?? new Set()).add(ref!));
     return Object.fromEntries([...seen.keys()].sort().filter(path => seen.get(path)!.size === 1).map(path => [path, [...seen.get(path)!][0]!]));
 }
+/** Scripts of gha-gen 2.5 and earlier are in `.github/scripts` itself. */
 function managedPath(path: string): void {
-    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path) && !/^\.github\/scripts\/[a-z0-9][a-z0-9-]*\.sh$/.test(path) && path !== '.github/renovate.json5' && path !== '.releaserc.yaml')
+    if (!/^\.github\/workflows\/[A-Za-z0-9][A-Za-z0-9_.-]*\.ya?ml$/.test(path) && !/^\.github\/scripts\/(?:gha-gen\/)?[a-z0-9][a-z0-9-]*\.sh$/.test(path) && path !== '.github/renovate.json5' && path !== '.releaserc.yaml')
         throw new Error(`Invalid managed path: ${path}`);
 }
 function safeTarget(root: string, relative: string): string {
@@ -132,57 +132,20 @@ function adoptBumpedRefs(generated: string, existing: Readonly<Record<string, st
 function followGeneratorRefs(text: string, previous: Readonly<Record<string, string>>, next: Readonly<Record<string, string>>): string {
     return text.replace(usesLine, (line, prefix: string, path: string) => Object.hasOwn(previous, path) && Object.hasOwn(next, path) && previous[path] !== next[path] ? `${prefix}${path}@${next[path]}` : line);
 }
-/** Exact runtime releases as the generated files write them, with what precedes each: the slots Renovate updates. */
-const releaseSlot = /(node-version: "?|python-version: "?|--python )(\d+\.\d+\.\d+)\b/g;
-const newer = (a: string, b: string): boolean => {
-    const x = a.split('.').map(Number), y = b.split('.').map(Number);
-    const i = x.findIndex((n, k) => n !== y[k]);
-    return i >= 0 && x[i]! > y[i]!;
-};
-/**
- * Settle the releases the repository (Renovate) bumped since `base`, so that regeneration never conflicts with them.
- * A bump stays, in place of the generator's release, if it is newer and every configured version resolved to that
- * release leaves it open (`22` → 22.y.z): a release shared with a fixed version stays fixed. Otherwise the bump is
- * undone and the configuration wins. Renovate edits releases in place, so base and repository align slot by slot;
- * the generator's releases are matched by value, whatever slots the configuration added or removed.
- */
-function settleReleases(base: string, current: string, generated: string, versions: readonly ResolvedVersion[]): [string, string] {
-    const slots = (text: string): string[][] => [...text.matchAll(releaseSlot)].map(m => [m[1]!, m[2]!]);
-    const [b, c] = [slots(base), slots(current)];
-    if (c.length !== b.length || b.some((s, i) => s[0] !== c[i]![0]))
-        return [current, generated];
-    const releases = new Set(slots(generated).map(s => s[1]!));
-    const allows = (theirs: string, mine: string): boolean => {
-        const constraints = versions.filter(v => v.exact === theirs);
-        return constraints.length > 0 && constraints.every(v => v.fixed !== v.exact && mine.startsWith(`${v.fixed}.`)) && newer(mine, theirs);
-    };
-    const adopted = new Map<string, string>(), undone = new Map<number, string>();
-    b.forEach(([, was], i) => {
-        const mine = c[i]![1]!;
-        if (mine === was)
-            return;
-        const theirs = [...releases].filter(r => allows(r, mine));
-        if (theirs.length === 0)
-            undone.set(i, was!);
-        for (const release of theirs)
-            if (!adopted.has(release) || newer(mine, adopted.get(release)!))
-                adopted.set(release, mine);
-    });
+/** Exact runtime releases that gha-gen 2.4 and 2.5 wrote for release lines, and that Renovate bumped in place. */
+const releaseSlot = /(node-version: "?|python-version: "?|--python )\d+\.\d+\.\d+\b/g;
+/** `current` with those bumps undone, so that they give way to the configured version instead of conflicting with it. */
+function undoReleaseBumps(base: string, current: string): string {
+    const was = base.match(releaseSlot) ?? [], is = current.match(releaseSlot) ?? [];
     let i = 0;
-    return [current.replace(releaseSlot, (slot, prefix: string) => {
-        const was = undone.get(i++);
-        return was === undefined ? slot : prefix + was;
-    }), generated.replace(releaseSlot, (slot, prefix: string, release: string) => {
-        const mine = adopted.get(release);
-        return mine === undefined ? slot : prefix + mine;
-    })];
+    return was.length === is.length ? current.replace(releaseSlot, () => was[i++]!) : current;
 }
 /**
  * Compute all changes without modifying the filesystem. Edited managed files are merged with the new output against
  * the output they were generated as; a file whose edits overlap the generator's changes is listed in `conflicts`, and
  * its planned content is the generated one.
  */
-export function reconcile(repository: string, files: Readonly<Record<string, string>>, versions: readonly ResolvedVersion[] = []): ChangePlan {
+export function reconcile(repository: string, files: Readonly<Record<string, string>>): ChangePlan {
     const root = realpathSync(resolve(repository));
     for (const [p, text] of Object.entries(files)) {
         managedPath(p);
@@ -211,7 +174,7 @@ export function reconcile(repository: string, files: Readonly<Record<string, str
             else {
                 // Action pins: the generator's own changes win; otherwise the user's (or a bot's) choice stays.
                 const previous = actionRefs(base), next = actionRefs(generated);
-                const [mine, theirs] = settleReleases(base, followGeneratorRefs(current, previous, next), adoptBumpedRefs(generated, actionRefs(current), previous), versions);
+                const mine = undoReleaseBumps(base, followGeneratorRefs(current, previous, next)), theirs = adoptBumpedRefs(generated, actionRefs(current), previous);
                 const merged = merge3(base, mine, theirs);
                 if (merged === null)
                     conflicts.push(p);
