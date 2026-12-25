@@ -60,3 +60,9 @@ test('the configuration schema accepts the script width', () => {
   assert.ok(validate({ ...base, scripts: { width: 120 } }), JSON.stringify(validate.errors));
   for (const width of [0, 'wide', 1.5]) assert.equal(validate({ ...base, scripts: { width } }), false, String(width));
 });
+
+test('the configuration schema accepts what a component needs', () => {
+  const config = needs => ({ schemaVersion: 1, components: { a: { profile: 'generic' }, b: { profile: 'generic', needs } } });
+  assert.ok(validate(config(['a'])), JSON.stringify(validate.errors));
+  assert.equal(validate(config('a')), false);
+});
