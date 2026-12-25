@@ -205,26 +205,26 @@ Built-in backends require Ubuntu. Options:
 |---|---|
 | `backend` | `latexmk` (paper/presentation default), `make` (proposal default), `danysk` (automatic discovery) |
 | `runner` | `ubuntu-latest` |
-| `apt` | Package list for native TeX/Make; defaults to latexmk, basic/recommended/extra LaTeX and fonts, make |
+| `apt` | Package list for native TeX/Make; defaults to latexmk, basic/recommended/extra LaTeX and fonts. The runner already has make |
 | `setup` | Additional trusted setup steps |
 | `preprocess` | Shell commands run before compilation |
 | `command` | Make backend's command, default `make ci` |
-| `documents` | latexmk document list of `{id,root,env,maxPages}`; default `main.tex`. `maxPages` fails the task when the page count in the TeX log exceeds it (the PDF is still uploaded) |
+| `documents` | latexmk document list of `{id,root,macros,env,maxPages}`; default `main.tex`. `macros` maps TeX macro names to their definitions, made before the document is read. `env` sets environment variables for latexmk and the tools it runs; TeX macros cannot read them. `maxPages` fails the task when the page count in the TeX log exceeds it (the PDF is still uploaded) |
 | `artifacts` | Custom artifacts for Make and DanySK backends |
 
-`latexmk` builds each document or variant in a separate `build/ID` directory using `-pdf -file-line-error -halt-on-error -interaction=nonstopmode`. The output artifact is `COMPONENT_ID_DOCUMENT_ID_pdfs`. If a project requires shell escape, a different engine or elaborate preprocessing, use Make or the generic profile to express its existing build contract. The Make backend defaults to uploading `build/**/*.pdf` as `COMPONENT_ID_pdfs`. DanySK discovery first frees runner disk space (the action pulls a large TeX Live image) by removing unused preinstalled toolchains (.NET, Android, GHC, CodeQL). It uses the repository root and stages only PDFs reported by its `LATEX_SUCCESSES` output into `build/gha-gen-pdfs`; the default artifact is `COMPONENT_ID_pdfs`. It does not invoke DanySK's all-in-one publishing action. Explicit roots and variant options are not accepted by the discovery backend.
+`latexmk` builds each document or variant in a separate `build/ID` directory using `-pdf -file-line-error -halt-on-error -interaction=nonstopmode`, as `ID.pdf` (`-jobname`, when the source has another name). The output artifact is `COMPONENT_ID_DOCUMENT_ID_pdfs`. If a project requires shell escape, a different engine or elaborate preprocessing, use Make or the generic profile to express its existing build contract. The Make backend defaults to uploading `build/**/*.pdf` as `COMPONENT_ID_pdfs`. DanySK discovery first frees runner disk space (the action pulls a large TeX Live image) by removing the preinstalled Android SDK. It uses the repository root and stages only PDFs reported in the `LATEX_SUCCESSES` environment variable it sets into `build/gha-gen-pdfs`; the default artifact is `COMPONENT_ID_pdfs`. It does not invoke DanySK's all-in-one publishing action. Explicit roots and variant options are not accepted by the discovery backend.
 
 ```json
 {
   "backend": "latexmk",
   "documents": [
-    {"id": "anonymous", "root": "main.tex", "env": {"ANONYMOUS": "true"}},
-    {"id": "camera-ready", "root": "main.tex", "env": {"ANONYMOUS": "false"}}
+    {"id": "anonymous", "root": "main.tex", "macros": {"anonymous": "true"}},
+    {"id": "camera-ready", "root": "main.tex"}
   ]
 }
 ```
 
-The repository interprets variant variables. Page limits, citation checks and other specialised validation belong in project commands. Separate PDF outputs with the same basename cannot be combined into one timestamp release without renaming them; use a packaging command to produce distinct filenames.
+The document interprets the macros, e.g. with `\providecommand{\anonymous}{false}` as its default (a later `\newcommand` would clash) and `\ifx` or `etoolbox`'s `\ifdefstring` to test it. Citation checks and other specialised validation belong in project commands. PDFs with the same name (e.g. `main.pdf` of two components) cannot be combined into one timestamp release: give the documents distinct ids.
 
 ## Generic profile and setup steps
 

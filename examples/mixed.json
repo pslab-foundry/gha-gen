@@ -4,6 +4,6 @@
     "server": {"profile": "kotlin-jvm", "path": "server", "options": {"os": ["ubuntu-latest"]}},
     "analytics": {"profile": "python-uv", "path": "analytics", "options": {"os": ["ubuntu-latest"], "versions": ["3.11", "3.12"]}},
     "frontend": {"profile": "typescript-npm", "path": "frontend", "options": {"os": ["ubuntu-latest"], "scripts": ["build", "test"]}},
-    "paper": {"profile": "latex-paper", "path": "paper", "options": {"documents": [{"id": "draft", "root": "main.tex", "env": {"DRAFT": "true"}}, {"id": "final", "root": "main.tex", "env": {"DRAFT": "false"}}]}}
+    "paper": {"profile": "latex-paper", "path": "paper", "options": {"documents": [{"id": "draft", "root": "main.tex", "macros": {"draft": "true"}}, {"id": "final", "root": "main.tex"}]}}
   }
 }
