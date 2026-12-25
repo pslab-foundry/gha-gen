@@ -16,7 +16,7 @@ if [ -n "${JUNIT:-}" ]; then
   paths=()
   while IFS= read -r p; do [ -n "$p" ] && paths+=(-o -path "$p"); done <<< "$JUNIT"
   newer=()
-  [ -z "${PREVIOUS:-}" ] || newer=(-newer "$reports/$PREVIOUS.json")
+  [ -z "${PREVIOUS:-}" ] || [ ! -f "$reports/$PREVIOUS.json" ] || newer=(-newer "$reports/$PREVIOUS.json")
   (cd "$GITHUB_WORKSPACE" && n=0 && find . -type f \( "${paths[@]:1}" \) ${newer[@]+"${newer[@]}"} -print0 | while IFS= read -r -d '' f; do
     n=$((n+1)); mkdir -p "$reports/$TASK.junit"; cp "$f" "$reports/$TASK.junit/$n-${f##*/}"
   done) || true
