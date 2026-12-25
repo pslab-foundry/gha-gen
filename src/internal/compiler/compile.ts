@@ -158,10 +158,11 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     for (const t of tasks)
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(t)))
             throw new Error(`Validation task ${t.id} must not request secrets`);
-    // Build (compilation and static checks) runs first: a broken push stops before the Test suites start.
-    const builds = buildFirst ? tasks.filter(t => t.stage === 'build').map(t => t.id) : [];
-    if (builds.length)
-        tasks.splice(0, tasks.length, ...tasks.map(t => t.stage === 'build' ? t : { ...t, needs: [...new Set([...t.needs, ...builds])] }));
+    // Build (compilation and static checks) runs first: a broken component stops before its own Test suites start.
+    if (buildFirst) {
+        const builds = tasks.filter(t => t.stage === 'build');
+        tasks.splice(0, tasks.length, ...tasks.map(t => t.stage === 'build' ? t : { ...t, needs: [...new Set([...t.needs, ...builds.filter(b => b.component === t.component).map(b => b.id)])] }));
+    }
     for (const glob of expectedFailures) {
         const matched = tasks.filter(t => pattern(glob).test(t.id));
         if (!matched.length)

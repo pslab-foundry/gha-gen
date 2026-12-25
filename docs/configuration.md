@@ -23,7 +23,7 @@ options:
 | `options` | object | Profile-specific options |
 | `components` | object | Alternative to `profile`/`options`; map component IDs to `{profile,path,options}` |
 | `execution.strategy` | `by-runtime` | `parallel`, `by-runtime`, `compact`, `matrix` |
-| `execution.buildFirst` | boolean, `true` | Run the Build stage first: every other validation job and the documentation build wait for the Build jobs and are skipped if one fails (the gate then fails). `false` starts every validation job at once, trading runners for wall time |
+| `execution.buildFirst` | boolean, `true` | Run the Build stage first: the Test jobs of a component wait for its Build jobs, and the documentation build for all of them; they are skipped if one fails (the gate then fails). A component's failure does not hide the results of the others. `false` starts every validation job at once, trading runners for wall time |
 | `execution.failFast` | boolean, `false` | Stop later suites in a grouped job after a failure, and let a failing matrix cell cancel the other cells (does not cancel independent jobs) |
 | `execution.cancelSuperseded` | boolean, `true` | Cancel an in-progress run when a newer commit is pushed to the same pull request or non-stable branch; runs of stable and release branches always complete |
 | `execution.groups` | map of job id to task id patterns, unset | Manual allocation: tasks matching a group's patterns (`*` is a wildcard; see `gha-gen explain` for task ids) run in one job with that id. They must share runner, setup, backend options, permissions and dependencies; unmatched patterns, overlaps and privileged tasks are errors. Other tasks follow `strategy` |
@@ -106,8 +106,8 @@ What a version leaves open, gha-gen fills in with the latest release it knows, s
 | `os` | `["ubuntu-latest","windows-latest","macos-latest"]`, compatibility runners |
 | `cache` | `true`, dependency/toolchain cache setting |
 | `retryAttempts` | `2`, DanySK backend only, total attempts per logical Gradle operation (1–5) |
-| `tasks.build` | `["assemble"]` |
-| `tasks.check` | `["check"]` |
+| `tasks.build` | `["assemble"]` and the test code: `testClasses` for JVM/plugin profiles; `jvmTestClasses` for MPP, with `jsTestClasses` if `js` is set and the `<task>Binaries` of the `native` tests of `runner` |
+| `tasks.check` | `["check"]`, leaving out (`-x`) the tests that Test jobs run |
 | `tasks.lint` | `[]`; e.g. `["ktlintCheck","detektAll"]` |
 | `tasks.test` | `["test"]` for JVM/plugin profiles; `["jvmTest"]` for MPP |
 | `java.runtime` | `"21"`, primary Gradle JVM |
@@ -122,7 +122,7 @@ What a version leaves open, gha-gen fills in with the latest release it knows, s
 | `setup` | Steps run in every Gradle job before its suites, e.g. tools or native libraries the tests need; same format as the generic profile |
 | `artifacts` | Artifacts from primary build; see common artifact settings |
 
-Build, check and lint lists can be empty, provided some logical validation remains. They form the Build stage, which the test jobs wait for: Gradle's `check` also runs every test the host can, so when the Test jobs already cover them, `tasks.check: []` (or only verification tasks) keeps Build short. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
+Build, check and lint lists can be empty, provided some logical validation remains. They form the Build stage, which the test jobs wait for. Gradle's `check` runs verification tasks (detekt, ktlint, `validatePlugins`, …) and every test the host can, so by default Build excludes the tests that Test jobs run, and still runs those of targets without a Test job. With `js`, this expects the target to have a `nodejs()` environment (`jsNodeTest`). Lists you set run exactly as written: `tasks.check: [check]` also runs the tests in Build. The default backend emits one DanySK composite action per compatible physical job. It uses the action's wrapper validation, Java setup and caches. A generated Bash driver applies retries per suite and reports each suite outcome; the enclosing composite is configured for one attempt, avoiding repetition of an entire consolidated group. Publication is never retried automatically by this driver.
 
 ### Multi-JVM testing
 

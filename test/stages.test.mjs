@@ -5,14 +5,8 @@ import { compile, generateFiles } from '../dist/api/index.js';
 import { simulateGenerated } from './support/simulator.mjs';
 
 const python = (extra = {}) => ({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.13', '3.14'], coverage: false }, ...extra });
-const generic = (extra = {}) => ({
-  schemaVersion: 1,
-  components: {
-    lint: { profile: 'generic', options: { stage: 'build', commands: ['lint --all'] } },
-    e2e: { profile: 'generic', options: { commands: ['e2e --all'] } },
-  },
-  ...extra,
-});
+const component = name => ({ profile: 'python-uv', path: name, options: { os: ['ubuntu-latest'], versions: ['3.13'], coverage: false } });
+const pair = (extra = {}) => ({ schemaVersion: 1, components: { one: component('one'), two: component('two'), e2e: { profile: 'generic', options: { commands: ['e2e --all'] } } }, ...extra });
 
 test('static checks are the Build stage, and every Test job and the docs build wait for it', () => {
   const { tasks, workflow } = compile(python({ documentation: { command: 'make docs', path: 'site' } }));
@@ -24,10 +18,9 @@ test('static checks are the Build stage, and every Test job and the docs build w
 });
 
 test('generic commands belong to Test unless their stage says Build', () => {
-  const { tasks, workflow } = compile(generic());
+  const { tasks } = compile({ schemaVersion: 1, components: { lint: { profile: 'generic', options: { stage: 'build', commands: ['lint --all'] } }, e2e: { profile: 'generic', options: { commands: ['e2e --all'] } } } });
   assert.deepEqual(tasks.map(t => t.id).sort(), ['e2e.test', 'lint.build']);
-  assert.deepEqual(workflow.jobs['test-e2e'].needs, ['build-lint']);
-  assert.throws(() => compile(generic({ components: { x: { profile: 'generic', options: { stage: 'check', commands: ['true'] } } } })), /stage/);
+  assert.throws(() => compile(pair({ components: { x: { profile: 'generic', options: { stage: 'check', commands: ['true'] } } } })), /stage/);
 });
 
 test('buildFirst false runs every validation job at once', () => {
@@ -42,13 +35,21 @@ test('without Build tasks, nothing waits', () => {
     assert.equal(job.needs, undefined, id);
 });
 
-test('a failed Build skips the Test jobs and fails the gate', () => {
-  const run = simulateGenerated(generateFiles(generic()), { event: 'push', ref: 'refs/heads/main', commands: { lint: 'exit 1', e2e: 'exit 0' } });
-  assert.equal(run.jobs['build-lint'].result, 'failure');
-  assert.equal(run.jobs['test-e2e'].result, 'skipped');
-  assert.ok(!run.calls.some(c => c.startsWith('e2e')), run.calls.join('\n'));
-  assert.equal(run.jobs.gate.result, 'failure');
-  const green = simulateGenerated(generateFiles(generic()), { event: 'push', ref: 'refs/heads/main', commands: { lint: 'exit 0', e2e: 'exit 0' } });
-  assert.equal(green.jobs['test-e2e'].result, 'success');
+test('Test jobs wait for the Build of their own component only; the docs build waits for every Build', () => {
+  for (const strategy of ['by-runtime', 'compact', 'matrix']) {
+    const { jobs } = compile(pair({ execution: { strategy }, documentation: { command: 'make docs', path: 'site' } })).workflow;
+    const needs = name => Object.entries(jobs).find(([id]) => id.startsWith(`test-${name}`))[1].needs;
+    assert.deepEqual([needs('one'), needs('two'), needs('e2e')], [['build-one'], ['build-two'], undefined], strategy);
+    assert.deepEqual(jobs.docs.needs, ['build-one', 'build-two'], strategy);
+  }
+});
+
+test('a failed Build skips the Test jobs of its component, not the others, and fails the gate', () => {
+  const files = generateFiles(pair());
+  const actions = { 'astral-sh/setup-uv': () => ({}) };
+  const run = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', actions, files: { 'one/.keep': '', 'two/.keep': '' }, commands: { uv: 'case "$PWD $*" in */one*static-checks) exit 1;; esac', e2e: 'exit 0' } });
+  assert.deepEqual(['build-one', 'test-one-ubuntu', 'build-two', 'test-two-ubuntu', 'test-e2e', 'gate'].map(id => run.jobs[id].result),
+    ['failure', 'skipped', 'success', 'success', 'success', 'failure']);
+  const green = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', actions, files: { 'one/.keep': '', 'two/.keep': '' }, commands: { uv: 'exit 0', e2e: 'exit 0' } });
   assert.equal(green.jobs.gate.result, 'success');
 });

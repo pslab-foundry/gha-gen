@@ -64,7 +64,7 @@ const settled = page => page.waitForFunction(() => !document.querySelector('#sta
 test('the graph is drawn, with its parallelism and every strategy compared', { skip }, async t => {
   const { page, errors } = await open(t);
   assert.ok((await blocks(page)).includes('job_ci__test_jvm'));
-  assert.equal(await status(page), '7 jobs · 15 runners · 3 waves · 12 in the widest wave');
+  assert.equal(await status(page), '7 jobs · 15 runners · 3 waves · 8 in the widest wave');
   assert.deepEqual(await page.$$eval('#compare tbody tr td:first-child', tds => tds.map(td => td.textContent)), ['parallel', 'by-runtime', 'compact', 'matrix']);
   assert.equal(await page.textContent('#compare tr.current td'), 'matrix');
   assert.match(await page.textContent('#viewport'), /×4 in parallel/);
