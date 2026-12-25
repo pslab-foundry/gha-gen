@@ -25,7 +25,7 @@ test('Gradle backend groups explicit vendor-aware toolchain tasks into one actio
   assert.equal(actions.length, 1);
   for (const name of ['testTemurin17', 'testTemurin21', 'testOracle17', 'testOracle21']) assert.ok(actions[0].with['check-command'].includes(name));
   assert.equal(actions[0].with['should-deploy'], false);
-  assert.throws(() => compile({...base, profile: 'kotlin-jvm', options: {java: {versions: ['17'], vendors: ['oracle'], strategy: 'toolchains'}}}), /task map/i);
+  assert.throws(() => compile({...base, profile: 'kotlin-jvm', options: {java: {versions: ['17'], vendors: ['temurin', 'oracle'], strategy: 'toolchains'}}}), /task map/i);
 });
 test('Gradle matrix does not merge incompatible Gradle JVMs', () => {
   const r = compile({...base, profile: 'kotlin-jvm', options: {os: ['ubuntu-latest'], java: {versions: ['17', '21'], vendors: ['temurin']}}});

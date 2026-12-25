@@ -74,8 +74,10 @@ export interface Configuration {
     /** `external` (default): validate pull requests from forks only; `all`: every pull request. */
     readonly pullRequests?: 'external' | 'all';
     readonly release?: ReleaseConfig;
-    /** Commands moved to `.github/scripts/gha-gen`: one-line bash commands longer than `width` (80) by more than a tenth. */
-    readonly scripts?: { readonly width?: number };
+    /** Commands moved to `.github/scripts/gha-gen`: one-line bash commands longer than `width` (80) by more than a tenth, and the steps named by the patterns. */
+    readonly scripts?: { readonly width?: number; readonly always?: readonly string[]; readonly never?: readonly string[] };
+    /** Days GitHub keeps artifacts (30) and task reports (7). */
+    readonly retention?: { readonly artifacts?: number; readonly reports?: number };
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
     readonly changes?: {
@@ -92,6 +94,8 @@ export interface ModuleContext {
     readonly profile: string;
     readonly options: Readonly<Record<string, unknown>>;
     readonly action: (id: string) => string;
+    /** Days to keep an artifact that does not say (`retention.artifacts`). */
+    readonly retentionDays: number;
 }
 /** An ecosystem adapter is independent of the planner and emitter. */
 export interface EcosystemModule {

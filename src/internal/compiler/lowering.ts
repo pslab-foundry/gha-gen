@@ -140,7 +140,7 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';
 // Named after the job's first task, which tells matrix cells apart; `nameReports` renames those of other jobs.
-const reportUpload = (job: PlannedJob, action: (id: string) => string): Step => ({ name: 'Upload reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job.tasks[0]!.id, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
+const reportUpload = (job: PlannedJob, action: (id: string) => string, days: number): Step => ({ name: 'Upload reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job.tasks[0]!.id, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': days } });
 /** Report artifacts named after their job, except in matrix jobs, where each cell uploads its own. */
 export const nameReports = (jobs: Readonly<Record<string, Job>>): Record<string, Job> => Object.fromEntries(Object.entries(jobs).map(([id, job]) =>
     [id, job.strategy ? job : { ...job, steps: job.steps.map(s => String(s.with?.['name']).startsWith(reportArtifactPrefix) ? { ...s, with: { ...s.with, name: reportArtifactPrefix + id } } : s) }]));
@@ -158,12 +158,12 @@ function cacheOnce(steps: readonly Step[]): Step[] {
         return s;
     });
 }
-export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
+export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean, reportDays: number): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
     const naming = namingFor(plan.jobs.flatMap(j => j.tasks));
     for (const j of plan.jobs) {
         const t: LogicalTask = j.tasks[0]!;
-        jobs[j.id] = { name: jobName(j.tasks, naming), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : cacheOnce(ordinarySteps(j, failFast, naming))), reportUpload(j, action)] };
+        jobs[j.id] = { name: jobName(j.tasks, naming), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : cacheOnce(ordinarySteps(j, failFast, naming))), reportUpload(j, action, reportDays)] };
     }
     return jobs;
 }
