@@ -37,7 +37,7 @@ test('every job of every reference workflow is introduced by a comment, and none
 
 test('the workflow starts with its stages, its triggers and what a newer commit cancels', () => {
   const head = ci(mixed).split('\nname:')[0];
-  assert.match(head, /Changes → Build → Test, Docs → Gate → Release → Publish/);
+  assert.match(head, /Changes → Build → Test, Docs → Gate → Release, Pages → Publish/);
   assert.match(head, /pull requests of forks/i);
   assert.match(head, /cancels.*main/i);
   const all = ci({ ...mixed, pullRequests: 'all', execution: { cancelSuperseded: false } }).split('\nname:')[0];
@@ -49,7 +49,7 @@ test('jobs say which tasks they run, what they wait for, and when they run', () 
   assert.match(above(text, 'test-lib-ubuntu'), /lib\.test\.ubuntu\.java17.*lib\.test\.ubuntu\.java21/);
   assert.match(above(text, 'test-lib-ubuntu'), /java17.*expected to fail/);
   assert.match(above(text, 'test-lib-ubuntu'), /Waits for build-lib/);
-  assert.doesNotMatch(above(text, 'test-web'), /Waits for build/);
+  assert.doesNotMatch(above(text, 'test-web-ubuntu'), /Waits for build/);
   assert.match(above(text, 'gate'), /require/i);
   assert.match(above(text, 'release'), /pushes to main/);
   assert.match(above(text, 'publish-npmjs'), /publish-npmjs\.yml/);

@@ -6,11 +6,17 @@ import { artifacts, command, runners, task } from './common.js';
 /** Totals of an Istanbul `json-summary` report (c8, nyc, Jest, Vitest), as a Markdown table in the job summary. */
 const coverageSummary = `node - "$REPORT" <<'JS'
 const fs = require("node:fs");
-if (!fs.existsSync(process.argv[2])) { console.log("::warning::No coverage summary at " + process.argv[2] + ": the coverage script must write an Istanbul json-summary report"); process.exit(0); }
-const total = JSON.parse(fs.readFileSync(process.argv[2], "utf8")).total;
-const rows = ["lines", "statements", "functions", "branches"].map(k => "| " + k[0].toUpperCase() + k.slice(1) + " | " + total[k].pct + " % | " + total[k].covered + " / " + total[k].total + " |");
-const out = ["## Coverage", "", "| Metric | Covered | Count |", "| --- | ---: | ---: |", ...rows].join("\\n");
-console.log(out); fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\\n");
+const report = process.argv[2];
+if (!fs.existsSync(report)) {
+  console.log("::warning::No coverage summary at " + report + ": the coverage script must write an Istanbul json-summary report");
+  process.exit(0);
+}
+const { total } = JSON.parse(fs.readFileSync(report, "utf8"));
+const row = k => "| " + k[0].toUpperCase() + k.slice(1) + " | " + total[k].pct + " % | " + total[k].covered + " / " + total[k].total + " |";
+const table = ["| Metric | Covered | Count |", "| --- | ---: | ---: |", ...["lines", "statements", "functions", "branches"].map(row)];
+const out = ["## Coverage", "", ...table].join("\\n");
+console.log(out);
+fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, out + "\\n");
 JS`;
 const script = (c: ModuleContext, name: string, title = name.charAt(0).toUpperCase() + name.slice(1)): Operation => command(c, `npm run ${name}`, undefined, title);
 export const nodeModule: EcosystemModule = {
