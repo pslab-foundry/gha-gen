@@ -18,8 +18,7 @@ test('superseded runs are cancelled, while delivering branch pushes always compl
 test('a time budget bounds every validation job: 1 hour by default, 30 minutes with matrices', () => {
   const { workflow } = compile({ ...base, execution: { timeoutMinutes: 30 } });
   for (const [id, job] of Object.entries(workflow.jobs)) {
-    if (id === 'release') assert.equal(job['timeout-minutes'], undefined);
-    else if (id !== 'gate') assert.equal(job['timeout-minutes'], 30, id);
+    if (id !== 'release' && id !== 'gate') assert.equal(job['timeout-minutes'], 30, id);
   }
   assert.equal(compile(base).workflow.jobs.test['timeout-minutes'], 60);
   const matrix = compile({ ...base, execution: { strategy: 'matrix' } }).workflow.jobs;

@@ -26,6 +26,36 @@ test('execution.timeouts sets per-job budgets by job id pattern over timeoutMinu
     assert.throws(() => compile({ ...config, execution: { ...config.execution, timeouts } }), /timeouts/);
 });
 
+const delivering = { ...config, components: { web: { profile: 'node-npm', options: { os: ['ubuntu-latest'], versions: ['24'] } } }, profile: undefined, options: undefined, execution: undefined,
+  changes: { ignore: ['README.md'] }, documentation: { command: 'true', path: 'site', pages: true },
+  release: { provider: 'semantic-release', managed: true, dryRun: true, publish: { npmjs: { type: 'npm', component: 'web' }, custom: { type: 'command', command: 'true' } } } };
+
+test('every job of every generated workflow has a time budget: GitHub gives six hours to those without', () => {
+  const { workflow, workflows } = compile(JSON.parse(JSON.stringify(delivering)));
+  // Jobs calling a publication workflow take no timeout: the called job has its own.
+  const bounded = [workflow, ...Object.values(workflows)].flatMap(w => Object.entries(w.jobs)).filter(([, job]) => !job.uses);
+  for (const [id, job] of bounded) assert.ok(job['timeout-minutes'] >= 1, id);
+  const minutes = id => workflow.jobs[id]['timeout-minutes'];
+  assert.deepEqual(['gate', 'dispatch', 'release-summary', 'pages', 'release', 'release-dry-run'].map(minutes), [10, 10, 10, 30, 30, 30]);
+  // Publications may be long (e.g. every target of a multiplatform library).
+  assert.equal(workflows['publish-npmjs.yml'].jobs.publish['timeout-minutes'], 120);
+  const timestamp = { ...config, options: { ...config.options, coverage: false, artifacts: [{ name: 'dist', paths: ['dist'] }] }, release: { provider: 'timestamp', artifact: 'dist' } };
+  assert.equal(compile(timestamp).workflow.jobs.release['timeout-minutes'], 30);
+  // A project's own release command may also publish.
+  assert.equal(compile({ ...config, release: { provider: 'semantic-release' } }).workflow.jobs.release['timeout-minutes'], 120);
+});
+
+test('execution.timeouts reaches delivery jobs and publications; timeoutMinutes stays with validation', () => {
+  const { workflow, workflows } = compile(JSON.parse(JSON.stringify({ ...delivering, execution: { timeoutMinutes: 5, timeouts: { gate: 3, release: 45, 'publish-*': 200, 'publish-npmjs': 15 } } })));
+  assert.equal(workflow.jobs['test']['timeout-minutes'], 5);
+  assert.equal(workflow.jobs.gate['timeout-minutes'], 3);
+  assert.equal(workflow.jobs.release['timeout-minutes'], 45);
+  assert.equal(workflow.jobs.pages['timeout-minutes'], 30);
+  assert.equal(workflow.jobs['publish-npmjs']['timeout-minutes'], undefined);
+  assert.equal(workflows['publish-npmjs.yml'].jobs.publish['timeout-minutes'], 15);
+  assert.equal(workflows['publish-custom.yml'].jobs.publish['timeout-minutes'], 200);
+});
+
 test('estimates allow half again the slowest successful run, at least five minutes more, from three runs on', () => {
   const compilation = compile(config);
   const names = Object.fromEntries(Object.entries(compilation.workflow.jobs).map(([id, j]) => [id, j.name]));
