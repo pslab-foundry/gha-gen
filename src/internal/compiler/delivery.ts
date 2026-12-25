@@ -31,6 +31,17 @@ export function artifactNames(jobs: Readonly<Record<string, Job>>, action: (id: 
         }
     return seen;
 }
+/** Inputs that keep setup actions from caching unless a step asks for it: setup-uv, setup-gradle and (with `packageManager`) setup-node cache by default. */
+const withoutCache: Readonly<Record<string, Readonly<Record<string, boolean>>>> = {
+    'actions/setup-node': { 'package-manager-cache': false },
+    'astral-sh/setup-uv': { 'enable-cache': false },
+    'gradle/actions/setup-gradle': { 'cache-disabled': true },
+};
+/** A job holding release credentials restores no cache by default: validation jobs, which run every dependency's code, write them. */
+export const uncached = (job: Job): Job => ({ ...job, steps: job.steps.map(s => {
+    const inputs = withoutCache[s.uses?.split('@')[0] ?? ''];
+    return inputs ? { ...s, with: { ...inputs, ...s.with } } : s;
+}) });
 export function secretMap(v: unknown): Record<string, string> {
     const result = env(v, 'release secrets');
     for (const [k, name] of Object.entries(result)) {
@@ -100,8 +111,8 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
         throw new Error('Gradle release options require toolchain: gradle');
     const steps: Step[] = [{ ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } }];
     if (toolchain === 'uv')
-        steps.push({ name: 'Install uv', uses: action('uv'), with: { 'enable-cache': true } }, { name: 'Sync locked Python environment', shell: 'bash', run: 'uv sync --locked' });
-    steps.push({ name: 'Set up Node', uses: action('node'), with: { 'node-version': version('node', token(string(r['nodeVersion'], 'Node release version', '24'), 'Node version')), cache: 'npm' } }, ...setup(r['setup'], 'release setup'));
+        steps.push({ name: 'Install uv', uses: action('uv') }, { name: 'Sync locked Python environment', shell: 'bash', run: 'uv sync --locked' });
+    steps.push({ name: 'Set up Node', uses: action('node'), with: { 'node-version': version('node', token(string(r['nodeVersion'], 'Node release version', '24'), 'Node version')) } }, ...setup(r['setup'], 'release setup'));
     const credentials = { GITHUB_TOKEN: expression('github.token'), ...secretMap(r['secrets']) };
     const cmd = string(r['command'], 'release command', 'npm ci && npx --no-install semantic-release');
     if (toolchain === 'gradle') {

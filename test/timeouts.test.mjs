@@ -47,7 +47,7 @@ test('every job of every generated workflow has a time budget: GitHub gives six 
 
 test('execution.timeouts reaches delivery jobs and publications; timeoutMinutes stays with validation', () => {
   const { workflow, workflows } = compile(JSON.parse(JSON.stringify({ ...delivering, execution: { timeoutMinutes: 5, timeouts: { gate: 3, release: 45, 'publish-*': 200, 'publish-npmjs': 15 } } })));
-  assert.equal(workflow.jobs['test']['timeout-minutes'], 5);
+  assert.equal(workflow.jobs['test-ubuntu']['timeout-minutes'], 5);
   assert.equal(workflow.jobs.gate['timeout-minutes'], 3);
   assert.equal(workflow.jobs.release['timeout-minutes'], 45);
   assert.equal(workflow.jobs.pages['timeout-minutes'], 30);

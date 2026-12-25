@@ -32,7 +32,7 @@ test('release jobs of every toolchain restore no cache; validation jobs still do
   for (const toolchain of ['node', 'uv', 'gradle']) {
     const { jobs } = compile({ ...base, release: { provider: 'semantic-release', toolchain, setup: custom.setup } }).workflow;
     check(jobs.release.steps, toolchain);
-    assert.equal(jobs['test-web'].steps.find(s => s.uses?.startsWith('actions/setup-node@')).with.cache, 'npm');
+    assert.equal(jobs['test-web-ubuntu'].steps.find(s => s.uses?.startsWith('actions/setup-node@')).with.cache, 'npm');
   }
 });
 

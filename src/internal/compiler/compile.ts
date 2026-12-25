@@ -3,7 +3,7 @@ import type { ResolvedVersion } from './runtimes.js';
 import type { Configuration, EcosystemModule, ModuleContext } from '../../api/configuration.js';
 import type { ExecutionPlan, LogicalTask } from '../../api/task.js';
 import type { Job, Step, Workflow, YamlValue } from '../../api/workflow.js';
-import { expression, isCallJob } from '../../api/workflow.js';
+import { expression } from '../../api/workflow.js';
 import { pattern, planTasks } from '../model/planner.js';
 import { foldMatrices } from './matrix.js';
 import { gridCell, jobName, namingFor, stageRank } from './naming.js';
@@ -11,7 +11,7 @@ import { validateWorkflow } from '../model/validation.js';
 import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
 import { gradleScript, gradleScriptPath, lowerPlan, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
-import { branchList, documentationJobs, releaseJob } from './delivery.js';
+import { branchList, documentationJobs, releaseJob, uncached } from './delivery.js';
 import { managedRelease } from './publishing.js';
 import type { ComponentInfo } from './publishing.js';
 import { dispatcher, requireValidation, gateCommand, teamPullRequest } from './changes.js';
@@ -80,6 +80,9 @@ export function scriptWidth(config: Configuration): number {
         throw new Error('scripts.width must be a positive integer');
     return width;
 }
+/** Time budgets of the jobs gha-gen writes itself. Those running a project's own release command may also publish, which may be long. */
+const budgets: Readonly<Record<string, number>> = { dispatch: 10, gate: 10, 'release-summary': 10, pages: 30, 'release-dry-run': 30 };
+const publicationBudget = 120;
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
     keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate', 'scripts'], 'configuration');
@@ -207,17 +210,6 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     else if (external)
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = unlessTeam(job);
-    // Matrix cells each run one suite, so they need a smaller budget than jobs running several in sequence.
-    for (const [key, job] of Object.entries(jobs))
-        jobs[key] = { ...job, 'timeout-minutes': timeout ?? (strategy === 'matrix' ? 30 : 60) };
-    // Later patterns win, so specific overrides can follow broad ones.
-    for (const { glob, minutes } of timeouts) {
-        const matched = Object.keys(jobs).filter(key => pattern(glob).test(key));
-        if (!matched.length)
-            throw new Error(`execution timeouts: pattern ${glob} matches no job`);
-        for (const key of matched)
-            jobs[key] = { ...jobs[key]!, 'timeout-minutes': minutes };
-    }
     const needs = Object.keys(jobs);
     // Gate grid: each task's job and cell, in stage order.
     const naming = namingFor(tasks);
@@ -232,11 +224,25 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     ] };
     jobs['gate'] = gate;
     if (delivery)
-        jobs['release'] = dispatch ? requireValidation(delivery) : delivery;
+        jobs['release'] = uncached(dispatch ? requireValidation(delivery) : delivery);
     if (managed?.dryRun)
-        jobs['release-dry-run'] = dispatch ? requireValidation(managed.dryRun) : managed.dryRun;
+        jobs['release-dry-run'] = uncached(dispatch ? requireValidation(managed.dryRun) : managed.dryRun);
     if (docs.deploy)
         jobs['pages'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
+    if (managed)
+        jobs['release-summary'] = managed.summary;
+    const publications = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file.replace(/\.yml$/, ''), uncached(w.jobs['publish'] as Job)]));
+    const ownRelease = Boolean(managed) || release?.['provider'] === 'timestamp';
+    // Matrix cells each run one suite, so they need a smaller budget than jobs running several in sequence.
+    const validation = timeout ?? (strategy === 'matrix' ? 30 : 60);
+    const budgeted = (all: Readonly<Record<string, Job>>, fallback: (key: string) => number): Record<string, Job> =>
+        // Later patterns win, so specific overrides can follow broad ones.
+        Object.fromEntries(Object.entries(all).map(([key, job]) => [key, { ...job, 'timeout-minutes': timeouts.findLast(({ glob }) => pattern(glob).test(key))?.minutes ?? fallback(key) }]));
+    for (const { glob } of timeouts)
+        if (![...Object.keys(jobs), ...Object.keys(publications)].some(key => pattern(glob).test(key)))
+            throw new Error(`execution timeouts: pattern ${glob} matches no job`);
+    Object.assign(jobs, budgeted(jobs, key => budgets[key] ?? (key === 'release' ? ownRelease ? 30 : publicationBudget : validation)));
+    const published = budgeted(publications, () => publicationBudget);
     // Branch pushes only: tag pushes (e.g. created by releases) would re-validate an already validated commit.
     const triggers: Record<string, YamlValue> = { push: { branches: push.map(p => p.source) }, pull_request: {}, workflow_dispatch: {} };
     if (boolean(config['mergeQueue'], 'mergeQueue'))
@@ -247,17 +253,18 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
     const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
     // Setup steps of the configuration name versions too: `node-version: '22'` runs the latest 22.y.z gha-gen knows.
-    for (const job of [...Object.values(jobs), ...Object.values(managed?.workflows ?? {}).flatMap(w => Object.values(w.jobs))])
-        if (!isCallJob(job))
-            for (const step of job.steps)
-                for (const [key, runtime] of [['node-version', 'node'], ['python-version', 'python']] as const) {
-                    const value = step.with?.[key];
-                    if (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value))
-                        (step.with as Record<string, unknown>)[key] = versions.resolve(runtime, value);
-                }
-    const workflow: Workflow = { name: string(config['name'], 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(jobs)), ...managed?.calls, ...(managed ? conventional({ 'release-summary': managed.summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
+    for (const job of [...Object.values(jobs), ...Object.values(published)])
+        for (const step of job.steps)
+            for (const [key, runtime] of [['node-version', 'node'], ['python-version', 'python']] as const) {
+                const value = step.with?.[key];
+                if (typeof value === 'string' && /^\d+(?:\.\d+)?$/.test(value))
+                    (step.with as Record<string, unknown>)[key] = versions.resolve(runtime, value);
+            }
+    // The summary reads best after the publications it sums up.
+    const { 'release-summary': summary, ...main } = jobs;
+    const workflow: Workflow = { name: string(config['name'], 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(main)), ...managed?.calls, ...(summary ? conventional({ 'release-summary': summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
-    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet(w.jobs as Record<string, Job>)) }]));
+    const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet({ publish: published[file.replace(/\.yml$/, '')]! })) }]));
     for (const w of Object.values(workflows))
         validateWorkflow(w);
     return { tasks, plan, workflow, workflows, versions: versions.versions(), files: managed?.files ?? {}, scripts: { [reportScriptPath]: reportScript, ...(JSON.stringify(jobs).includes(gradleScriptPath) ? { [gradleScriptPath]: gradleScript } : {}) } };

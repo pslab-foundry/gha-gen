@@ -142,7 +142,7 @@ function destination(id: string, raw: unknown, components: Readonly<Record<strin
                 permissions: toGitHub ? { contents: 'read', packages: 'write' } : { contents: 'read' },
                 steps: [
                     { name: 'Set up Java', uses: action('java'), with: { 'java-version': token(string(d['javaVersion'], 'Java version', '21'), 'Java version'), distribution: token(string(d['javaVendor'], 'Java vendor', 'temurin'), 'vendor') } },
-                    { name: 'Set up Gradle', uses: action('setup-gradle'), with: { 'cache-disabled': true } },
+                    { name: 'Set up Gradle', uses: action('setup-gradle') },
                     run('Publish with Gradle', `./gradlew -P${property}="$VERSION" ${tasks.join(' ')}`, c.path, Object.keys(env).length ? env : undefined),
                 ],
             };
