@@ -2,7 +2,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { compile, generateFiles } from '../dist/api/index.js';
-import { simulateGenerated } from './support/simulator.mjs';
+import { bashMajor, simulateGenerated } from './support/simulator.mjs';
 
 const config = (documents, extra = {}) => ({ schemaVersion: 1, profile: 'latex-paper', branches: { stable: ['main'] }, options: { documents }, ...extra });
 const latexmk = c => compile(c).tasks.map(t => t.operations.find(o => o.command?.startsWith('latexmk')).command);
@@ -21,9 +21,13 @@ test('macros are defined before the document is read, whatever they contain', ()
     assert.throws(() => compile(config([{ id: 'main', root: 'main.tex', macros }])), /macro/, JSON.stringify(macros));
 });
 
-test('variants of one source get files named after them, so one release can carry them all', () => {
+test('variants of one source get files named after them', () => {
   assert.match(latexmk(config([{ id: 'camera-ready', root: 'src/main.tex' }]))[0], /-jobname=camera-ready .*src\/main\.tex$/);
   assert.doesNotMatch(latexmk(config([{ id: 'main', root: 'src/main.tex' }]))[0], /-jobname/);
+});
+
+test('one release can carry every variant of a source', t => {
+  if (bashMajor < 4) return t.skip('timestamp release script needs bash >= 4');
   const files = generateFiles(config([{ id: 'anonymous', root: 'main.tex', macros: { anonymous: 'true' }, maxPages: 2 }, { id: 'final', root: 'main.tex', maxPages: 2 }],
     { release: { provider: 'timestamp', artifact: ['project_anonymous_pdfs', 'project_final_pdfs'] } }));
   const run = simulateGenerated(files, { event: 'push', ref: 'refs/heads/main', files: { 'main.tex': '' }, commands: { sudo: 'exit 0', latexmk: latexmkStub, date: 'echo 2026.12.04-10-00-00', gh: 'case "$*" in *created_at*) echo 2026-12-04T10:00:00Z;; "release create"*) exit 0;; *) exit 1;; esac' } });
