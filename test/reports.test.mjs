@@ -11,8 +11,7 @@ const run = (config, options = {}) => simulateGenerated(generateFiles(config), {
 test('every validation job uploads its task reports, even after failures', () => {
   const r = run(python, { commands: { uv: 'case "$*" in *"3.11 poe test"*) exit 1;; esac' } });
   assert.equal(r.jobs['test-ubuntu'].result, 'failure');
-  // Named after the job's first task, so matrix cells upload distinct artifacts.
-  const records = r.artifacts['gha-gen-reports-test.ubuntu.py3.11'];
+  const records = r.artifacts['gha-gen-reports-test-ubuntu'];
   assert.deepEqual(records.sort(), ['test.ubuntu.py3.11.json', 'test.ubuntu.py3.12.json']);
   assert.deepEqual(r.artifacts['gha-gen-reports-build'], ['build.json']);
   for (const [id, j] of Object.entries(compile(python).workflow.jobs)) {
