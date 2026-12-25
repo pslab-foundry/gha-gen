@@ -1,3 +1,15 @@
+## [2.6.0](https://github.com/pslab-foundry/gha-gen/compare/2.5.1...2.6.0) (2026-12-25)
+
+### Features
+
+* Build leaves tests to the Test stage, and Test waits for its own component's Build ([#39](https://github.com/pslab-foundry/gha-gen/issues/39)) ([893b6af](https://github.com/pslab-foundry/gha-gen/commit/893b6af3524bf70f9bb0237b28252c793b8ef3ca)), closes [#27](https://github.com/pslab-foundry/gha-gen/issues/27) [#36](https://github.com/pslab-foundry/gha-gen/issues/36)
+
+## [2.5.1](https://github.com/pslab-foundry/gha-gen/compare/2.5.0...2.5.1) (2026-12-25)
+
+### Bug Fixes
+
+* delivery jobs restore no cache and have a time budget ([#37](https://github.com/pslab-foundry/gha-gen/issues/37)) ([6449f65](https://github.com/pslab-foundry/gha-gen/commit/6449f658cab7b79b21da3fe37febc824e5d675c0)), closes [#24](https://github.com/pslab-foundry/gha-gen/issues/24) [#25](https://github.com/pslab-foundry/gha-gen/issues/25)
+
 ## [2.5.0](https://github.com/pslab-foundry/gha-gen/compare/2.4.0...2.5.0) (2026-12-23)
 
 ### Features
