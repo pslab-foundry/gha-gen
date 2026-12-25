@@ -4,11 +4,10 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { parse, stringify } from 'yaml';
 import { generateFiles } from '../dist/api/index.js';
-import { simulate, simulateGenerated } from './support/simulator.mjs';
+import { bashMajor, simulate, simulateGenerated } from './support/simulator.mjs';
 import { referenceConfigs } from './support/configs.mjs';
 import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
-const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
 const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
 
 /** Tools succeed by default and produce the files a real build would. */
