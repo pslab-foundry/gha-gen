@@ -1,5 +1,6 @@
 import type { CallJob, Job, Step, Workflow } from '../../api/workflow.js';
 import { isCallJob } from '../../api/workflow.js';
+import { scriptsDir } from './lowering.js';
 /** Kebab-case file stem from an id or name, cut at a word within 60 characters. */
 function stem(text: string): string {
     const full = text.replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -34,7 +35,7 @@ function scriptName(...parts: readonly (string | undefined)[]): string {
     return kept.join('-');
 }
 /**
- * Move every multi-line bash script of the workflow into `.github/scripts/*.sh`, and every one-line command longer
+ * Move every multi-line bash script of the workflow into `.github/scripts/gha-gen/*.sh`, and every one-line command longer
  * than `width` by more than a tenth, one file per distinct script, and check out those files in jobs that would
  * otherwise not have them. Other shells keep inline scripts. Files are named after the workflow (`name`, unless it is
  * the CI workflow), the job and what the step runs.
@@ -46,9 +47,9 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
         const known = byContent.get(text);
         if (known)
             return known;
-        let path = `.github/scripts/${stem(name)}.sh`, n = 2;
+        let path = `${scriptsDir}/${stem(name)}.sh`, n = 2;
         while (Object.hasOwn(files, path))
-            path = `.github/scripts/${stem(name)}-${n++}.sh`;
+            path = `${scriptsDir}/${stem(name)}-${n++}.sh`;
         files[path] = text;
         byContent.set(text, path);
         return path;
@@ -73,10 +74,10 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
                 return { ...step, with: { ...step.with, 'check-command': `bash "$GITHUB_WORKSPACE/${file(command.trimEnd() + '\n', scriptName(name, id, 'check'))}"` } };
             return step;
         });
-        const usesScripts = JSON.stringify(steps).includes('.github/scripts/');
+        const usesScripts = JSON.stringify(steps).includes(`${scriptsDir}/`);
         const checksOut = steps.some(s => s.uses === checkoutAction);
         // Checking out needs read access to contents, even for jobs that otherwise need no permissions.
-        jobs[id] = usesScripts && !checksOut ? { ...job, permissions: { ...job.permissions, contents: job.permissions?.['contents'] === 'write' ? 'write' : 'read' }, steps: [{ name: 'Check out generated scripts', uses: checkoutAction, with: { 'persist-credentials': false, 'sparse-checkout': '.github/scripts', 'sparse-checkout-cone-mode': false } }, ...steps] } : { ...job, steps };
+        jobs[id] = usesScripts && !checksOut ? { ...job, permissions: { ...job.permissions, contents: job.permissions?.['contents'] === 'write' ? 'write' : 'read' }, steps: [{ name: 'Check out generated scripts', uses: checkoutAction, with: { 'persist-credentials': false, 'sparse-checkout': scriptsDir, 'sparse-checkout-cone-mode': false } }, ...steps] } : { ...job, steps };
     }
     // Scripts may call other scripts (e.g. Gradle groups call the report script).
     const used = JSON.stringify(jobs) + Object.values(files).join('\n');

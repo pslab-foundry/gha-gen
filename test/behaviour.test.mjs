@@ -6,7 +6,6 @@ import { parse, stringify } from 'yaml';
 import { generateFiles } from '../dist/api/index.js';
 import { bashMajor, simulate, simulateGenerated } from './support/simulator.mjs';
 import { referenceConfigs } from './support/configs.mjs';
-import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
 const workflowOf = config => generateFiles(config)['.github/workflows/ci.yml'];
 
@@ -85,14 +84,14 @@ test('a failing suite fails its grouped job and the gate, but independent suites
   assert.equal(run.jobs['test-ubuntu'].result, 'failure');
   // The gate's grid reports each suite of the grouped job.
   assert.match(run.jobs.gate.summary, /\| Ubuntu 26\.04 \| ❌ \| ✅ \| ✅ \|/);
-  assert.ok(run.calls.includes(`uv run --locked --python ${latestReleases.python['3.12']} poe test`));
+  assert.ok(run.calls.includes('uv run --locked --python 3.12 poe test'));
   assert.equal(run.jobs['gate'].result, 'failure');
   assert.equal(run.jobs.release.result, 'skipped');
 });
 
 test('failFast stops the remaining suites of a job after the first failure', () => {
   const run = simulateConfig(python({ execution: { failFast: true } }), { commands: failOn310 });
-  assert.ok(!run.calls.some(c => c.includes(`--python ${latestReleases.python['3.12']} poe test`)), run.calls.join('\n'));
+  assert.ok(!run.calls.some(c => c.includes('--python 3.12 poe test')), run.calls.join('\n'));
   assert.equal(run.jobs['gate'].result, 'failure');
 });
 
@@ -241,7 +240,7 @@ test('DanySK LaTeX discovery frees runner disk space before pulling the TeX Live
   const files = generateFiles({ schemaVersion: 1, profile: 'latex-presentation', options: { backend: 'danysk' } });
   const steps = Object.values(parse(files['.github/workflows/ci.yml']).jobs).find(j => j.steps?.some(s => s.uses?.startsWith('DanySK/compile-latex-action@'))).steps;
   // Long commands live in scripts: read a step's command through its script.
-  const command = s => files[/^bash (\.github\/scripts\/\S+)$/.exec(s.run ?? '')?.[1]] ?? s.run ?? '';
+  const command = s => files[/^bash (\.github\/scripts\/gha-gen\/\S+)$/.exec(s.run ?? '')?.[1]] ?? s.run ?? '';
   const compile = steps.findIndex(s => s.uses?.startsWith('DanySK/compile-latex-action@'));
   const cleanup = steps.findIndex(s => /sudo rm -rf .*\/android/.test(command(s)));
   assert.ok(cleanup >= 0 && cleanup < compile, 'a disk cleanup step precedes the compilation');

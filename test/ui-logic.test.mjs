@@ -130,6 +130,8 @@ test('the scripts a block runs are found by their paths, once each, and coloured
   const scripts = { '.github/scripts/a.sh': 'echo "$A"', '.github/scripts/b.sh': 'exit 0' };
   const yaml = 'steps:\n  - run: bash .github/scripts/a.sh\n  - run: bash .github/scripts/a.sh x\n  - run: bash .github/scripts/missing.sh';
   assert.deepEqual(scriptsIn(yaml, scripts), [['.github/scripts/a.sh', 'echo "$A"']]);
+  const generated = { '.github/scripts/gha-gen/report-task.sh': 'exit 0' };
+  assert.deepEqual(scriptsIn('run: bash .github/scripts/gha-gen/report-task.sh', generated), Object.entries(generated));
   assert.deepEqual(scriptsIn('run: echo', scripts), []);
   assert.equal(highlightBash('#!/bin/sh\nif [ -n "$X" ]; then\n  cat <a>\nfi'),
     '<span class="hl-comment">#!/bin/sh</span>\n<span class="hl-keyword">if</span> [ -n <span class="hl-string">"$X"</span> ]; <span class="hl-keyword">then</span>\n  cat &lt;a&gt;\n<span class="hl-keyword">fi</span>');

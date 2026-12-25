@@ -5,7 +5,6 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { generateFiles, reconcile, applyChanges } from '../dist/api/index.js';
-import { latestReleases } from '../dist/internal/compiler/runtimes.js';
 
 const config = { schemaVersion: 1, profile: 'generic', options: { commands: ['echo hello'] } };
 const path = '.github/renovate.json5';
@@ -59,39 +58,17 @@ test('Renovate updates only action pins in generated workflows: runtime versions
   assert.equal(rules.length, 1);
   assert.deepEqual(rules[0].matchManagers, ['github-actions']);
   assert.deepEqual(rules[0].matchDepTypes.toSorted(), ['github-runner', 'uses-with'], 'action pins stay updatable');
-  assert.deepEqual(rules[0].matchFileNames, Object.keys(files).filter(p => p.startsWith('.github/workflows/')).toSorted(), 'only the generated workflows');
+  assert.deepEqual(rules[0].matchFileNames, ['.github/workflows/ci.yml', '.github/workflows/publish-*.yml']);
+  const globs = rules[0].matchFileNames.map(g => new RegExp(`^${g.replaceAll('.', '\\.').replace('*', '[^/]*')}$`));
+  for (const file of Object.keys(files).filter(p => p.startsWith('.github/workflows/'))) assert.ok(globs.some(g => g.test(file)), file);
+  assert.deepEqual(body(generateFiles(config)[path]).packageRules[0].matchFileNames, ['.github/workflows/ci.yml'], 'no publications, no pattern for them');
   const custom = body(generateFiles({ ...release, renovate: { packageRules: [{ matchPackageNames: ['x'], automerge: true }] } })[path]).packageRules;
   assert.ok(custom.some(r => r.enabled === false) && custom.some(r => r.automerge), 'packageRules of the configuration are added to it');
 });
 
-const managed = files => body(files[path]);
-/** What Renovate's regex managers find in the generated files, as [depName, currentValue, file]. */
-const found = files => managed(files).customManagers.filter(m => m.depNameTemplate).flatMap(m => Object.entries(files)
-  .filter(([file]) => m.managerFilePatterns.some(p => new RegExp(p.slice(1, -1)).test(file)))
-  .flatMap(([file, text]) => m.matchStrings.flatMap(s => [...text.matchAll(new RegExp(s, 'g'))].map(x => [m.depNameTemplate, x.groups.currentValue, file, m.datasourceTemplate]))));
-
-test('Renovate sees every exact runtime release in generated files, in setup steps, commands, scripts and matrix cells', () => {
-  for (const strategy of ['parallel', 'matrix']) {
-    const node = generateFiles({ schemaVersion: 1, profile: 'node-npm', execution: { strategy }, options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['22', '24'], scripts: ['test'] } });
-    const versions = found(node);
-    assert.ok(versions.some(([dep, value, , source]) => dep === 'node' && value === latestReleases.node['22'] && source === 'node-version'), JSON.stringify(versions));
-    assert.ok(versions.every(([, value]) => /^\d+\.\d+\.\d+$/.test(value)));
-    const python = generateFiles({ schemaVersion: 1, profile: 'python-uv', execution: { strategy }, options: { os: ['ubuntu-latest', 'windows-latest'], versions: ['3.12', '3.13'], coverage: false } });
-    const py = found(python);
-    assert.ok(py.some(([dep, value, , source]) => dep === 'python' && value === latestReleases.python['3.13'] && source === 'python-version'), `${strategy}: ${JSON.stringify(py)}`);
-    assert.ok(py.every(([, , file]) => file.startsWith('.github/')), 'only generated files');
-  }
-  assert.ok(!managed(generateFiles(config)).customManagers.some(m => m.depNameTemplate), 'no runtimes, no runtime managers');
-});
-
-test('Renovate may update only what each version leaves open', () => {
-  const files = generateFiles({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions: ['22', '24.10.0', '26.15'], scripts: ['test'] } });
-  const rules = managed(files).packageRules.filter(r => r.matchDepNames?.includes('node'));
-  const line = rules.find(r => r.matchCurrentValue === '/^22\\./');
-  assert.equal(line?.allowedVersions, '/^22\\./', 'node 22: any 22.y.z');
-  assert.equal(rules.find(r => r.matchCurrentValue === '/^26\\.15\\./')?.allowedVersions, '/^26\\.15\\./', 'node 26.15: any 26.15.z');
-  const fixed = rules.find(r => r.matchCurrentValue === '/^24\\.10\\.0$/');
-  assert.equal(fixed?.enabled, false, 'node 24.10.0: nothing');
-  assert.ok(rules.indexOf(fixed) > rules.indexOf(line), 'fixed versions win, coming last');
-  for (const rule of rules) assert.deepEqual(rule.matchManagers, ['custom.regex']);
+test('runtime versions need no Renovate rules: setup actions resolve what a version leaves open on every run', () => {
+  const files = generateFiles({ schemaVersion: 1, profile: 'node-npm', options: { os: ['ubuntu-latest'], versions: ['22', '24.10.0'] } });
+  const { customManagers, packageRules } = body(files[path]);
+  assert.equal(customManagers.length, 1);
+  assert.equal(packageRules.length, 1);
 });

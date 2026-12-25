@@ -74,7 +74,7 @@ export interface Configuration {
     /** `external` (default): validate pull requests from forks only; `all`: every pull request. */
     readonly pullRequests?: 'external' | 'all';
     readonly release?: ReleaseConfig;
-    /** Commands moved to `.github/scripts`: one-line bash commands longer than `width` (80) by more than a tenth. */
+    /** Commands moved to `.github/scripts/gha-gen`: one-line bash commands longer than `width` (80) by more than a tenth. */
     readonly scripts?: { readonly width?: number };
     readonly documentation?: DocsConfig;
     readonly mergeQueue?: boolean;
@@ -92,8 +92,6 @@ export interface ModuleContext {
     readonly profile: string;
     readonly options: Readonly<Record<string, unknown>>;
     readonly action: (id: string) => string;
-    /** The exact release to run for a version as configured (`22` → the latest 22.y.z gha-gen knows). */
-    readonly version: (runtime: 'node' | 'python' | 'java', written: string) => string;
 }
 /** An ecosystem adapter is independent of the planner and emitter. */
 export interface EcosystemModule {

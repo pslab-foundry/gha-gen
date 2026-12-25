@@ -17,7 +17,7 @@ test('qualified Gradle tasks are accepted, grouped execution continues on failur
 test('custom adapters can add graph tasks; required suite report fails if a step is skipped', () => {
   const ext = {profiles: ['custom'], contribute(c) { return [{id: c.id + '_custom', name: 'custom', runner: 'ubuntu-latest', family: 'custom', backend: 'shell', setupKey: 'custom', trust: 'validation', permissions: {contents: 'read'}, needs: [], operations: [{kind: 'steps', steps: [{run: 'true', if: 'false', 'continue-on-error': true}]}]}]; }};
   const r = compile({schemaVersion: 1, profile: 'custom'}, [...builtinModules, ext]);
-  const report = r.workflow.jobs.project_custom.steps.find(s => s.name === 'Report'); assert.match(report.run, /report-task\.sh/); assert.match(r.scripts['.github/scripts/report-task.sh'], /exit 1/);
+  const report = r.workflow.jobs.project_custom.steps.find(s => s.name === 'Report'); assert.match(report.run, /report-task\.sh/); assert.match(r.scripts['.github/scripts/gha-gen/report-task.sh'], /exit 1/);
   assert.throws(() => compile({schemaVersion: 1, profile: 'custom'}, [{...ext, contribute(c) { return ext.contribute(c).map(t => ({...t, permissions: {contents: 'write'}})); }}]), /read-only/);
 });
 test('multiline commands use literal YAML blocks rather than escaped giant strings', () => {

@@ -62,7 +62,7 @@ It also writes the semantic-release and Renovate configurations and a lock file.
 - **Execution strategies.** The same stages can map onto jobs in several ways, and switching between them is a one-line change (see [below](#execution-strategies)).
 - **A graphical inspector.** `gha-gen ui` draws the workflows as stages, workflows, jobs, steps and actions, and shows which jobs run in parallel, wave by wave. It compares the execution strategies by jobs, runners and waves, and lets you try configuration changes, defaults included, before saving them or regenerating the workflows. `gha-gen graph` prints the same graph as a Mermaid flowchart.
 - **Exact versions, kept current.** `>=3.12`, `lts>=22` and `ubuntu-latest` become concrete release lines and images when you generate. Each line then runs its latest known release (`22` runs `22.24.0`), and Renovate updates only what your configuration left open: `22` may move to any `22.y.z`, while `22.21.1` stays as written.
-- **Readable and yours.** Job names say what runs, long commands become scripts under `.github/scripts/`, and edits you make to generated files are merged into the next regeneration. `gha-gen check` fails when the files drift from the configuration.
+- **Readable and yours.** Job names say what runs, long commands become scripts under `.github/scripts/gha-gen/`, and edits you make to generated files are merged into the next regeneration. `gha-gen check` fails when the files drift from the configuration.
 - **Validated once.** Every branch push is validated. Pull requests from forks get their own run, while pull requests from the team rely on their branch's run instead of validating twice.
 - **Secure by default.** Actions are pinned to verified commit SHAs, permissions are explicit and least-privilege, and the output passes actionlint and zizmor.
 
@@ -72,7 +72,7 @@ It also writes the semantic-release and Renovate configurations and a lock file.
 |---|---|
 | `.github/workflows/ci.yml` | The pipeline: build, tests, gate, and release on stable branches |
 | `.github/workflows/publish-<id>.yml` | One reusable workflow per registry, so that each publishes in parallel and can be re-run alone |
-| `.github/scripts/*.sh` | Commands longer than a line, moved out of the workflows so that both stay readable |
+| `.github/scripts/gha-gen/*.sh` | Commands longer than a line, moved out of the workflows so that both stay readable |
 | `.releaserc.yaml` | The semantic-release configuration, matching the release job |
 | `.github/renovate.json5` | The Renovate configuration, which knows what the configuration fixes and what it leaves open |
 | `.github/gha-gen.lock.yaml` | What was generated last, so that edits to the files above (yours or Renovate's) are merged into the next regeneration instead of being overwritten |

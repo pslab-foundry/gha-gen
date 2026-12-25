@@ -18,8 +18,10 @@ function asSteps(op: Operation): readonly Step[] {
         return op.steps;
     return [{ ...(op.name ? { name: op.name } : {}), run: op.command, shell: 'bash', ...(op.cwd ? { 'working-directory': op.cwd } : {}), ...(op.env ? { env: op.env } : {}) }];
 }
-/** Path of the shared per-task report script, written next to the workflow. */
-export const reportScriptPath = '.github/scripts/report-task.sh';
+/** Folder of the generated scripts, apart from the repository's own in `.github/scripts`. */
+export const scriptsDir = '.github/scripts/gha-gen';
+/** Path of the shared per-task report script. */
+export const reportScriptPath = `${scriptsDir}/report-task.sh`;
 /**
  * Records one task: a log line, JUnit files written since the previous task's record (grouped jobs share a
  * workspace), and a JSON record. Inputs: TASK, TASK_RESULT, optional PREVIOUS, JUNIT (`find -path`
@@ -83,7 +85,7 @@ function ordinarySteps(job: PlannedJob, failFast: boolean, naming: Naming): Step
     return result;
 }
 /** Path of the shared Gradle suite script, which runs one task's commands with retries and reports it. */
-export const gradleScriptPath = '.github/scripts/gradle-task.sh';
+export const gradleScriptPath = `${scriptsDir}/gradle-task.sh`;
 /** Runs `$1` with bash up to ATTEMPTS times, then reports the task (see the report script for its inputs). */
 export const gradleScript = `attempts="\${ATTEMPTS:-1}"
 TASK_RESULT=failure
