@@ -37,7 +37,7 @@ test('commands can be given a name', () => {
 });
 
 test('a step that runs a script always has a name', () => {
-  const files = generateFiles(single('generic', { setup: [{ run: 'mkdir -p out\necho hi' }], commands: ['true'] }));
+  const files = generateFiles(single('generic', { setup: [{ run: 'mkdir -p out\necho hi', shell: 'bash' }], commands: ['true'] }));
   for (const step of steps(files)) if (step.run?.includes('.github/scripts/')) assert.ok(step.name, step.run);
   assert.ok(names(files).includes('mkdir -p out …'));
 });

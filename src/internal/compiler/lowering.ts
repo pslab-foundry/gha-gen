@@ -5,13 +5,15 @@ import { jobName, namingFor, taskPrefix } from './naming.js';
 import type { Naming } from './naming.js';
 export const shQuote = (s: string): string => "'" + s.replaceAll("'", "'\"'\"'") + "'";
 export const checkout = (action: (id: string) => string): Step => ({ name: 'Check out', id: 'checkout', uses: action('checkout'), with: { 'persist-credentials': false } });
+/** A command without its leading environment assignments (`X=1 make` → `make`). */
+export const withoutEnvironment = (command: string): string => command.replace(/^(?:\w+=(?:'[^']*'|"[^"]*"|\S*)\s+)*/, '');
 /** A short human-readable label: the first command line, or the action. */
-function describe(step: Step): string {
+export function describe(step: Step): string {
     if (step.run === undefined)
         return step.uses ?? 'step';
-    const lines = step.run.trim().split('\n');
-    const first = lines[0]!.length > 72 ? lines[0]!.slice(0, 72).trimEnd() : lines[0]!;
-    return first !== step.run.trim() ? `${first} …` : first;
+    const run = withoutEnvironment(step.run.trim()), line = run.split('\n')[0]!;
+    const first = line.length > 72 ? line.slice(0, 72).trimEnd() : line;
+    return first !== run ? `${first} …` : first;
 }
 function asSteps(op: Operation): readonly Step[] {
     if (op.kind === 'steps')
@@ -119,8 +121,11 @@ function gradleSteps(job: PlannedJob, action: (id: string) => string, failFast: 
     return [...(first.setup ?? []), { name: 'Run Gradle task group', id: 'gradle', uses: action('gradle'), with: { ...options, 'build-command': 'true', 'check-command': check, 'retries-on-failure': 1, 'should-deploy': false, 'should-run-codecov': false } }, ...post];
 }
 export const reportArtifactPrefix = 'gha-gen-reports-';
-// Named after the job's first task rather than the job, so matrix cells upload distinct artifacts.
+// Named after the job's first task, which tells matrix cells apart; `nameReports` renames those of other jobs.
 const reportUpload = (job: PlannedJob, action: (id: string) => string): Step => ({ name: 'Upload reports', if: '!cancelled()', uses: action('upload'), with: { name: reportArtifactPrefix + job.tasks[0]!.id, path: `${expression('runner.temp')}/gha-gen-reports`, 'if-no-files-found': 'ignore', 'retention-days': 7 } });
+/** Report artifacts named after their job, except in matrix jobs, where each cell uploads its own. */
+export const nameReports = (jobs: Readonly<Record<string, Job>>): Record<string, Job> => Object.fromEntries(Object.entries(jobs).map(([id, job]) =>
+    [id, job.strategy ? job : { ...job, steps: job.steps.map(s => String(s.with?.['name']).startsWith(reportArtifactPrefix) ? { ...s, with: { ...s.with, name: reportArtifactPrefix + id } } : s) }]));
 export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
     const naming = namingFor(plan.jobs.flatMap(j => j.tasks));

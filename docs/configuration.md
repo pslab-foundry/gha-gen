@@ -207,7 +207,7 @@ Built-in backends require Ubuntu. Options:
 | `runner` | `ubuntu-latest` |
 | `apt` | Package list for native TeX/Make; defaults to latexmk, basic/recommended/extra LaTeX and fonts. The runner already has make |
 | `setup` | Additional trusted setup steps |
-| `preprocess` | Shell commands run before compilation |
+| `preprocess` | Shell commands run before compilation; `{name, run}` names a command's step |
 | `command` | Make backend's command, default `make ci` |
 | `documents` | latexmk document list of `{id,root,macros,env,maxPages}`; default `main.tex`. `macros` maps TeX macro names to their definitions, made before the document is read. `env` sets environment variables for latexmk and the tools it runs; TeX macros cannot read them. `maxPages` fails the task when the page count in the TeX log exceeds it (the PDF is still uploaded) |
 | `artifacts` | Custom artifacts for Make and DanySK backends |
@@ -242,7 +242,7 @@ The `generic` profile supports any ecosystem with a shell-based build contract:
 }
 ```
 
-Supply `schemaVersion: 1` at repository level. `stage` is `test` (default) or `build`, for commands that compile or check rather than test. `setup` is a list of steps with exactly one of `run` or `uses`, plus optional `name`, `shell`, `working-directory`, `with` (action inputs) and `env` (strings). Shell commands in generated tasks use Bash, including on hosted Windows runners. Explicit secret expressions are prohibited in validation tasks. A trusted API extension can add other operations; extensions are not a security sandbox.
+Supply `schemaVersion: 1` at repository level. A command is a string, whose step is named after it, or `{name, run}` (`{"name": "Browser tests", "run": "./gradlew jsBrowserTest"}`). `stage` is `test` (default) or `build`, for commands that compile or check rather than test. `setup` is a list of steps with exactly one of `run` or `uses`, plus optional `name`, `shell`, `working-directory`, `with` (action inputs) and `env` (strings). Shell commands in generated tasks use Bash, including on hosted Windows runners. Explicit secret expressions are prohibited in validation tasks. A trusted API extension can add other operations; extensions are not a security sandbox.
 
 ### Artifacts
 
@@ -326,6 +326,8 @@ Set `documentation` to this object. `command` and repository-relative output `pa
 ## Change detection and action catalog
 
 `"changes": {"ignore": ["README.md", "notes/**"]}` is opt-in. Supported patterns are exact relative file names or recursive directory prefixes ending in `/**`. The dispatcher skips validation only on a push when a complete, nonempty compare-API file list of fewer than 300 items is entirely ignored. Renames check both names. Other events, new branches, missing metadata, ambiguous comparisons and API errors select full validation. `.github` and `gha.config.{json,yaml,yml}` cannot be explicitly ignored. The stable gate still runs, and delivery is skipped on ignored-only pushes. Do not ignore files used by builds, docs or release configuration.
+
+A version comment beside a SHA-pinned action in a YAML configuration (`uses: owner/action@<sha> # v1.2.3`) is repeated in the generated workflow.
 
 Known action catalog keys: `checkout`, `gradle`, `java`, `setup-gradle`, `uv`, `node`, `latex`, `upload`, `download`, `pages-upload`, `pages-deploy`. Defaults are pinned to full 40-character commit SHAs; the generated workflow shows the corresponding release tag as a trailing comment (`# v7.0.1`). `actions` can replace each reference with a fully qualified action and ref; prefer a verified commit SHA, since tag references fail `zizmor` audits. Pin actions used in your own `setup` steps the same way. The generator does not fetch new action versions at generation time; catalog updates ship with new gha-gen releases. Between releases, bots may bump the pinned refs in the generated workflow: `check` accepts such edits and `generate` keeps them until gha-gen itself emits a different ref for that action.
 
