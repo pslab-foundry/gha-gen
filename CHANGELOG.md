@@ -1,3 +1,9 @@
+## [2.6.0](https://github.com/pslab-foundry/gha-gen/compare/2.5.1...2.6.0) (2026-12-25)
+
+### Features
+
+* Build leaves tests to the Test stage, and Test waits for its own component's Build ([#39](https://github.com/pslab-foundry/gha-gen/issues/39)) ([893b6af](https://github.com/pslab-foundry/gha-gen/commit/893b6af3524bf70f9bb0237b28252c793b8ef3ca)), closes [#27](https://github.com/pslab-foundry/gha-gen/issues/27) [#36](https://github.com/pslab-foundry/gha-gen/issues/36)
+
 ## [2.5.1](https://github.com/pslab-foundry/gha-gen/compare/2.5.0...2.5.1) (2026-12-25)
 
 ### Bug Fixes
