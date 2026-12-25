@@ -47,7 +47,7 @@ if [ -n "\${JUNIT:-}" ]; then
   paths=()
   while IFS= read -r p; do [ -n "$p" ] && paths+=(-o -path "$p"); done <<< "$JUNIT"
   newer=()
-  [ -z "\${PREVIOUS:-}" ] || newer=(-newer "$reports/$PREVIOUS.json")
+  [ -z "\${PREVIOUS:-}" ] || [ ! -f "$reports/$PREVIOUS.json" ] || newer=(-newer "$reports/$PREVIOUS.json")
   (cd "$GITHUB_WORKSPACE" && n=0 && find . -type f \\( "\${paths[@]:1}" \\) \${newer[@]+"\${newer[@]}"} -print0 | while IFS= read -r -d '' f; do
     n=$((n+1)); mkdir -p "$reports/$TASK.junit"; cp "$f" "$reports/$TASK.junit/$n-\${f##*/}"
   done) || true
@@ -58,7 +58,9 @@ printf '{"task":"%s","result":"%s"}\\n' "$TASK" "$result" > "$reports/$TASK.json
 `;
 /** Static inputs of the report script for one task (ids are validated identifiers). */
 function reportEnv(task: LogicalTask, previous: LogicalTask | undefined): Record<string, string> {
-    return { TASK: task.id, ...(previous ? { PREVIOUS: previous.id } : {}), ...(task.junit?.length ? { JUNIT: task.junit.join('\n') } : {}), ...(task.expectedFailure ? { EXPECTED_FAILURE: 'true' } : {}) };
+    // Suites that write to the same places tell their files apart by when they were written.
+    const shared = previous?.junit?.some(p => task.junit?.includes(p));
+    return { TASK: task.id, ...(shared ? { PREVIOUS: previous!.id } : {}), ...(task.junit?.length ? { JUNIT: task.junit.join('\n') } : {}), ...(task.expectedFailure ? { EXPECTED_FAILURE: 'true' } : {}) };
 }
 function ordinarySteps(job: PlannedJob, failFast: boolean, naming: Naming): Step[] {
     const result: Step[] = [];
@@ -126,12 +128,26 @@ const reportUpload = (job: PlannedJob, action: (id: string) => string): Step => 
 /** Report artifacts named after their job, except in matrix jobs, where each cell uploads its own. */
 export const nameReports = (jobs: Readonly<Record<string, Job>>): Record<string, Job> => Object.fromEntries(Object.entries(jobs).map(([id, job]) =>
     [id, job.strategy ? job : { ...job, steps: job.steps.map(s => String(s.with?.['name']).startsWith(reportArtifactPrefix) ? { ...s, with: { ...s.with, name: reportArtifactPrefix + id } } : s) }]));
+/** Restores the npm cache once per job: its key does not depend on the Node version. */
+function cacheOnce(steps: readonly Step[]): Step[] {
+    const seen = new Set<string>();
+    return steps.map(s => {
+        if (!s.uses?.startsWith('actions/setup-node@') || s.with?.['cache'] === undefined)
+            return s;
+        const { cache, 'cache-dependency-path': lockfile, ...inputs } = s.with;
+        const key = JSON.stringify([cache, lockfile]);
+        if (seen.has(key))
+            return { ...s, with: { ...inputs, 'package-manager-cache': false } };
+        seen.add(key);
+        return s;
+    });
+}
 export function lowerPlan(plan: ExecutionPlan, action: (id: string) => string, failFast: boolean): Record<string, Job> {
     const jobs: Record<string, Job> = Object.create(null) as Record<string, Job>;
     const naming = namingFor(plan.jobs.flatMap(j => j.tasks));
     for (const j of plan.jobs) {
         const t: LogicalTask = j.tasks[0]!;
-        jobs[j.id] = { name: jobName(j.tasks, naming), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : ordinarySteps(j, failFast, naming)), reportUpload(j, action)] };
+        jobs[j.id] = { name: jobName(j.tasks, naming), 'runs-on': t.runner, permissions: t.permissions, ...(j.needs.length ? { needs: j.needs } : {}), ...(t.condition ? { if: t.condition } : {}), steps: [checkout(action), ...(t.backend === 'gradle-danysk' ? gradleSteps(j, action, failFast) : cacheOnce(ordinarySteps(j, failFast, naming))), reportUpload(j, action)] };
     }
     return jobs;
 }

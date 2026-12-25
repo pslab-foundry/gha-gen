@@ -63,7 +63,7 @@ export const gradleModule: EcosystemModule = {
         ];
         const results: LogicalTask[] = [];
         const append = (task: LogicalTask) => {
-            const own = backend === 'gradle-direct' ? task.setup?.map(s => s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': !cache } } : s) : task.setup;
+            const own = backend === 'gradle-direct' ? task.setup?.map(s => !cache && s.uses === c.action('setup-gradle') ? { ...s, with: { 'cache-disabled': true } } : s) : task.setup;
             results.push({ ...task, backendOptions: { ...task.backendOptions, ...opts }, setup: [...shared, ...(own ?? [])] });
         };
         if (build.length + check.length + lint.length) {

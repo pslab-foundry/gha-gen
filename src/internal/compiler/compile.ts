@@ -77,7 +77,7 @@ export function scriptWidth(config: Configuration): number {
     return width;
 }
 /** Time budgets of the jobs gha-gen writes itself. Those running a project's own release command may also publish, which may be long. */
-const budgets: Readonly<Record<string, number>> = { dispatch: 10, gate: 10, 'release-summary': 10, pages: 30, 'release-dry-run': 30 };
+const budgets: Readonly<Record<string, number>> = { changes: 10, gate: 10, 'release-summary': 10, pages: 30, 'release-dry-run': 30 };
 const publicationBudget = 120;
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
@@ -175,7 +175,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const lowered = lowerPlan(planned, action, failFast);
     const { plan, jobs: folded } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
     const jobs = nameReports(folded);
-    const reserved = ['gate', 'docs', 'pages', 'release', 'release-dry-run', 'release-summary', 'dispatch'];
+    const reserved = ['gate', 'docs', 'pages', 'release', 'release-dry-run', 'release-summary', 'changes'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
     const docs = documentationJobs(config['documentation'], stable, action);
@@ -203,7 +203,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     if (dispatch) {
         for (const [key, job] of Object.entries(jobs))
             jobs[key] = requireValidation(job);
-        jobs['dispatch'] = external ? unlessTeam(dispatch) : dispatch;
+        jobs['changes'] = external ? unlessTeam(dispatch) : dispatch;
     }
     else if (external)
         for (const [key, job] of Object.entries(jobs))
@@ -214,7 +214,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     const owners = plan.jobs.flatMap(j => j.tasks.map(t => ({ t, job: j.id }))).sort((a, b) => stageRank(a.t) - stageRank(b.t));
     const grid = Object.fromEntries(owners.map(({ t, job }) => [t.id, [job, ...gridCell(t, naming)]]));
     // Matrix job names hold matrix expressions, which the gate cannot evaluate, so task jobs are named from their tasks.
-    const names = Object.fromEntries(needs.filter(k => k !== 'dispatch').map(k => { const p = plan.jobs.find(j => j.id === k); return [k, p ? jobName(p.tasks, naming) : jobs[k]!.name ?? k]; }));
+    const names = Object.fromEntries(needs.filter(k => k !== 'changes').map(k => { const p = plan.jobs.find(j => j.id === k); return [k, p ? jobName(p.tasks, naming) : jobs[k]!.name ?? k]; }));
     const gate: Job = { name: external ? expression(`(${teamPullRequest}) && 'Gate · on push' || 'Gate'`) : 'Gate', 'runs-on': 'ubuntu-latest', needs, if: expression('always()'), permissions: {}, steps: [
         // Absent records (e.g. ignored-only pushes) must not fail the gate; job results decide it.
         { name: 'Download task reports', uses: action('download'), 'continue-on-error': true, with: { pattern: `${reportArtifactPrefix}*`, 'merge-multiple': true, path: `${expression('runner.temp')}/gha-gen-reports` } },
@@ -227,7 +227,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         jobs['release-dry-run'] = uncached(dispatch ? requireValidation(managed.dryRun) : managed.dryRun);
     if (docs.deploy)
         jobs['pages'] = dispatch ? requireValidation(docs.deploy) : docs.deploy;
-    if (managed)
+    if (managed?.summary)
         jobs['release-summary'] = managed.summary;
     const publications = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file.replace(/\.yml$/, ''), uncached(w.jobs['publish'] as Job)]));
     const ownRelease = Boolean(managed) || release?.['provider'] === 'timestamp';
@@ -250,8 +250,9 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
     // A newer commit supersedes a pull request or a non-stable branch; runs of branches that deliver always finish.
     const delivering = JSON.stringify([...new Set([...stable, ...releaseBranches])]).replaceAll("'", "''");
     const cancelOutdated = expression(`github.event_name == 'pull_request' || (github.event_name == 'push' && !contains(fromJSON('${delivering}'), github.ref_name))`);
-    // The summary reads best after the publications it sums up.
-    const { 'release-summary': summary, ...main } = jobs;
+    // In the order they run: changes first, the summary after the publications it sums up.
+    const { 'release-summary': summary, changes, ...rest } = jobs;
+    const main = changes ? { changes, ...rest } : rest;
     const workflow: Workflow = { name: string(config['name'], 'workflow name', 'CI/CD'), on: triggers, permissions: { contents: 'read' }, jobs: { ...conventional(quiet(main)), ...managed?.calls, ...(summary ? conventional({ 'release-summary': summary }) : {}) }, ...(cancelSuperseded ? { concurrency: { group: `${expression('github.workflow')}-${expression('github.event.pull_request.number || github.ref')}`, 'cancel-in-progress': cancelOutdated } } : {}) };
     validateWorkflow(workflow);
     const workflows = Object.fromEntries(Object.entries(managed?.workflows ?? {}).map(([file, w]) => [file, { ...w, jobs: conventional(quiet({ publish: published[file.replace(/\.yml$/, '')]! })) }]));
