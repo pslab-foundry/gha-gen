@@ -1,3 +1,14 @@
+## [2.7.0](https://github.com/pslab-foundry/gha-gen/compare/2.6.0...2.7.0) (2026-12-25)
+
+### Features
+
+* generated jobs do each thing once, and only where it is needed ([#43](https://github.com/pslab-foundry/gha-gen/issues/43)) ([a4332b5](https://github.com/pslab-foundry/gha-gen/commit/a4332b54890934f34d5c24af42cdd04a7410980f)), closes [#29](https://github.com/pslab-foundry/gha-gen/issues/29) [#30](https://github.com/pslab-foundry/gha-gen/issues/30) [#34](https://github.com/pslab-foundry/gha-gen/issues/34) [#35](https://github.com/pslab-foundry/gha-gen/issues/35)
+* generated workflows and scripts explain themselves in concise comments ([#44](https://github.com/pslab-foundry/gha-gen/issues/44)) ([cd1c261](https://github.com/pslab-foundry/gha-gen/commit/cd1c2611dfee43a221c00a325b13d94bc770c221)), closes [#23](https://github.com/pslab-foundry/gha-gen/issues/23)
+* LaTeX documents set TeX macros and are named after their id ([#40](https://github.com/pslab-foundry/gha-gen/issues/40)) ([677a335](https://github.com/pslab-foundry/gha-gen/commit/677a335b9b49012f40b2f430b08f4fdb97acbd3c)), closes [#26](https://github.com/pslab-foundry/gha-gen/issues/26) [#28](https://github.com/pslab-foundry/gha-gen/issues/28)
+* release lines run as written, and scripts live in .github/scripts/gha-gen ([#41](https://github.com/pslab-foundry/gha-gen/issues/41)) ([21c3f94](https://github.com/pslab-foundry/gha-gen/commit/21c3f945bb5589b2ee73c8f54f8e70f5e8838702)), closes [#22](https://github.com/pslab-foundry/gha-gen/issues/22)
+* retention, scripts per command and toolchain names are configurable ([#45](https://github.com/pslab-foundry/gha-gen/issues/45)) ([b42cd3d](https://github.com/pslab-foundry/gha-gen/commit/b42cd3d4a9b46d8d83f81ecc6a5ce356bb389721)), closes [#11](https://github.com/pslab-foundry/gha-gen/issues/11) [#17](https://github.com/pslab-foundry/gha-gen/issues/17) [#18](https://github.com/pslab-foundry/gha-gen/issues/18)
+* steps, scripts, report artifacts and pins are named for their reader ([#42](https://github.com/pslab-foundry/gha-gen/issues/42)) ([56d7f84](https://github.com/pslab-foundry/gha-gen/commit/56d7f842aeb858cf5ce389f05b3299a1bf514ba3)), closes [#31](https://github.com/pslab-foundry/gha-gen/issues/31) [#32](https://github.com/pslab-foundry/gha-gen/issues/32) [#33](https://github.com/pslab-foundry/gha-gen/issues/33)
+
 ## [2.6.0](https://github.com/pslab-foundry/gha-gen/compare/2.5.1...2.6.0) (2026-12-25)
 
 ### Features
