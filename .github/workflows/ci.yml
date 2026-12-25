@@ -451,6 +451,7 @@ jobs:
     if: ${{ always() }}
     permissions:
       contents: read
+    timeout-minutes: 10
     steps:
       - name: Check out generated scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -488,6 +489,7 @@ jobs:
     outputs:
       version: ${{ steps.release.outputs.version }}
       tag: ${{ steps.release.outputs.tag }}
+    timeout-minutes: 30
     steps:
       - name: Check out
         id: checkout
@@ -498,6 +500,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
+          package-manager-cache: false
           node-version: 26.15.1
       - name: Create the release with semantic-release
         id: release
@@ -513,6 +516,7 @@ jobs:
     if: ${{ github.event_name == 'push' && github.ref != 'refs/heads/master' }}
     permissions:
       contents: write
+    timeout-minutes: 30
     steps:
       - name: Check out
         id: checkout
@@ -523,6 +527,7 @@ jobs:
       - name: Set up Node
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
+          package-manager-cache: false
           node-version: 26.15.1
       - name: Preview the release with semantic-release
         run: bash .github/scripts/release-dry-run-preview-the-release-with-semantic-release.sh
@@ -562,6 +567,7 @@ jobs:
     if: ${{ always() && needs.release.result != 'skipped' }}
     permissions:
       contents: read
+    timeout-minutes: 10
     steps:
       - name: Check out generated scripts
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
