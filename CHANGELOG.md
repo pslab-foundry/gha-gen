@@ -1,3 +1,9 @@
+## [2.8.0](https://github.com/pslab-foundry/gha-gen/compare/2.7.0...2.8.0) (2026-12-25)
+
+### Features
+
+* components may wait for the Build of others they need ([#46](https://github.com/pslab-foundry/gha-gen/issues/46)) ([bf0e7a8](https://github.com/pslab-foundry/gha-gen/commit/bf0e7a85664d1a291a7143ce82b1baf48306781c))
+
 ## [2.7.0](https://github.com/pslab-foundry/gha-gen/compare/2.6.0...2.7.0) (2026-12-25)
 
 ### Features
