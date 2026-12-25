@@ -153,6 +153,6 @@ export function highlight(yaml: string): string {
 export const highlightBash = (script: string): string => script.split('\n').map(line => paint(line, bashTokens)).join('\n');
 /** The scripts that `yaml` runs by path, in order and once each; paths without a script are left out. */
 export function scriptsIn(yaml: string, scripts: Readonly<Record<string, string>>): [string, string][] {
-    const paths = new Set(yaml.match(/\.github\/scripts\/[\w.-]+/g));
+    const paths = new Set(yaml.match(/\.github\/scripts\/(?:gha-gen\/)?[\w.-]+/g));
     return [...paths].flatMap(path => scripts[path] === undefined ? [] : [[path, scripts[path]]]);
 }
