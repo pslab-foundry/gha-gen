@@ -488,6 +488,8 @@ function runJob(id, job, { base, handlers, root, bin, store, log, artifacts, opt
   return { result: failed ? 'failure' : 'success', outputs, steps, summary: readFileSync(summaryFile, 'utf8') };
 }
 
+/** The major version of this host's bash: macOS has 3.2, while release scripts run on Ubuntu. */
+export const bashMajor = Number(spawnSync('bash', ['-c', 'echo ${BASH_VERSINFO[0]}'], { encoding: 'utf8' }).stdout.trim());
 /** Simulate the generated workflow with the other generated files (e.g. scripts) as repository content. */
 export function simulateGenerated(files, options = {}) {
   const workflow = '.github/workflows/ci.yml';
