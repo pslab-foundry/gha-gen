@@ -24,7 +24,7 @@ export function artifacts(c: ModuleContext, raw: unknown): Operation[] {
                 throw new Error(`Unsafe artifact path: ${p}`);
             return (c.path === '.' ? '' : c.path + '/') + p;
         });
-        const retention = v['retentionDays'] ?? 30;
+        const retention = v['retentionDays'] ?? c.retentionDays;
         if (typeof retention !== 'number' || !Number.isInteger(retention) || retention < 1 || retention > 90)
             throw new Error('retentionDays must be 1..90');
         const always = boolean(v['always'], 'artifact always');

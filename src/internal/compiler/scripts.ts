@@ -1,6 +1,22 @@
 import type { CallJob, Job, Step, Workflow } from '../../api/workflow.js';
 import { isCallJob } from '../../api/workflow.js';
+import { pattern } from '../model/planner.js';
 import { describe, scriptsDir, withoutEnvironment } from './lowering.js';
+export interface ScriptSettings {
+    readonly width: number;
+    /** Patterns (`*` wildcard) of the names of steps whose commands always, or never, become scripts. */
+    readonly always: readonly string[];
+    readonly never: readonly string[];
+}
+const named = (globs: readonly string[], name: string): boolean => globs.some(g => pattern(g).test(name));
+/** Rejects patterns that name no step of any workflow. */
+export function checkScriptPatterns({ always, never }: ScriptSettings, workflows: readonly Workflow[]): void {
+    const names = workflows.flatMap(w => Object.values(w.jobs)).flatMap(j => isCallJob(j) ? [] : j.steps.map(s => s.name ?? describe(s)));
+    for (const [key, globs] of Object.entries({ always, never }))
+        for (const glob of globs)
+            if (!names.some(n => pattern(glob).test(n)))
+                throw new Error(`scripts.${key}: pattern ${glob} matches no step`);
+}
 /** Kebab-case file stem from an id or name, cut at a word within 60 characters. */
 function stem(text: string): string {
     const full = text.replace(/(?:La)?TeX/g, word => word.toLowerCase()).replace(/([a-z0-9])([A-Z])/g, '$1-$2').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
@@ -36,11 +52,11 @@ function scriptName(...parts: readonly (string | undefined)[]): string {
 }
 /**
  * Move every multi-line bash script of the workflow into `.github/scripts/gha-gen/*.sh`, and every one-line command longer
- * than `width` by more than a tenth, one file per distinct script, and check out those files in jobs that would
+ * than the width by more than a tenth, unless the settings say otherwise, one file per distinct script, and check out those files in jobs that would
  * otherwise not have them. Other shells keep inline scripts. Files are named after the workflow (`name`, unless it is
  * the CI workflow), the job and what the step runs.
  */
-export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string, width = 80, name?: string): { workflow: Workflow; scripts: Record<string, string> } {
+export function externalize(workflow: Workflow, scripts: Readonly<Record<string, string>>, checkoutAction: string, settings: ScriptSettings, name?: string): { workflow: Workflow; scripts: Record<string, string> } {
     const files: Record<string, string> = { ...scripts };
     const byContent = new Map(Object.entries(files).map(([p, text]) => [text, p]));
     const file = (text: string, name: string): string => {
@@ -54,9 +70,14 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
         byContent.set(text, path);
         return path;
     };
+    const long = (text: string): boolean => text.trim().includes('\n') || text.trim().length > Math.floor(settings.width * 1.1);
     // Script files are not evaluated as expressions, so text with expressions (e.g. matrix values) stays inline.
-    const long = (text: string): boolean => text.trim().includes('\n') || text.trim().length > Math.floor(width * 1.1);
-    const multiline = (text: unknown): text is string => typeof text === 'string' && long(text) && !text.includes('${{');
+    const moves = (text: unknown, step: Step): text is string => {
+        const label = step.name ?? describe(step), always = named(settings.always, label), never = named(settings.never, label);
+        if (always && never)
+            throw new Error(`Step ${label} matches both scripts.always and scripts.never`);
+        return typeof text === 'string' && !never && (always || long(text)) && !text.includes('${{');
+    };
     const jobs: Record<string, Job | CallJob> = {};
     for (const [id, job] of Object.entries(workflow.jobs)) {
         if (isCallJob(job)) {
@@ -64,14 +85,14 @@ export function externalize(workflow: Workflow, scripts: Readonly<Record<string,
             continue;
         }
         const steps = job.steps.map((step): Step => {
-            if (multiline(step.run) && step.shell === 'bash') {
+            if (step.shell === 'bash' && moves(step.run, step)) {
                 const path = file(step.run.trimEnd() + '\n', scriptName(name, id, label(step)));
                 // Relative paths would resolve against the step's working directory.
                 // GitHub would show the script's path as the name.
                 return { name: describe(step), ...step, run: step['working-directory'] ? `bash "$GITHUB_WORKSPACE/${path}"` : `bash ${path}` };
             }
             const command = step.with?.['check-command'];
-            if (multiline(command))
+            if (moves(command, step))
                 return { ...step, with: { ...step.with, 'check-command': `bash "$GITHUB_WORKSPACE/${file(command.trimEnd() + '\n', scriptName(name, id, 'check'))}"` } };
             return step;
         });

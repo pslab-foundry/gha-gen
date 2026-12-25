@@ -50,9 +50,12 @@ export const gradleModule: EcosystemModule = {
         const build = strings(t['build'], 'build', ['assemble', ...testCode], true), check = strings(t['check'], 'check', ['check'], true), lint = strings(t['lint'], 'lint', [], true), tests = strings(t['test'], 'test', [multiplatform ? 'jvmTest' : 'test']);
         const suite = (version: string, vendor: string): string[] => {
             const mapped = map[`${vendor}:${version}`];
-            if (mapped === undefined)
+            if (mapped !== undefined)
+                return strings(mapped, 'task map');
+            // By convention, the Gradle runtime runs the plain tests and `<task>Jdk<version>` those of another JDK.
+            if (vendor !== vendors[0])
                 throw new Error(`Gradle toolchains requires task map entry ${vendor}:${version}`);
-            return strings(mapped, 'task map');
+            return version === runtime && vendor === runtimeVendor ? tests : tests.map(t => `${t}Jdk${version}`);
         };
         // `check` depends on every test of every target: Build leaves out those the Test stage runs, and keeps the rest.
         const tested = () => [

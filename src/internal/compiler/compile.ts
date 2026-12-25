@@ -10,6 +10,7 @@ import { actionResolver, resolveRunner } from './catalog.js';
 import { boolean, choice, id, keys, object, path, string, strings } from './input.js';
 import { gradleScript, gradleScriptPath, lowerPlan, nameReports, reportArtifactPrefix, reportScript, reportScriptPath } from './lowering.js';
 import { branchList, documentationJobs, releaseJob, uncached } from './delivery.js';
+import type { ScriptSettings } from './scripts.js';
 import { managedRelease } from './publishing.js';
 import type { ComponentInfo } from './publishing.js';
 import { dispatcher, requireValidation, gateCommand, teamPullRequest } from './changes.js';
@@ -67,24 +68,37 @@ function quiet(jobs: Record<string, Job>): Record<string, Job> {
     const step = (s: Step): Step => s.uses?.startsWith('gradle/actions/setup-gradle@') ? { ...s, with: { 'add-job-summary': 'never', ...s.with } } : s;
     return Object.fromEntries(Object.entries(jobs).map(([id, j]) => [id, { ...j, steps: j.steps.map(step) }]));
 }
-/** The width above which (by more than a tenth) one-line commands become scripts. */
-export function scriptWidth(config: Configuration): number {
+/** What becomes a script: one-line commands longer than `width` by more than a tenth, and the steps named by the patterns. */
+export function scriptSettings(config: Configuration): ScriptSettings {
     const scripts = object(config.scripts ?? {}, 'scripts');
-    keys(scripts, ['width'], 'scripts');
+    keys(scripts, ['width', 'always', 'never'], 'scripts');
     const width = scripts['width'] ?? 80;
     if (typeof width !== 'number' || !Number.isInteger(width) || width < 1)
         throw new Error('scripts.width must be a positive integer');
-    return width;
+    return { width, always: strings(scripts['always'], 'scripts.always', []), never: strings(scripts['never'], 'scripts.never', []) };
+}
+/** Days that GitHub keeps uploaded artifacts, and the task reports behind the gate's summary. */
+function retentionDays(raw: unknown): { artifacts: number; reports: number } {
+    const r = object(raw ?? {}, 'retention');
+    keys(r, ['artifacts', 'reports'], 'retention');
+    const days = (key: string, fallback: number): number => {
+        const value = r[key] ?? fallback;
+        if (typeof value !== 'number' || !Number.isInteger(value) || value < 1 || value > 90)
+            throw new Error(`retention ${key}: expected 1..90 days`);
+        return value;
+    };
+    return { artifacts: days('artifacts', 30), reports: days('reports', 7) };
 }
 /** Time budgets of the jobs gha-gen writes itself. Those running a project's own release command may also publish, which may be long. */
 const budgets: Readonly<Record<string, number>> = { changes: 10, gate: 10, 'release-summary': 10, pages: 30, 'release-dry-run': 30 };
 const publicationBudget = 120;
 export function compile(input: Configuration, modules: readonly EcosystemModule[] = builtinModules): Compilation {
     const config = object(input, 'configuration');
-    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate', 'scripts'], 'configuration');
+    keys(config, ['schemaVersion', 'name', 'profile', 'options', 'components', 'execution', 'branches', 'release', 'documentation', 'mergeQueue', 'pullRequests', 'scheduled', 'actions', 'changes', 'renovate', 'retention', 'scripts'], 'configuration');
     if (config['schemaVersion'] !== 1)
         throw new Error('Unsupported schemaVersion; expected 1');
-    scriptWidth(input);
+    scriptSettings(input);
+    const retention = retentionDays(config['retention']);
     const catalog = object(config['actions'] ?? {}, 'actions');
     const overrides: Record<string, string> = {};
     for (const [key, value] of Object.entries(catalog))
@@ -136,7 +150,7 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
         const mod = modules.filter(m => m.profiles.includes(profile));
         if (mod.length !== 1)
             throw new Error(`Unknown or ambiguous profile: ${profile}`);
-        const context: ModuleContext = { id: name, path: path(c['path'], 'component path'), profile, options: object(c['options'] ?? {}, 'options'), action };
+        const context: ModuleContext = { id: name, path: path(c['path'], 'component path'), profile, options: object(c['options'] ?? {}, 'options'), action, retentionDays: retention.artifacts };
         infos[name] = { profile, path: context.path };
         tasks.push(...mod[0]!.contribute(context));
     }
@@ -172,13 +186,13 @@ export function compile(input: Configuration, modules: readonly EcosystemModule[
                 throw new Error(`execution groups ${g}: pattern ${glob} matches no task${hint(glob, tasks)}`);
     // Matrices start from one job per task and fold the jobs that differ only in task, runner and runtime.
     const planned = planTasks(tasks, strategy === 'matrix' ? 'parallel' : strategy, { groups });
-    const lowered = lowerPlan(planned, action, failFast);
+    const lowered = lowerPlan(planned, action, failFast, retention.reports);
     const { plan, jobs: folded } = strategy === 'matrix' ? foldMatrices(planned, lowered, failFast, new Set(Object.keys(groups))) : { plan: planned, jobs: lowered };
     const jobs = nameReports(folded);
     const reserved = ['gate', 'docs', 'pages', 'release', 'release-dry-run', 'release-summary', 'changes'];
     if (reserved.some(k => Object.hasOwn(jobs, k)))
         throw new Error('Task uses a reserved job id');
-    const docs = documentationJobs(config['documentation'], stable, action);
+    const docs = documentationJobs(config['documentation'], stable, action, retention.artifacts);
     if (docs.build) {
         if (/\$\{\{[^}]*\bsecrets\b/i.test(JSON.stringify(docs.build)))
             throw new Error('Documentation validation must not request secrets');

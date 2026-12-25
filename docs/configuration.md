@@ -33,6 +33,9 @@ options:
 | `branches.stable` | array, `["master","main"]` | Exact branches eligible for delivery |
 | `branches.push` | array, `["**"]` (with `pullRequests: all`: stable and release branches) | Branch globs whose pushes trigger the workflow (`*` within a segment, `**` across). Only stable and release branches release; stable and release branches must match. With `pullRequests: external` the list must include `**`, since pull requests from unlisted branches would otherwise go unvalidated |
 | `scripts.width` | positive integer, `80` | Bash commands are moved to managed files under `.github/scripts/gha-gen` when they span several lines, or when their one line is longer than this width by more than a tenth (by default, longer than 88 characters). Commands with `${{ }}` expressions stay inline, since script files are not evaluated. A script is named after its job and step (`test-lib-ubuntu-check.sh`), or what an unnamed step runs, without environment assignments and flags (`test-browser-gradlew-solve-z3-js-browser-test.sh`); scripts of publication workflows start with the workflow (`publish-github-npm.sh`). `--script-width N` overrides it for one run of `diff`, `check` or `generate`; use the same value for both, or `check` reports drift |
+| `scripts.always`, `scripts.never` | step name patterns (`*` wildcard), unset | Steps whose commands become scripts however short, or stay inline however long. Names are those the workflow shows, e.g. `Preprocess` or `* › Test`; a pattern must match some step. Commands with `${{ }}` expressions stay inline regardless |
+| `retention.artifacts` | days, 1–90, `30` | How long GitHub keeps artifacts that set no `retentionDays`, and the documentation preview |
+| `retention.reports` | days, 1–90, `7` | How long it keeps the task reports behind the gate's summary |
 | `pullRequests` | `external` or `all`, `external` | Which pull requests their own run validates. `external`: only those from forks; a pull request from a branch of the repository is already validated by its branch push, so its run skips validation and its gate, named `Gate · on push` (never satisfying a required `Gate`), passes at once. `all`: every pull request, as GitHub runs them on the merge of the pull request into its base |
 | `mergeQueue` | boolean, `false` | Include `merge_group` trigger (the workflow always runs on pull requests, manual dispatch and pushes to `branches.push`; tag pushes do not trigger it) |
 | `scheduled` | cron string | Additional GitHub schedule trigger |
@@ -76,6 +79,19 @@ Every validation task belongs to a **stage** (Build, Test, Docs, Release, Publis
 
 `gha-gen graph` draws one cluster per stage, each job labelled with what its cluster does not say.
 
+## Fixed on purpose
+
+Other constants of generated workflows are not configurable, because the workflows rely on them:
+
+| Constant | Why |
+|---|---|
+| `persist-credentials: false`, `permissions` | Steps get no more access than they need |
+| `shell: bash` | The scripts are Bash, on every OS |
+| `fetch-depth: 0` of releases | semantic-release reads the whole history |
+| `retries-on-failure: 1` of the Gradle action | The script retries each task on its own, `retryAttempts` times |
+| Ubuntu for the change detection, gate, summary and Pages jobs | Their scripts need the Node, `gh` and Bash of GitHub's Ubuntu images |
+| Release and publication jobs run one at a time and are never cancelled | A half-made release needs repair by hand |
+
 ## Runner labels
 
 Runner options accept GitHub's floating labels. Generation resolves them to the image they currently select, so a generated workflow keeps its image until it is regenerated: `ubuntu-latest` → `ubuntu-26.04`, `windows-latest` → `windows-2025`, `macos-latest` → `macos-26` (arm64), `macos-latest-large` → `macos-26-large` (x64), `macos-latest-xlarge` → `macos-26-xlarge`. Concrete and self-hosted labels pass through unchanged. Other labels containing `latest` are rejected. Job ids and names keep the configured label. The mapping ships with gha-gen releases. actionlint releases may not know the newest images yet; declare them under `self-hosted-runner.labels` in `.github/actionlint.yaml`.
@@ -115,7 +131,7 @@ Generated workflows ask for versions as configured, so each run uses a current r
 | `java.versions` | `["17","21","25"]`, strings |
 | `java.vendors` | `["temurin"]` |
 | `java.strategy` | `matrix` (Gradle runs on each requested JDK) or `toolchains` |
-| `java.taskMap` | Map `vendor:version` → Gradle task names; required for `toolchains` |
+| `java.taskMap` | With `toolchains`: map `vendor:version` → Gradle task names, for suites not named by the convention below |
 | `java.extra` | Additional explicit suites, described below |
 | `js` | Optional `{os,versions,tasks,nodeProperty}` |
 | `native` | Optional map runner label → list of Gradle test tasks |
@@ -126,25 +142,39 @@ Build, check and lint lists can be empty, provided some logical validation remai
 
 ### Multi-JVM testing
 
-In `matrix` mode, different Gradle runtime JDK versions/vendors require separate jobs. In `toolchains` mode, the project must provide the requested Gradle tasks, for example through DanySK's multi-jvm-test-plugin or a custom Gradle convention plugin:
+In `matrix` mode, Gradle itself runs on each tested JDK, so every JDK needs a job of its own on every OS: three JDKs on three OSes make nine jobs. In `toolchains` mode, Gradle runs on `java.runtime` and its test tasks run on the other JDKs, so one job per OS (with `execution.strategy: compact`) covers them all. It is the recommended layout for projects that support several JDKs:
 
-```json
-{
-  "java": {
-    "strategy": "toolchains",
-    "runtime": "21",
-    "versions": ["17", "21", "25"],
-    "vendors": ["temurin"],
-    "taskMap": {
-      "temurin:17": ["testWithJvm17"],
-      "temurin:21": ["testWithJvm21"],
-      "temurin:25": ["testWithJvm25"]
+```yaml
+execution: {strategy: compact}
+options:
+  java: {strategy: toolchains, versions: ['lts>=17']}
+```
+
+The project provides the tasks. By convention, those of `tasks.test` run on `java.runtime` (`test`, or `jvmTest` for MPP), and `<task>Jdk<version>` on every other version (`testJdk17`). For Kotlin/JVM, in `build.gradle.kts`:
+
+```kotlin
+// Classes for the oldest JDK tested.
+kotlin { compilerOptions { jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17 } }
+tasks.withType<JavaCompile>().configureEach { options.release = 17 }
+
+// `test` runs on the JDK that runs Gradle; these on further ones, which Gradle downloads.
+listOf(17, 25).forEach { jdk ->
+    tasks.register<Test>("testJdk$jdk") {
+        testClassesDirs = sourceSets.test.get().output.classesDirs
+        classpath = sourceSets.test.get().runtimeClasspath
+        useJUnitPlatform()
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(jdk) }
     }
-  }
 }
 ```
 
-Task names are examples: match those actually registered by your project. For a vendor matrix, supply explicit vendor-aware tasks for every pair. The compiler does not install plugins or verify that Gradle actually executes a test task rather than skipping it. Make missing toolchains or unexpected skipped tests fail in your Gradle build if required for compatibility guarantees.
+and, for the downloads, in `settings.gradle.kts`:
+
+```kotlin
+plugins { id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0" }
+```
+
+`taskMap` names other tasks, such as those of DanySK's multi-jvm-test-plugin: `{"temurin:17": ["testWithJvm17"]}`. With several `vendors`, the convention covers the first one only; map every pair of the others. The compiler does not install plugins or verify that Gradle actually executes a test task rather than skipping it. Make missing toolchains or unexpected skipped tests fail in your Gradle build if required for compatibility guarantees.
 
 Additional suites separate test runtime labels from the Gradle runtime, e.g.:
 
