@@ -75,7 +75,7 @@ function jobComment(id: string, workflow: Workflow, { config, compilation }: Con
         return [
             `${'strategy' in job ? 'One cell per task' : several ? 'Tasks, one after the other' : 'Task'}: ${planned.tasks.map(t => t.id).join(', ')}.`,
             ...(expected.length ? [`${list(expected)} ${expected.length > 1 ? 'are' : 'is'} expected to fail, which does not fail the job.`] : []),
-            ...(builds.length && planned.tasks.every(t => t.stage !== 'build') ? [`Waits for ${list(builds)}: what does not build is not tested.`] : []),
+            ...(builds.length ? [`Waits for ${list(builds)}${planned.tasks.some(t => t.stage === 'build') ? ', which it needs.' : ': what does not build is not tested.'}`] : []),
         ];
     }
     const after = config.release?.manual ? `Runs on ${pushes} and by hand, after the gate` : `Runs on ${pushes}, after the gate`;
