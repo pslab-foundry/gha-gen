@@ -159,3 +159,13 @@ test('ui listens on another interface with --host, for use over ssh, answering t
   const named = await start(t, '--host', '127.0.0.1');
   assert.equal(await get(new URL('api/state', named.url), 'evil.example'), 403, 'loopback still refuses other host names');
 });
+
+test('regenerating requires the Node version of the external release to be declared, and otherwise writes nothing', async t => {
+  const { root, post } = await start(t);
+  const yaml = `${config}release: {provider: semantic-release}\n`;
+  const rejected = await post('api/save', { yaml, generate: true });
+  assert.equal(rejected.status, 400); assert.match((await rejected.json()).error, /package\.json/);
+  assert.equal(readFileSync(join(root, 'gha.config.yaml'), 'utf8'), config); assert.equal(existsSync(join(root, '.github')), false);
+  writeFileSync(join(root, 'package.json'), '{"engines": {"node": "26.15"}}');
+  assert.equal((await post('api/save', { yaml, generate: true })).status, 200);
+});

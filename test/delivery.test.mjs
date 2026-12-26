@@ -18,6 +18,15 @@ test('semantic-release preserves external config, uses locked npm, maps explicit
   assert.ok(!JSON.stringify(w.jobs.test).includes('secrets.'));
   assert.throws(() => compile({...config, release: {provider: 'semantic-release', secrets: {TOKEN: "bad' name"}}}), /secret/i);
 });
+test("the project's package.json decides the Node version of its own semantic-release, unless nodeVersion does", () => {
+  const nodeInputs = release => compile({...config, release: {provider: 'semantic-release', ...release}}).workflow.jobs.release.steps.find(s => s.uses?.includes('setup-node')).with;
+  for (const toolchain of ['node', 'uv', 'gradle']) {
+    const inputs = nodeInputs({toolchain});
+    assert.equal(inputs['node-version-file'], 'package.json'); assert.equal(inputs['node-version'], undefined);
+  }
+  const inputs = nodeInputs({nodeVersion: '24'});
+  assert.equal(inputs['node-version'], '24'); assert.equal(inputs['node-version-file'], undefined);
+});
 test('docs build is a required read-only check, Pages deployment is separately privileged', () => {
   const {workflow: w} = compile({...config, documentation: {command: 'make docs', path: 'site', pages: true}});
   assert.equal(w.jobs['docs'].permissions.contents, 'read'); assert.ok(w.jobs['gate'].needs.includes('docs'));
