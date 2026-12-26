@@ -1,3 +1,13 @@
+## [2.9.0](https://github.com/pslab-foundry/gha-gen/compare/2.8.0...2.9.0) (2026-12-26)
+
+### Features
+
+* package.json decides the Node version of external semantic-release ([#47](https://github.com/pslab-foundry/gha-gen/issues/47)) ([8c1e382](https://github.com/pslab-foundry/gha-gen/commit/8c1e38207141ab7df04e199e60598b817eaa1da2))
+
+### Bug Fixes
+
+* Python suites run on their own version when .python-version names another ([#48](https://github.com/pslab-foundry/gha-gen/issues/48)) ([4e935fd](https://github.com/pslab-foundry/gha-gen/commit/4e935fdf14236a5cc5f5b874b04840617506d19e))
+
 ## [2.8.0](https://github.com/pslab-foundry/gha-gen/compare/2.7.0...2.8.0) (2026-12-25)
 
 ### Features
