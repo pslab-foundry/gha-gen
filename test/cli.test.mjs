@@ -45,3 +45,25 @@ test('--script-width overrides the configured script width for generate, diff an
   const bad = run(root, 'check', '--script-width', 'wide');
   assert.equal(bad.status, 1); assert.match(bad.stderr, /--script-width/);
 });
+
+test('generate, diff and check require the Node version of the external release to be declared', t => {
+  const root = mkdtempSync(join(tmpdir(), 'gha-cli-')); t.after(() => rmSync(root, {recursive: true, force: true}));
+  const configure = release => writeFileSync(join(root, 'gha.config.yaml'), JSON.stringify({schemaVersion: 1, profile: 'generic', options: {commands: ['true']}, release}));
+  const declare = manifest => writeFileSync(join(root, 'package.json'), JSON.stringify(manifest));
+  const external = {provider: 'semantic-release'};
+  const rejected = () => {
+    for (const cmd of ['generate', 'diff', 'check']) {
+      const r = run(root, cmd); assert.equal(r.status, 1, cmd); assert.match(r.stderr, /package\.json[\s\S]*engines[\s\S]*release\.nodeVersion/, cmd);
+    }
+    assert.equal(existsSync(join(root, '.github')), false, 'nothing is written');
+  };
+  configure(external); rejected();
+  for (const manifest of [{}, {engines: {npm: '>=3'}}, {devEngines: {runtime: {name: 'bun', version: '1'}}}]) { declare(manifest); rejected(); }
+  for (const manifest of [{engines: {node: '26.15'}}, {volta: {node: '26.15.1'}}, {devEngines: {runtime: [{name: 'node', version: '^26.13'}]}}]) {
+    declare(manifest); const r = run(root, 'generate'); assert.equal(r.status, 0, r.stderr); assert.equal(run(root, 'check').status, 0);
+  }
+  declare({});
+  for (const release of [{...external, nodeVersion: '26.15'}, {...external, managed: true}, undefined]) {
+    configure(release); const r = run(root, 'generate'); assert.equal(r.status, 0, r.stderr);
+  }
+});
