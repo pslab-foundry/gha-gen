@@ -11,6 +11,7 @@ import { applyChanges, builtinModules, compile, emitYaml, estimateTimeouts, gene
 import type { HistoricJob } from './api/index.js';
 import { configurationFiles } from './internal/configuration/reader.js';
 import { detailLevels, mermaid } from './internal/graph/mermaid.js';
+import { requireReleaseNode } from './internal/reconciliation/discovery.js';
 import { serveUi } from './internal/ui/server.js';
 import { describeUses, parseEnvFile, referencedSecrets, stubEnvFile } from './internal/secrets/secrets.js';
 const help = `gha-gen <command> [--root DIR] [--config FILE]
@@ -171,6 +172,7 @@ async function main(): Promise<number> {
         case 'generate':
         case 'diff':
         case 'check': {
+            requireReleaseNode(root, config);
             const plan = reconcile(root, generateFiles(config));
             const changed = plan.changes.filter(c => c.kind !== 'unchanged');
             if (cmd === 'generate') {

@@ -1,5 +1,6 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Configuration } from '../../api/configuration.js';
 export interface Discovery {
     readonly profiles: readonly string[];
     readonly evidence: readonly string[];
@@ -23,6 +24,26 @@ export function pythonVersions(spec: string): string[] | undefined {
         versions = versions.filter(v => keep(minor(v)));
     }
     return versions.length ? versions : undefined;
+}
+interface Manifest {
+    readonly volta?: { readonly node?: string; readonly extends?: string };
+    readonly devEngines?: { readonly runtime?: Runtime | readonly Runtime[] };
+    readonly engines?: { readonly node?: string };
+}
+interface Runtime {
+    readonly name?: string;
+    readonly version?: string;
+}
+/** Reject an external release whose Node version nobody declares: setup-node would silently keep the runner's own. */
+export function requireReleaseNode(root: string, { release }: Configuration): void {
+    if (!release || release.provider !== 'semantic-release' || release.managed || release.nodeVersion !== undefined)
+        return;
+    const file = join(root, 'package.json');
+    const manifest = (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : {}) as Manifest;
+    // The fields setup-node reads.
+    const runtimes = [manifest.devEngines?.runtime ?? []].flat() as readonly Runtime[];
+    if (!manifest.volta?.node && !manifest.volta?.extends && !manifest.engines?.node && !runtimes.some(r => r.name?.toLowerCase() === 'node' && r.version))
+        throw new Error('The release job reads its Node version from the root package.json, which declares none.\nAdd e.g. "engines": {"node": "26.15"} to it, or set release.nodeVersion.');
 }
 export function inspectRepository(root: string): Discovery {
     const profiles: string[] = [], evidence: string[] = [], options: Record<string, Record<string, unknown>> = {};

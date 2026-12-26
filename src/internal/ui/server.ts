@@ -6,6 +6,7 @@ import { basename } from 'node:path';
 import { parseDocument } from 'yaml';
 import { compile } from '../compiler/compile.js';
 import { parseConfiguration } from '../configuration/reader.js';
+import { requireReleaseNode } from '../reconciliation/discovery.js';
 import { generateFiles } from '../reconciliation/files.js';
 import { applyChanges, reconcile } from '../reconciliation/manager.js';
 import { detailLevels, mermaid, parallelism } from '../graph/mermaid.js';
@@ -109,6 +110,8 @@ export function serveUi(root: string, configPath: string, host: string, port: nu
             if (route === 'POST /api/render') { send(res, 200, render(request)); return; }
             const config = parseConfiguration(text(request.yaml), 'gha.config.yaml');
             compile(config);
+            if (request.generate)
+                requireReleaseNode(root, config);
             const files = request.generate ? generateFiles(config) : undefined;
             const plan = files && reconcile(root, files);
             if (plan?.conflicts.length)
