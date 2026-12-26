@@ -20,6 +20,13 @@ test('versions run as written: a release line follows its latest release, a full
   assert.match(text, /node-version: "24"/);
 });
 
+test('commands that start uv themselves, as Poe does, keep the version of their suite', () => {
+  const { tasks } = compile({ schemaVersion: 1, profile: 'python-uv', options: { os: ['ubuntu-latest'], versions: ['3.12', '3.13'] } });
+  const uv = tasks.flatMap(t => t.operations).filter(o => o.command?.startsWith('uv '));
+  assert.ok(uv.length);
+  for (const o of uv) assert.equal(o.env.UV_PYTHON, /--python (\S+)/.exec(o.command)[1], o.command);
+});
+
 test('exact versions are kept as written', () => {
   assert.deepEqual(node(['22', '24.1']), ['22', '24.1']);
   assert.deepEqual(python(['3.12']), ['3.12']);
