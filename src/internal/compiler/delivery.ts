@@ -114,7 +114,9 @@ export function releaseJob(raw: unknown, stable: readonly string[], jobs: Readon
     const steps: Step[] = [{ ...checkout(action), with: { 'persist-credentials': false, 'fetch-depth': 0 } }];
     if (toolchain === 'uv')
         steps.push({ name: 'Install uv', uses: action('uv') }, { name: 'Sync locked Python environment', shell: 'bash', run: 'uv sync --locked' });
-    steps.push({ name: 'Set up Node', uses: action('node'), with: { 'node-version': token(string(r['nodeVersion'], 'Node release version', '24'), 'Node version') } }, ...setup(r['setup'], 'release setup'));
+    // The project locks its own semantic-release in package.json, which therefore knows the Node version it needs.
+    const node = r['nodeVersion'] === undefined ? { 'node-version-file': 'package.json' } : { 'node-version': token(string(r['nodeVersion'], 'Node release version'), 'Node version') };
+    steps.push({ name: 'Set up Node', uses: action('node'), with: node }, ...setup(r['setup'], 'release setup'));
     const credentials = { GITHUB_TOKEN: expression('github.token'), ...secretMap(r['secrets']) };
     const cmd = string(r['command'], 'release command', 'npm ci && npx --no-install semantic-release');
     if (toolchain === 'gradle') {
