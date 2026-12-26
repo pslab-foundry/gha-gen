@@ -22,7 +22,8 @@ export const pythonModule: EcosystemModule = {
         const setup = [{ name: 'Set up uv', uses: c.action('uv'), with: { 'enable-cache': true, 'cache-dependency-glob': `${c.path === '.' ? '' : c.path + '/'}uv.lock` } }];
         const tasks: LogicalTask[] = [];
         const options = { setup, setupKey: `uv:${c.path}` };
-        const envFor = (version: string) => ({ UV_PROJECT_ENVIRONMENT: `.venv-ci-${version}` });
+        // Poe runs its tasks through another `uv run`, which would rebuild the environment with the version of .python-version.
+        const envFor = (version: string) => ({ UV_PROJECT_ENVIRONMENT: `.venv-ci-${version}`, UV_PYTHON: version });
         const run = (version: string, alias: string, name: string) => command(c, `uv run --locked --python ${version} poe ${alias}`, envFor(version), name);
         // Collected by the task report; pytest honours PYTEST_ADDOPTS whichever Poe task invokes it.
         const tested = (version: string, alias: string, name: string) => command(c, `uv run --locked --python ${version} poe ${alias}`, { ...envFor(version), PYTEST_ADDOPTS: `--junitxml=.gha-gen-junit/${version}.xml` }, name);
