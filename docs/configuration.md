@@ -207,7 +207,7 @@ This emits `./gradlew jvmTest --parallel --continue -PtestJvmVersion=8` on a Jav
 
 ## Python (`python-uv`)
 
-Requires `pyproject.toml`, `uv.lock`, Poe and the selected project task aliases. The profile uses `astral-sh/setup-uv` once per grouped job with its dependency cache and executes `uv sync --locked --python VERSION`. It sets `UV_PROJECT_ENVIRONMENT=.venv-ci-VERSION`, followed by `uv run --locked --python VERSION poe ALIAS`. All interpreter versions are strings. Lock generation remains the project's responsibility.
+Requires `pyproject.toml`, `uv.lock`, Poe and the selected project task aliases. The profile uses `astral-sh/setup-uv` once per grouped job with its dependency cache and executes `uv sync --locked --python VERSION`. It sets `UV_PROJECT_ENVIRONMENT=.venv-ci-VERSION` and `UV_PYTHON=VERSION` (which the `uv run` that Poe starts for each task follows, rather than `.python-version`), followed by `uv run --locked --python VERSION poe ALIAS`. All interpreter versions are strings. Lock generation remains the project's responsibility.
 
 | Option | Default |
 |---|---|
